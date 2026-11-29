@@ -5,6 +5,8 @@
 // 断言直接从 lib/index.js 里读 handler 源码来钉这一点，而不是只看 UI。
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {
   INSTALLABLE_ENGINES,
   installableEngine,
@@ -12,6 +14,7 @@ import {
 import { spawn } from "node:child_process";
 import {
   pnpmInvocation,
+  resolvePnpm,
   applyPnpmEvent,
   installStatus,
   isValidPackageName,
@@ -57,7 +60,7 @@ await check("the install handler checks the allowlist, not the client input", as
   assert.match(block, /code: "not-installable"/);
   // The name that reaches pnpm is the one from the request, but only after the
   // allowlist lookup — an unlisted name never gets there.
-  assert.match(block, /await startInstall\(\{ profileDir, packageName \}\)/);
+  assert.match(block, /await startInstall\(\{ profileDir, packageName, dshHome: dshHomeDir\(\) \}\)/);
 });
 
 await check("link mode no longer blocks extension installs", async () => {
@@ -66,7 +69,7 @@ await check("link mode no longer blocks extension installs", async () => {
   const at = index.indexOf("async extensionsInstall(request)");
   const block = index.slice(at, at + 2000);
   assert.equal(/code: "local-link-mode"/.test(block), false, "the own-link guard must not live here");
-  assert.match(block, /await startInstall\(\{ profileDir, packageName \}\)/);
+  assert.match(block, /await startInstall\(\{ profileDir, packageName, dshHome: dshHomeDir\(\) \}\)/);
 });
 
 await check("a successful install rescans before answering", async () => {
@@ -111,6 +114,63 @@ await check("pnpm is started through the working platform invocation", async () 
 
   // Nothing that survives isValidPackageName may carry shell syntax.
   assert.equal(isValidPackageName("a;rm -rf /"), false);
+});
+
+await check("a resolved pnpm script bypasses the shell and PATH entirely", async () => {
+  // #188: a DSH desktop install keeps pnpm off PATH. Once resolvePnpm() has a
+  // script, the call is `node <script> ...` with an argument array.
+  const script = path.join("/opt/dsh", "dsh-runtimes", "rt", "dependencies", "pnpm", "bin", "pnpm.cjs");
+  const call = pnpmInvocation(["add", "x"], "win32", { executable: "/usr/bin/node", script });
+  assert.equal(call.command, "/usr/bin/node");
+  assert.deepEqual(call.args, [script, "add", "x"]);
+  assert.equal(call.shell, false);
+  // No cmd.exe wrapper, so no string joining and nothing for the shell to read.
+  assert.equal(call.args.some((a) => typeof a === "string" && a.includes("/c")), false);
+});
+
+await check("the managed runtime pnpm is found without touching PATH", async () => {
+  // Build a fake DSH home with the real desktop layout and confirm the scan
+  // finds it. The runtime folder name is not fixed, so a second folder with no
+  // pnpm sits in front to prove the scan does not just take the first one.
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-pnpm-"));
+  try {
+    const withPnpm = path.join(home, "dsh-runtimes", "rt-a", "dependencies", "pnpm", "bin");
+    fs.mkdirSync(withPnpm, { recursive: true });
+    fs.writeFileSync(path.join(withPnpm, "pnpm.cjs"), "");
+    fs.mkdirSync(path.join(home, "dsh-runtimes", "rt-b", "dependencies"), { recursive: true });
+
+    const found = resolvePnpm({ dshHome: home, env: {} });
+    assert.equal(found.script, path.join(withPnpm, "pnpm.cjs"));
+    assert.equal(found.executable, process.execPath, "the running node runs the script");
+
+    // PNPM_HOME is the second candidate, and an empty env must not crash.
+    const homeBin = path.join(home, "pnpm-home");
+    fs.mkdirSync(homeBin, { recursive: true });
+    fs.writeFileSync(path.join(homeBin, "pnpm.cjs"), "");
+    assert.equal(resolvePnpm({ dshHome: null, env: { PNPM_HOME: homeBin } }).script, path.join(homeBin, "pnpm.cjs"));
+
+    // Nothing found anywhere: null, not a throw. The caller turns this into a
+    // "pnpm is not available" message instead of a package install failure.
+    assert.deepEqual(resolvePnpm({ dshHome: path.join(home, "missing"), env: { PNPM_HOME: "" } }), {
+      executable: null,
+      script: null,
+    });
+    assert.deepEqual(resolvePnpm(), { executable: null, script: null });
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+await check("a missing pnpm is reported as a prerequisite, not a failed install", async () => {
+  // Reading the source is the only way to pin this without uninstalling pnpm.
+  const source = fs.readFileSync(new URL("lib/external_install.js", root), "utf8");
+  assert.match(source, /code: "pnpm-missing"/, "a missing pnpm needs its own code");
+  assert.match(source, /const resolved = resolvePnpm\(\{ dshHome \}\);/);
+  assert.match(source, /pnpmInvocation\(\["add", packageName, "--reporter=ndjson"\], process\.platform, resolved\)/);
+  assert.match(source, /export async function startInstall\(\{ profileDir, packageName, timeoutMs = INSTALL_TIMEOUT_MS, dshHome \}\)/, "dshHome must be threaded through");
+  // The cmd.exe fallback reports a missing pnpm as a shell message with exit 1;
+  // that has to be translated, or the user sees "not recognized" instead.
+  assert.match(source, /is not recognized as an internal or external command/);
 });
 
 await check("a real pnpm starts through that invocation", async () => {
@@ -186,7 +246,10 @@ await check("a failed pnpm run reports the last meaningful lines", async () => {
   // pnpm is either missing or cannot find the dir; either way it must not throw.
   assert.equal(typeof result.ok, "boolean");
   if (!result.ok) {
-    assert.ok(["install-failed", "install-timeout", "install-blocked"].includes(result.code), `unexpected code ${result.code}`);
+    assert.ok(
+      ["install-failed", "install-timeout", "install-blocked", "pnpm-missing"].includes(result.code),
+      `unexpected code ${result.code}`,
+    );
     assert.equal(typeof result.message, "string");
   }
   assert.equal(installStatus("dsh-free-search-engine-webz").running, false, "the job must not stay running");

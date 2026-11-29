@@ -170,6 +170,7 @@ export const freeSearchEngine = {
 - 执行 `pnpm add <pkg>`，**用 profile 目录做 cwd**
 - 只允许安装白名单里的官方引擎包名（不允许任意包名，否则等于远程代码执行入口）
 - 安装前给出「将执行什么命令」的确认
+- **pnpm 不能假定在 PATH 上**（#188）：DSH 桌面版把 Node 和 pnpm 装在自己的运行时目录里，故意不放进 PATH，裸 `pnpm` 在那种机器上报「不是内部或外部命令」。解析顺序是 `DSH_HOME` → `dsh-runtimes/<runtime>/dependencies/pnpm/bin/pnpm.cjs`、`PNPM_HOME/pnpm.cjs`，最后才回退到 PATH；找到脚本就用当前 node 以参数数组直接跑（`shell: false`）。三处都找不到时返回 `pnpm-missing`，说清「缺前置条件」，而不是伪装成安装失败。
 
 ### 6.3 进度条（真实 vs 假）
 
