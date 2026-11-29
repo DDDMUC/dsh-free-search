@@ -140,7 +140,7 @@ await check("a missing key fails fast with the env name", async () => {
 
 await check("the catalog wires serper into every derived list", () => {
   assert.equal(meta.ALL_ENGINES.includes("serper"), true);
-  assert.equal(meta.FREE_ENGINES.includes("serper"), false, "serper always needs a key");
+  assert.equal(meta.KEYLESS_ENGINES.includes("serper"), false, "serper always needs a key");
   assert.equal(meta.TIME_ENGINES.includes("serper"), true, "tbs supports time filtering");
   const order = meta.DEFAULT_FALLBACK_ORDER;
   const at = order.indexOf("serper");

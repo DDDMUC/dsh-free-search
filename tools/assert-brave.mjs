@@ -7,7 +7,7 @@ import {
   ALL_ENGINES,
   BRAVE_URL,
   DEFAULT_FALLBACK_ORDER,
-  FREE_ENGINES,
+  KEYLESS_ENGINES,
   TIME_ENGINES,
   classifyFailure,
 } from "../lib/index.js";
@@ -71,7 +71,7 @@ try {
     DEFAULT_FALLBACK_ORDER.indexOf("brave") === DEFAULT_FALLBACK_ORDER.indexOf("parallel") + 1,
     "brave sits right after parallel in the default chain",
   );
-  assert(!FREE_ENGINES.includes("brave"), "brave needs a key, so it is not a keyless engine");
+  assert(!KEYLESS_ENGINES.includes("brave"), "brave needs a key, so it is not a keyless engine");
   assert(
     JSON.stringify(REQUIRED_CREDENTIALS.brave) === '[{"env":"BRAVE_API_KEY","settings":"braveApiKey"}]',
     "multi_search knows brave needs BRAVE_API_KEY",

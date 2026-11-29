@@ -232,9 +232,9 @@ export const freeSearchEngine = {
 
 1. `ALL_ENGINES` 常量 → `allEngines()` 函数（40+ 调用点）
 2. `client.js` 第 1055 行那份**独立的静态 `ENGINES` 数组**改成从服务端拉（走 bridge）
-3. `engine_meta.js` 的 `FREE_ENGINES` / `TIME_ENGINES` / `DEFAULT_FALLBACK_ORDER` 全部动态化
+3. `engine_meta.js` 的 `KEYLESS_ENGINES` / `TIME_ENGINES` / `DEFAULT_FALLBACK_ORDER` 全部动态化
 4. `assert-engine-modules.mjs` 的硬编码模块清单改成容忍外部
-5. 决定核心包默认带哪些引擎（推荐：带 6 个免 key 引擎，保证装完能搜）
+5. 决定核心包默认带哪些引擎（推荐：带免凭据（keyless）的那些，保证装完能搜）
 6. 每个引擎发包，命名约定 `dsh-free-search-engine-<id>`
 7. 版本兼容：核心与引擎包的 `apiVersion` 对齐机制
 
