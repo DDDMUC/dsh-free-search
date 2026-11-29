@@ -31,6 +31,17 @@ check("非法 URL 不误伤", !isDomainBlocked("not a url"));
 check("空 URL 不误伤", !isDomainBlocked(""));
 check("无 scheme 的裸串不误伤", !isDomainBlocked("blog.csdn.net"));
 
+// === 1b. #171 尾点 DNS 名：example.com. 与 example.com 是同一台主机 ===
+// FQDN 写法（末尾带点）在 DNS 里等价于不带点，浏览器与 URL 解析器都接受。
+// 不归一就等于给黑名单留了一条绕行路：写 csdn.net 拦不住 csdn.net. 及其子域。
+check("#171 结果 host 带尾点仍命中", isDomainBlocked("https://blog.csdn.net./a/b"));
+check("#171 结果 host 只有尾点也命中", isDomainBlocked("https://csdn.net./x"));
+check("#171 结果 host 多个尾点仍命中", isDomainBlocked("https://blog.csdn.net../x"));
+check("#171 规则带尾点同样生效", (() => { setActiveBlockedDomains(["csdn.net."]); const r = isDomainBlocked("https://blog.csdn.net/x"); setActiveBlockedDomains(["csdn.net"]); return r; })());
+check("#171 两边都带尾点也命中", (() => { setActiveBlockedDomains(["csdn.net."]); const r = isDomainBlocked("https://blog.csdn.net./x"); setActiveBlockedDomains(["csdn.net"]); return r; })());
+check("#171 冒充后缀仍不误伤：csdn.net.evil.com.", !isDomainBlocked("https://csdn.net.evil.com./x"));
+check("#171 无关域名的尾点不改结论", !isDomainBlocked("https://example.com./x"));
+
 setActiveBlockedDomains([]);
 check("空黑名单 → 全部放行", !isDomainBlocked("https://blog.csdn.net/x"));
 
