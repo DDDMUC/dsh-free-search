@@ -1,11 +1,11 @@
-// #58 评审意见 E 的可复现断言：语言分池路由 / 池配置 / FREE_ENGINES 口径。
+// #58 评审意见 E 的可复现断言：语言分池路由 / 池配置 / keyless 口径。
 // 纯函数断言，不需要 key、不发起网络请求、不依赖测试框架。
 // 运行（Node >= 20，需要能解析 @deepseek-ai/{schemastery,dsh-tools,dsh-settings}，
 // git clone 后 `npm install` 即满足；在 DSH 安装目录的插件包内也可直接跑）：
 //   node tools/assert-engines.mjs
 // 全部通过输出 `OK: N assertions passed` 并以 0 退出；任何失败以 1 退出并列出失败项。
 
-import { FREE_ENGINES, ALL_ENGINES, TIME_ENGINES, DEFAULT_FALLBACK_ORDER, EXPLICIT_ONLY_ENGINES, routeEngines, Config, stripZhihuTracking } from "../lib/index.js";
+import { KEYLESS_ENGINES, OPTIONAL_KEY_ENGINES, KEY_REQUIRED_ENGINES, ALL_ENGINES, TIME_ENGINES, DEFAULT_FALLBACK_ORDER, EXPLICIT_ONLY_ENGINES, routeEngines, Config, stripZhihuTracking } from "../lib/index.js";
 import { REQUIRED_CREDENTIALS } from "../lib/multi_policy.js";
 
 let pass = 0;
@@ -21,15 +21,28 @@ const assert = (cond, name) => {
 };
 const section = (t) => console.log("\n== " + t + " ==");
 
-// ---------- A. FREE_ENGINES 只含真正免 key 的引擎（意见 A） ----------
-section("A. FREE_ENGINES");
+// ---------- A. keyless 口径：能力，不是费用 ----------
+section("A. keyless 引擎清单");
 assert(
-  FREE_ENGINES.join(",") === "ddg,ddg-lite,bing,searxng,degoog,anysearch",
-  "FREE_ENGINES = 6 个免 key 引擎（zhihu_* 需要 ZHIHU_API_KEY，不得进入；degoog 只需要自建实例）"
+  KEYLESS_ENGINES.join(",") ===
+    "ddg,ddg-lite,bing,searxng,degoog,anysearch,exa,tavily,keenable,firecrawl,parallel,you,agy,baidu-html,so360,sogou,wechat,toutiao",
+  "KEYLESS_ENGINES = 18 个真正免凭据的引擎（含 5 个 HTML 家族；exa/tavily/keenable/firecrawl/parallel/you 有匿名档）",
 );
 assert(
-  !FREE_ENGINES.includes("zhihu_global") && !FREE_ENGINES.includes("zhihu_site"),
-  "FREE_ENGINES 不含 zhihu_global / zhihu_site"
+  OPTIONAL_KEY_ENGINES.join(",") === "searxng,degoog,anysearch,exa,tavily,keenable,firecrawl,parallel,you",
+  "OPTIONAL_KEY_ENGINES = 免凭据但可配 key 提额的那 9 个（ddg/bing 根本不收 key）",
+);
+assert(
+  !KEYLESS_ENGINES.includes("zhihu_global") && !KEYLESS_ENGINES.includes("zhihu_site"),
+  "KEYLESS_ENGINES 不含 zhihu_global / zhihu_site（需要 ZHIHU_API_KEY）",
+);
+assert(
+  KEYLESS_ENGINES.length + KEY_REQUIRED_ENGINES.length === ALL_ENGINES.length,
+  "keyless + 需要 key = 全部引擎，两类互斥且穷尽",
+);
+assert(
+  KEY_REQUIRED_ENGINES.every((id) => !KEYLESS_ENGINES.includes(id)),
+  "两类的交集为空",
 );
 
 // ---------- B. 语言分池路由（意见 B.1） ----------
@@ -180,7 +193,7 @@ assert(
   !!REQUIRED_CREDENTIALS["deepseek-tools"]?.some((r) => r.env === "DEEPSEEK_API_KEY" && r.settings === "deepseekApiKey"),
   "REQUIRED_CREDENTIALS 声明 DEEPSEEK_API_KEY（缺 key 时被合格性筛选跳过，而不是发起必然失败的请求）"
 );
-assert(!FREE_ENGINES.includes("deepseek-tools"), "deepseek-tools 需要 key，不得进入 FREE_ENGINES");
+assert(!KEYLESS_ENGINES.includes("deepseek-tools"), "deepseek-tools 需要 key，不得进入 KEYLESS_ENGINES");
 assert(!ALL_ENGINES.includes("deepseek-tool"), "没有拼写漂移的 deepseek-tool 残留");
 {
   const { readFileSync } = await import("node:fs");
@@ -215,7 +228,7 @@ assert(
   DEFAULT_FALLBACK_ORDER.indexOf("outcrawl") === DEFAULT_FALLBACK_ORDER.indexOf("serply") + 1,
   "回退链里 outcrawl 紧跟 serply（不抢已有引擎的优先级）"
 );
-assert(!FREE_ENGINES.includes("outcrawl"), "outcrawl 需要 key，不得进入 FREE_ENGINES");
+assert(!KEYLESS_ENGINES.includes("outcrawl"), "outcrawl 需要 key，不得进入 KEYLESS_ENGINES");
 assert(!TIME_ENGINES.includes("outcrawl"), "outcrawl 没有时间过滤参数，不进 TIME_ENGINES");
 assert(
   !!REQUIRED_CREDENTIALS.outcrawl?.some((r) => r.env === "OUTCRAWL_API_KEY" && r.settings === "outcrawlApiKey"),
@@ -282,7 +295,7 @@ section("L. specstream 注册点");
 assert(ALL_ENGINES.includes("specstream"), "ALL_ENGINES 含 specstream");
 assert(!DEFAULT_FALLBACK_ORDER.includes("specstream"), "specstream 不在 DEFAULT_FALLBACK_ORDER 里");
 assert(EXPLICIT_ONLY_ENGINES.includes("specstream"), "specstream 在 EXPLICIT_ONLY_ENGINES 里");
-assert(!FREE_ENGINES.includes("specstream"), "specstream 需要 key，不得进入 FREE_ENGINES");
+assert(!KEYLESS_ENGINES.includes("specstream"), "specstream 需要 key，不得进入 KEYLESS_ENGINES");
 assert(!TIME_ENGINES.includes("specstream"), "specstream 不接 timeRange，不进 TIME_ENGINES");
 assert(!routeEngines("specstream test", {}).includes("specstream"), "英文 Auto 路由不含 specstream");
 assert(!routeEngines("中文查询", {}).includes("specstream"), "中文 Auto 路由不含 specstream");
