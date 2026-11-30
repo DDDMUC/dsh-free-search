@@ -450,4 +450,36 @@ for (const uiLang of ["en", "zh"]) {
   });
 }
 
+for (const active of ["en", "zh"]) {
+  await check(`order arrows move every provider list and save drafts (${active})`, async () => {
+    const initial = ["bing", "ddg", "exa"];
+    const f = fixture({ active, value: { fallbackOrder: initial, zhPool: initial, enPool: initial } });
+    const r = await render(f);
+    try {
+      const lists = () => r.card.root.findAllByProps({ className: "dshfs-priorityList" }).filter((list) => list.findAll((n) => n.props.draggable === true).length > 0);
+      const arrows = (list) => list.findAllByType("button").filter((b) => ["↑", "↓"].includes(nodeText(b)));
+      assert.equal(lists().length, 3);
+      for (let i = 0; i < 3; i++) {
+        let buttons = arrows(lists()[i]);
+        assert.equal(buttons.length, 6);
+        assert.equal(buttons[0].props.disabled, true);
+        assert.equal(buttons[5].props.disabled, true);
+        assert.equal(buttons[1].props.type, "button");
+        assert.match(buttons[1].props["aria-label"], active === "en" ? /Move down/ : /下移/);
+        assert.equal(buttons[1].props.title, buttons[1].props["aria-label"]);
+        await act(async () => buttons[1].props.onClick());
+        buttons = arrows(lists()[i]);
+        assert.match(buttons[2].props["aria-label"], /Bing/);
+        await act(async () => buttons[2].props.onClick());
+        await act(async () => arrows(lists()[i])[1].props.onClick());
+        assert.equal(lists()[i].findAll((n) => n.props.draggable === true).length, 3);
+      }
+      assert.equal(f.mutations.length, 0, "reordering is draft-only");
+      await act(async () => saveButton(r.card).props.onClick());
+      for (const key of ["fallbackOrder", "zhPool", "enPool"]) assert.deepEqual(f.config[key], ["ddg", "bing", "exa"]);
+      assert.equal(f.config.provider, "bing");
+    } finally { await r.close(); }
+  });
+}
+
 console.log(`OK: ${checks} UI-locale behavior checks passed`);
