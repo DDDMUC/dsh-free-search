@@ -78,6 +78,40 @@ check("quoted values are matched, then removed", () => {
   assert.equal(result.removed[0].value, "ddg");
 });
 
+// #159 follow-up, reported by the reporter of that issue: a line the user has
+// annotated was skipped, so the command reported success while the residue
+// stayed. The value of `searchProvider: ddg # note` is `ddg`, not `ddg # note`.
+check("an inline comment does not hide the residue", () => {
+  const text = `- id: web
+  config:
+    searchProvider: ddg # my note
+    fetchProvider: fs-quality-fetch # inline reason
+  maxResults: 8
+`;
+  const result = restore.cleanPatchText(text);
+  assert.equal(result.changed, true, "annotated lines must still be cleaned");
+  assert.deepEqual(result.removed.map((r) => r.value).sort(), ["ddg", "fs-quality-fetch"]);
+  assert.equal(/searchProvider|fetchProvider/.test(result.text), false, "no residue may remain");
+  assert.ok(result.text.includes("maxResults: 8"), "the rest of the row survives");
+});
+
+check("a hash inside a quoted value is not a comment", () => {
+  // '"ddg # not a comment"' is one value, and it is not a provider id we own.
+  for (const line of ['    searchProvider: "ddg # not a comment"', "    searchProvider: 'x # y'"]) {
+    const text = `- id: web\n  config:\n${line}\n`;
+    const result = restore.cleanPatchText(text);
+    assert.equal(result.changed, false, `must not remove: ${line.trim()}`);
+  }
+});
+
+check("a value that merely starts with an owned id is left alone", () => {
+  for (const line of ["    searchProvider: ddg-extra", "    searchProvider: ddg#note", "    searchProvider: # ddg"]) {
+    const text = `- id: web\n  config:\n${line}\n`;
+    const result = restore.cleanPatchText(text);
+    assert.equal(result.changed, false, `must not remove: ${line.trim()}`);
+  }
+});
+
 check("CRLF files keep their line endings", () => {
   const text = "- id: web\r\n  config:\r\n    searchProvider: ddg\r\n- id: other\r\n  config:\r\n    x: 1\r\n";
   const result = restore.cleanPatchText(text);
