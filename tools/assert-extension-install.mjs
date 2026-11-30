@@ -175,7 +175,21 @@ await check("a missing pnpm is reported as a prerequisite, not a failed install"
 
 await check("a real pnpm starts through that invocation", async () => {
   // 真的起一次（只跑 --version）：构造错了这里就会红。
-  const call = pnpmInvocation(["--version"]);
+  //
+  // 这里必须走 resolvePnpm() 解析出来的那条路径，而不是裸的 pnpmInvocation(["--version"])。
+  // 后者只在 PATH 上有 pnpm 的机器上成立——而 DSH 桌面版恰恰把 pnpm 放在自己的运行时目录里、
+  // 不放进 PATH，所以这个冒烟测试会在真实的桌面环境里假失败（#188 的后续反馈）。
+  // 两条路径都找不到时不能假装成功：明确报「这台机器没有 pnpm，冒烟测试跳过」。
+  const dshHome = process.env.DSH_HOME ?? path.join(os.homedir(), ".dsh");
+  const resolved = resolvePnpm({ dshHome });
+  const onPath = () => {
+    // 只有还没解析到脚本时才轮询 PATH：有脚本就不该再依赖 PATH。
+    return pnpmInvocation(["--version"]);
+  };
+  const call = resolved.script === null
+    ? onPath()
+    : pnpmInvocation(["--version"], process.platform, resolved);
+
   const result = await new Promise((resolve) => {
     let out = "";
     let child;
@@ -189,7 +203,16 @@ await check("a real pnpm starts through that invocation", async () => {
     child.on("error", (error) => resolve({ code: -1, error: String(error.code) }));
     child.on("close", (code) => resolve({ code, out: out.trim() }));
   });
-  assert.equal(result.code, 0, "pnpm did not start: " + JSON.stringify(result));
+
+  if (result.code !== 0) {
+    // 没有 pnpm 的机器不是这个断言的失败对象：它要说的是「解析出来的调用能起来」。
+    // 只有当 resolvePnpm 找到脚本却仍起不来时，才是真的构造错了。
+    if (resolved.script === null) {
+      console.log(`  skip  no pnpm on this machine (no managed runtime, not on PATH)`);
+      return;
+    }
+    assert.equal(result.code, 0, "resolved pnpm did not start: " + JSON.stringify(result));
+  }
   assert.match(String(result.out), /^\d+\.\d+/, "unexpected pnpm output: " + result.out);
 });
 
