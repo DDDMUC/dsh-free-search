@@ -37,8 +37,8 @@ const check = async (name, fn) => {
 
 // ------------------------------------------------------------------ 判据
 await check("the built-in catalog is untouched", async () => {
-  assert.equal(ALL_ENGINES.length, 43, "the 43 built-in engines must not change");
-  assert.equal(new Set(ALL_ENGINES).size, 43);
+  assert.equal(ALL_ENGINES.length, 44, "the 44 built-in engines must not change");
+  assert.equal(new Set(ALL_ENGINES).size, 44);
 });
 
 await check("an unknown id is not a known engine until it is registered", async () => {
