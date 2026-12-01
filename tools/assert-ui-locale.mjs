@@ -482,4 +482,56 @@ for (const active of ["en", "zh"]) {
   });
 }
 
+for (const active of ["en", "zh"]) {
+  await check(`filtering narrows the lists without changing state (${active})`, async () => {
+    const initial = ["bing", "ddg", "exa"];
+    const f = fixture({ active, value: { fallbackOrder: initial, zhPool: initial, enPool: initial } });
+    const r = await render(f);
+    try {
+      // Locate by anchor, not by index: once a list is filtered it no longer has
+      // draggable rows, so a "lists with draggable rows" lookup would skip it and
+      // silently test a different list.
+      const fieldOf = (anchor) => r.card.root.findByProps({ id: anchor });
+      const fallbackField = () => fieldOf("dshfs-anchor-fallback");
+      const poolField = () => fieldOf("dshfs-anchor-pools");
+      const boxIn = (field) => field.findAllByProps({ className: "dshfs-filterInput" })[0];
+      const listIn = (field) => field.findAllByProps({ className: "dshfs-priorityList" })[0];
+      const rowsIn = (field) => listIn(field).findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
+
+      assert.equal(r.card.root.findAllByProps({ className: "dshfs-filterInput" }).length, 3, "one filter per reorderable list");
+
+      // Filtering to one engine leaves one visible row, and writes nothing.
+      await act(async () => boxIn(fallbackField()).props.onChange({ target: { value: "bing" } }));
+      assert.equal(rowsIn(fallbackField()).length, 1);
+      assert.equal(f.mutations.length, 0, "filtering must not write anything");
+
+      // The position shown is the real one, not the filtered index.
+      assert.match(nodeText(rowsIn(fallbackField())[0]), /^1/);
+
+      // Reordering is locked while filtered: no drag, arrows disabled.
+      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 0, "no draggable rows while filtered");
+      const arrows = rowsIn(fallbackField())[0].findAllByType("button").filter((b) => ["↑", "↓"].includes(nodeText(b)));
+      assert.ok(arrows.length >= 2);
+      for (const button of arrows) assert.equal(button.props.disabled, true, "arrows must be disabled while filtered");
+
+      // Clearing brings the rows back, draggable again.
+      const clear = fallbackField().findAllByProps({ className: "dshfs-btn dshfs-filterClear" })[0];
+      await act(async () => clear.props.onClick());
+      assert.equal(rowsIn(fallbackField()).length, 3);
+      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 3);
+      assert.equal(f.mutations.length, 0);
+
+      // A filter that matches nothing says so instead of showing an empty list.
+      await act(async () => boxIn(fallbackField()).props.onChange({ target: { value: "zzz-no-such-engine" } }));
+      assert.equal(rowsIn(fallbackField()).length, 0);
+      assert.equal(fallbackField().findAllByProps({ className: "dshfs-hint dshfs-filterEmpty" }).length, 1, "an empty filtered list must say it is empty");
+      await act(async () => boxIn(fallbackField()).props.onChange({ target: { value: "" } }));
+
+      // The filter must not leak into what gets saved.
+      await act(async () => saveButton(r.card).props.onClick());
+      for (const key of ["fallbackOrder", "zhPool", "enPool"]) assert.deepEqual(f.config[key], initial);
+    } finally { await r.close(); }
+  });
+}
+
 console.log(`OK: ${checks} UI-locale behavior checks passed`);
