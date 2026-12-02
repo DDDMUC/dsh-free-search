@@ -166,7 +166,8 @@ await check("a missing pnpm is reported as a prerequisite, not a failed install"
   const source = fs.readFileSync(new URL("lib/external_install.js", root), "utf8");
   assert.match(source, /code: "pnpm-missing"/, "a missing pnpm needs its own code");
   assert.match(source, /const resolved = resolvePnpm\(\{ dshHome \}\);/);
-  assert.match(source, /pnpmInvocation\(\["add", packageName, "--reporter=ndjson"\], process\.platform, resolved\)/);
+  assert.match(source, /pnpmInvocation\(\[verb, packageName, "--reporter=ndjson"\], process\.platform, resolved\)/, "the verb decides add vs remove");
+  assert.match(source, /export async function startRemove\(/, "removal shares the job runner");
   assert.match(source, /export async function startInstall\(\{ profileDir, packageName, timeoutMs = INSTALL_TIMEOUT_MS, dshHome \}\)/, "dshHome must be threaded through");
   // The cmd.exe fallback reports a missing pnpm as a shell message with exit 1;
   // that has to be translated, or the user sees "not recognized" instead.
@@ -330,7 +331,10 @@ await check("an installable entry is one bordered line with a hover card", async
   assert.ok(row.includes("border:1px solid"), "the row needs a frame");
   assert.ok(row.includes("border-radius"), "the frame needs a radius");
   assert.ok(row.includes("padding:"), "the frame needs padding");
-  assert.ok(row.includes("justify-content:space-between"), "name left, button right");
+  // 动作槽用 margin-left:auto 顶到行尾：行内子元素数量不同（有 key 输入 / 没有），
+  // 靠 space-between 会因子元素个数不同而让按钮落点不一致。
+  assert.ok(row.includes("min-height:42px"), "both row kinds share one height");
+  assert.match(client, /\.dshfs-extAction\{[^}]*margin-left:auto/, "the action slot pins the button to the right edge");
 });
 
 await check("progress gets its own line inside that frame", async () => {
@@ -355,12 +359,60 @@ await check("an installed engine's name opens its site", async () => {
   assert.match(installed, /:\s*react_jsx_runtime\.jsx\("span",\s*\{\s*className: "dshfs-priorityName"/, "no link means a plain span");
 });
 
-await check("ticking an installed engine writes allowedEngines", async () => {
-  // The checkbox must go through the same allowlist path as built-in engines.
-  const at = client.indexOf('"data-dsh-section": "extensions"');
-  const block = client.slice(at, at + 10000);
-  assert.match(block, /setAllowedEngines\(\(prev\) =>/);
-  assert.match(block, /addFallbackEngine\(engine\.id\)/);
+// The extensions section used to draw its own checkbox, so the same switch
+// appeared twice (here and in the whitelist). Enabling lives in the whitelist now.
+await check("the extensions section has no enable checkbox of its own", async () => {
+  const at = client.lastIndexOf('"data-dsh-section": "extensions"');
+  assert.ok(at > 0, "the extensions section is missing");
+  const block = client.slice(at);
+  assert.equal(/dshfs-check/.test(block), false, "no checkbox chrome in the extensions rows");
+  assert.equal(/toggleEngine/.test(client), false, "the row-level enable path must be gone");
+  assert.match(block, /requiresKey/, "the credential rows must still be here");
+});
+
+await check("the whitelist section keeps the only external-engine checkbox", async () => {
+  const at = client.lastIndexOf("dshfs-anchor-engines");
+  const block = client.slice(at, client.lastIndexOf("dshfs-anchor-fallback"));
+  assert.equal((block.match(/type: "checkbox"/g) ?? []).length, 2, "one grid for built-ins, one for external engines");
+  assert.match(block, /externalEngines\.map/, "the external group must be in the whitelist section");
+  assert.match(block, /setAllowedEngines/, "the whitelist is what writes the allowlist");
+});
+
+await check("an installed engine has a Remove button", async () => {
+  const at = client.lastIndexOf('"data-dsh-section": "extensions"');
+  const block = client.slice(at);
+  assert.match(block, /dshfs-extRemoveBtn/, "the remove button must be styled");
+  assert.match(block, /removeExtension\(engine\.packageName\)/, "it must remove the package");
+  assert.match(block, /typeof engine\.packageName === "string"/, "an engine with no package name gets no button");
+  assert.match(block, /index === 0/, "one button per engine, on the first credential row");
+});
+
+await check("removing asks for confirmation first", async () => {
+  assert.match(client, /window\.confirm\(t\.extRemoveConfirm\(packageName\)\)/, "a destructive action needs a confirm step");
+  assert.match(client, /if \(typeof window === "undefined" \|\| !window\.confirm/, "no window means no removal");
+});
+
+await check("the remove route exists and is guarded", async () => {
+  const at = index.indexOf("async extensionsRemove(request)");
+  assert.ok(at > 0, "the remove handler is missing");
+  const block = index.slice(at, at + 1600);
+  assert.match(block, /extensions\.installed \? extensions\.installed\(\) : \[\]/, "the installed list is the authority");
+  assert.match(block, /code: "not-installed"/, "an unknown package must be refused");
+  assert.match(block, /await startRemove\(/, "it must go through the shared job runner");
+  assert.match(block, /if \(extensions\.rescan\) await extensions\.rescan\(\)/, "the engines must be rescanned after removal");
+  assert.match(index, /extensions-remove/, "the bridge route must be registered");
+});
+
+await check("a removed package stops answering: ids, credentials and runner are withdrawn", async () => {
+  const at = index.indexOf("export function setExternalEngines");
+  const block = index.slice(at, at + 2400);
+  assert.match(block, /const previousIds = \[\.\.\.externalEngineIds\]/, "the previous set must be remembered");
+  assert.match(block, /delete REQUIRED_CREDENTIALS\[id\]/, "its credential slots must go");
+  assert.match(block, /delete KEY_REF_MAP\[name\]/, "its credential-center slot must go");
+  assert.match(block, /const stillUsed = Object\.values\(REQUIRED_CREDENTIALS\)/, "a name another engine uses must survive");
+  assert.match(block, /pruneExternalRunners\(removed\)/, "its runner must be dropped");
+  assert.match(index, /let pruneExternalRunners = null;/, "the hook must be declared at module scope");
+  assert.match(index, /pruneExternalRunners = \(ids\) => \{[\s\S]{0,160}delete engineRunners\[id\]/, "apply() must wire the hook");
 });
 
 // One Save for the whole form: the bottom button must persist external
