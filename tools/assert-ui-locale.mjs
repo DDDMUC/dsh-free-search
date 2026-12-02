@@ -32,7 +32,7 @@ const text = (node) => {
   return text(node.children);
 };
 
-function fixture({ active = "en", browser = "zh-CN", value = {}, locale = true, eventOnly = false, unavailable = false, deferDescribe = false } = {}) {
+function fixture({ active = "en", browser = "zh-CN", value = {}, locale = true, eventOnly = false, unavailable = false, deferDescribe = false, extensions = null } = {}) {
   const config = { provider: "bing", lang: "zh", bingMarket: "zh-CN", promptLanguage: "zh", promptToolsLang: "zh", ...value };
   const cleanups = [];
   const localeCleanups = [];
@@ -100,6 +100,21 @@ function fixture({ active = "en", browser = "zh-CN", value = {}, locale = true, 
       return response(result);
     }
     if (endpoint === "credentials-status") return response({ ok: true, value: { configured: {} } });
+    if (endpoint === "extensions") {
+      const installed = Array.isArray(extensions) ? extensions : [];
+      return response({
+        ok: true,
+        value: {
+          installed,
+          failures: [],
+          installable: [],
+          canInstall: false,
+          installProfile: null,
+          keysConfigured: {},
+          credentialsAvailable: true,
+        },
+      });
+    }
     if (endpoint === "mutate") {
       const payload = JSON.parse(options.body);
       mutations.push(payload);
@@ -548,4 +563,31 @@ for (const active of ["en", "zh"]) {
   });
 }
 
+// The whitelist is two groups, not one flat wall of 44 checkboxes: built-in
+// engines and installed external ones are counted separately, and the external
+// group (with its title) disappears entirely when nothing external is installed.
+await check("the whitelist splits into built-in and external groups", async () => {
+  const f = fixture({ value: { allowedEngines: ["bing", "exa"] } });
+  const r = await render(f);
+  try {
+    const titles = () => r.card.root.findAllByProps({ className: "dshfs-groupTitle" }).map((n) => nodeText(n));
+    const shown = titles();
+    assert.equal(shown.length, 1, "only the built-in group when nothing is installed");
+    assert.match(shown[0], /Built-in \(2\/43\)/, "built-in counts only built-in engines");
+    assert.equal(shown.some((t) => /External/.test(t)), false, "the external group is hidden when empty");
+  } finally { await r.close(); }
+});
+
+await check("an installed external engine gets its own counted group", async () => {
+  // The harness' extensions endpoint is stubbed to return one installed engine.
+  const f = fixture({ value: { allowedEngines: ["bing", "exa", "webz"] }, extensions: [{ id: "webz", label: { zh: "Webz.io 新闻", en: "Webz.io News" }, requiresKey: ["WEBZ_API_TOKEN"], packageName: "dsh-free-search-engine-webz" }] });
+  const r = await render(f);
+  try {
+    await act(async () => { await new Promise((res) => setTimeout(res, 150)); });
+    const shown = r.card.root.findAllByProps({ className: "dshfs-groupTitle" }).map((n) => nodeText(n));
+    assert.equal(shown.length, 2, "both groups appear");
+    assert.match(shown[0], /Built-in \(2\/43\)/, "built-in keeps its own denominator");
+    assert.match(shown[1], /External \(1\/1\)/, "external counts only installed engines");
+  } finally { await r.close(); }
+});
 console.log(`OK: ${checks} UI-locale behavior checks passed`);
