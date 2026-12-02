@@ -23,6 +23,7 @@
 | `outcrawl` | 每月 1,000 credits | 按量 | 付费 |
 | `zhipu` | 无固定免费额度（按活动） | ¥0.01–0.05/次 | 付费 |
 | `specstream` | 无免费额度 | 按量 | 付费（显式专用） |
+| `tapline` | 见 tapline.sh/pricing | 按 credits | 付费（显式专用） |
 | `openai` / `gemini` / `claude` | 无（按次计费） | 按次 | 按次计费 |
 
 两处与现状不一致，值得改：
