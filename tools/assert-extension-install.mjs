@@ -11,7 +11,7 @@ import {
   INSTALLABLE_ENGINES,
   installableEngine,
 } from "../lib/external_engines.js";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import {
   pnpmInvocation,
   resolvePnpm,
@@ -458,4 +458,77 @@ await check("the external key field supports multiple keys like the built-in one
 });
 
 
+// A missing route answers 404 with a plain-text body. Calling .json() on that
+// throws a parser error and hides the only actionable fact - that the running
+// process predates the route. Report the status instead.
+await check("a bridge route that is missing says so, instead of a JSON parse error", async () => {
+  const at = client.indexOf("async function readBridgeJson(response, what) {");
+  assert.ok(at > 0, "the tolerant reader is missing");
+  const end = client.indexOf("\n    async function bridgeExtensionsRemove", at);
+  const src = client.slice(at, end);
+  assert.match(src, /await response\.text\(\)/, "read the body as text first");
+  assert.match(src, /route-unavailable/, "a non-ok response needs its own code");
+  assert.match(src, /restart dsh/, "and it must say how to fix it");
+
+  // Run the real helper against a 404 body.
+  const probe = path.join(os.tmpdir(), "probe-readbridge-" + process.pid + ".mjs");
+  fs.writeFileSync(probe, `
+const src = ${JSON.stringify(src)};
+const make = (status, text) => ({ ok: status >= 200 && status < 300, status, text: async () => text });
+const fn = eval("(" + src.replace(/^async function readBridgeJson/, "async function") + ")");
+const out = await fn(make(404, "not found"), "extensions-remove");
+console.log(JSON.stringify(out));
+`);
+  try {
+    const raw = execFileSync(process.execPath, [probe], { encoding: "utf8", stdio: "pipe" });
+    const out = JSON.parse(raw);
+    assert.equal(out.ok, false);
+    assert.equal(out.code, "route-unavailable");
+    assert.match(out.message, /HTTP 404/);
+    assert.match(out.message, /not found/);
+    assert.equal(/Unexpected token/.test(out.message), false, "never surface a JSON parse error");
+  } finally { fs.rmSync(probe, { force: true }); }
+});
+// A removal and an install share one job map. The installable row reads that
+// map too, so a leftover `done` from a removal used to print
+// "Installed - reloading engines..." on the row that had just come back - the
+// engine was gone, and the page said it had been installed.
+await check("a finished removal does not leave an install-shaped job behind", async () => {
+  const at = client.indexOf("const removeExtension = async (packageName) => {");
+  assert.ok(at > 0, "removeExtension is missing");
+  const block = client.slice(at, at + 1800);
+
+  // Success drops the job entirely instead of writing stage:"done".
+  assert.match(block, /delete next\[packageName\]/, "a successful removal must clear its job");
+  assert.equal(/setInstallJobs\(\(prev\) => \(\{ \.\.\.prev, \[packageName\]: \{ stage: "done"/.test(block), false, "no leftover done stage");
+
+  // The installable row distinguishes a removal from an install by verb.
+  const rowAt = client.indexOf("const progressText = !job");
+  assert.ok(rowAt > 0, "the installable progress line is missing");
+  const row = client.slice(rowAt, rowAt + 900);
+  assert.match(row, /removingJob/, "the row must know whether the job was a removal");
+  assert.match(row, /t\.extRemoveDone/, "and must use the removal wording when it was");
+});
+// Both success paths finish a job and both rows read the same job map, so a
+// leftover `done` is read by whichever row is visible next. After a reinstall
+// the installed row printed "Removed - reloading engines..." because it never
+// checked which verb the job belonged to. Neither path may leave one behind.
+await check("a finished install or removal clears its job, so the other row cannot misread it", async () => {
+  const inst = client.indexOf("const installExtension = async (packageName) => {");
+  assert.ok(inst > 0, "installExtension is missing");
+  const instBlock = client.slice(inst, inst + 2600);
+  assert.match(instBlock, /delete next\[packageName\]/, "a successful install must clear its job");
+  assert.equal(/stage: "done", imported: result\.value/.test(instBlock), false, "no leftover done stage on install");
+
+  const rem = client.indexOf("const removeExtension = async (packageName) => {");
+  const remBlock = client.slice(rem, rem + 1800);
+  assert.match(remBlock, /delete next\[packageName\]/, "a successful removal must clear its job");
+
+  // The installed row only reports failures now: it is already installed, so a
+  // completion line there either repeats that or, on a reinstall, contradicts it.
+  const rowAt = client.lastIndexOf("extensions.installed.map");
+  const row = client.slice(rowAt, rowAt + 9000);
+  assert.equal(/job\.stage === "done"/.test(row), false, "the installed row must not render a done line");
+  assert.match(row, /job\.stage !== "failed"/, "it reports failures only");
+});
 console.log(`OK: ${checks} extension install checks passed`);
