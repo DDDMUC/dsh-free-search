@@ -20,12 +20,19 @@ const check = (name, fn) => {
 const ids = ALL_ENGINES.join(", ");
 
 check("index.js exposes a single shared engine-id list", () => {
-  assert.match(idx, /const ENGINE_IDS_PROMPT = ALL_ENGINES\.join\(", "\);/);
+  // The list is derived from the allowlist at register time, so it cannot be a
+  // module constant any more.
+  assert.match(idx, /const engineIdsPrompt = \(cfg\) =>/, "the id list helper must exist");
+  assert.match(idx, /enabledEngines\(/, "it must go through the allowlist");
+  assert.equal(/ALL_ENGINES\.join\(", "\)/.test(idx), false, "not the full catalog any more");
 });
 
 check("free_search_test and advanced_search reuse it instead of inline lists", () => {
-  assert.equal((idx.match(/\{ ids: ENGINE_IDS_PROMPT \}/g) || []).length, 2);
+  assert.equal((idx.match(/\{ ids: engineIdsPrompt\(current\(\)\) \}/g) || []).length, 2);
   assert.equal(idx.includes("Options: ddg, ddg-lite"), false);
+  // A stale schema is the failure mode of computing the list at register time:
+  // toggling an engine must re-register the tool.
+  assert.equal((idx.match(/getKey: \(\) => engineIdsPrompt\(current\(\)\)/g) || []).length, 2, "both tools must key on the id list");
   assert.equal(idx.includes("multi (parallel full language-pool merge), auto, ddg"), false);
 });
 
