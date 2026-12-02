@@ -363,4 +363,47 @@ await check("ticking an installed engine writes allowedEngines", async () => {
   assert.match(block, /addFallbackEngine\(engine\.id\)/);
 });
 
+// One Save for the whole form: the bottom button must persist external
+// credentials too. The per-row button is gone.
+await check("one Save writes both built-in and external credentials", async () => {
+  const saveAt = client.indexOf("const save = async () => {");
+  assert.ok(saveAt > 0, "the save handler is missing");
+  const save = client.slice(saveAt, saveAt + 16000);
+  assert.match(save, /for \(const \[field, value\] of keyFields\)/, "built-in credentials must still be written");
+  assert.match(save, /extensions\.installed\.flatMap\(\(engine\) =>/, "external credentials come from the installed engines");
+  assert.match(save, /Array\.isArray\(engine\.requiresKey\)/, "the names come from the package declaration");
+  assert.match(save, /const value = String\(extKeyState\[name\]\?\.value \?\? ""\)\.trim\(\)/, "the draft is what gets written");
+  assert.match(save, /written\.push\(name\)/, "successful writes are recorded so their drafts can be cleared");
+  assert.match(save, /credentials-set \$\{name\}/, "a failure must name the credential");
+  assert.equal(/const saveExternalKey = async \(name\) =>/.test(client), false, "the per-row save path must be removed");
+});
+
+await check("a successful Save clears the drafts it wrote and rescans the engines", async () => {
+  const saveAt = client.indexOf("const save = async () => {");
+  const save = client.slice(saveAt, saveAt + 16000);
+  const okAt = save.indexOf("if (errors.length === 0) {");
+  assert.ok(okAt > 0, "the success branch is missing");
+  const ok = save.slice(okAt, okAt + 1200);
+  assert.match(ok, /if \(written\.length > 0\)/, "only the names actually written get cleared");
+  assert.match(ok, /setExtKeyState\(\(prev\) =>/, "the draft state must be cleared");
+  assert.match(ok, /await loadExtensions\(\)/, "the status dots must be refreshed after writing");
+});
+
+await check("discard clears external key drafts too", async () => {
+  const at = client.indexOf("const discard = () => {");
+  assert.ok(at > 0, "discard is missing");
+  const block = client.slice(at, at + 500);
+  assert.match(block, /setExtKeyState\(\{\}\)/, "discarding must not leave a key draft behind");
+});
+
+await check("the external key field supports multiple keys like the built-in ones", async () => {
+  const at = client.lastIndexOf('"data-dsh-section": "extensions"');
+  const block = client.slice(at);
+  assert.match(block, /react_jsx_runtime\.jsx\("textarea", \{\s*\n\s*className: "dshfs-priorityKey"/, "external keys need the multi-key textarea");
+  assert.equal(/type: "password"/.test(block), false, "no single-line password field here");
+  assert.match(block, /t\.multiKeyPlaceholder/, "reuse the multi-key placeholder");
+  assert.match(block, /setDirty\(true\)/, "typing a key is an unsaved change");
+});
+
+
 console.log(`OK: ${checks} extension install checks passed`);

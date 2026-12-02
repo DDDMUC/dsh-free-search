@@ -40,8 +40,8 @@ check("the client renders one input per declared key, not a hard-coded list", ()
 });
 
 check("an installed engine row matches the built-in engine row", () => {
-  // 已装扩展不能再长成另一套两行卡片：它必须复用内置引擎行的那组 class，
-  // 否则同一个列表里会出现两种行高、两种勾选框、两种状态表达。
+  // 已装扩展不能长成另一套两行卡片：它必须复用内置引擎行的那组 class，
+  // 否则同一个列表里会出现两种行高、两种状态表达。
   const section = client.slice(client.indexOf('"data-dsh-section": "extensions"'), client.indexOf('"data-dsh-section": "extensions"') + 14000);
   const installed = section.slice(section.indexOf("extensions.installed.map"), section.indexOf("extensions.failures.length"));
   assert.match(installed, /className: "dshfs-priorityRow"/, "the row must reuse the built-in row class");
@@ -55,18 +55,22 @@ check("an installed engine row matches the built-in engine row", () => {
 });
 
 check("saving a key goes through the existing credentials route", () => {
-  assert.match(client, /const saveExternalKey = async \(name\) =>/);
+  // One Save for the whole form: the external names are collected from the
+  // installed engines and written through the same credentials-set route as the
+  // built-ins. The per-row save path is gone.
+  assert.equal(/const saveExternalKey = async \(name\) =>/.test(client), false, "the per-row save path must be removed");
   assert.match(client, /await bridgeCredentialsSet\(name, value\)/, "reuse credentials-set, do not invent a route");
   assert.match(client, /await loadExtensions\(\)/, "refresh states after saving");
 });
 
-check("the input is a password field and the value is not kept after saving", () => {
+check("the draft is masked and cleared once it has been written", () => {
   const at = client.indexOf("names.map((name, index) =>");
   assert.ok(at > 0, "the credential loop is missing");
   const section = client.slice(at, at + 3000);
-  assert.match(section, /type: "password"/, "a credential must not render as plain text");
-  // 保存成功后把草稿清空，避免明文长留在页面上。
-  assert.match(client, /value: "", saving: false, saved: true/, "clear the draft after a successful save");
+  // A <textarea> is not a password input, so the draft must never be rendered
+  // in clear: it is masked with a placeholder and emptied once written.
+  assert.match(section, /placeholder: configured \? "••••••••"/, "a stored key must render as dots");
+  assert.match(client, /for \(const name of written\) delete next\[name\]/, "clear the draft after a successful save");
 });
 
 check("the declared key is what the engine actually receives", () => {
