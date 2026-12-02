@@ -9,6 +9,12 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { ALL_ENGINES } from "../lib/engine_meta.js";
 
+// Built-in engines are every engine shipped with the plugin - the HTML SERP
+// family included; only external engine packages are counted separately.
+// Derived rather than hard-coded: PR #193 added Tapline and a literal 43 went
+// stale without anyone noticing.
+const BUILTIN_TOTAL = ALL_ENGINES.length;
+
 const require = createRequire(import.meta.url);
 const root = new URL("../", import.meta.url);
 const pkg = JSON.parse(fs.readFileSync(new URL("package.json", root), "utf8"));
@@ -573,7 +579,7 @@ await check("the whitelist splits into built-in and external groups", async () =
     const titles = () => r.card.root.findAllByProps({ className: "dshfs-groupTitle" }).map((n) => nodeText(n));
     const shown = titles();
     assert.equal(shown.length, 1, "only the built-in group when nothing is installed");
-    assert.match(shown[0], /Built-in \(2\/43\)/, "built-in counts only built-in engines");
+    assert.match(shown[0], new RegExp(`Built-in \\(2/${BUILTIN_TOTAL}\\)`), "built-in counts only built-in engines");
     assert.equal(shown.some((t) => /External/.test(t)), false, "the external group is hidden when empty");
   } finally { await r.close(); }
 });
@@ -586,7 +592,7 @@ await check("an installed external engine gets its own counted group", async () 
     await act(async () => { await new Promise((res) => setTimeout(res, 150)); });
     const shown = r.card.root.findAllByProps({ className: "dshfs-groupTitle" }).map((n) => nodeText(n));
     assert.equal(shown.length, 2, "both groups appear");
-    assert.match(shown[0], /Built-in \(2\/43\)/, "built-in keeps its own denominator");
+    assert.match(shown[0], new RegExp(`Built-in \\(2/${BUILTIN_TOTAL}\\)`), "built-in keeps its own denominator");
     assert.match(shown[1], /External \(1\/1\)/, "external counts only installed engines");
   } finally { await r.close(); }
 });
