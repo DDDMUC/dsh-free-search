@@ -40,18 +40,18 @@ check("the client renders one input per declared key, not a hard-coded list", ()
 });
 
 check("an installed engine row matches the built-in engine row", () => {
-  // 已装扩展不能长成另一套两行卡片：它必须复用内置引擎行的那组 class，
-  // 否则同一个列表里会出现两种行高、两种状态表达。
+  // 已装与可安装共用同一行的几何（dshfs-extRow）：装与卸不是两种布局。
+  // 行内的名称、状态点、key 输入仍复用内置引擎那套 class。
   const section = client.slice(client.indexOf('"data-dsh-section": "extensions"'), client.indexOf('"data-dsh-section": "extensions"') + 14000);
   const installed = section.slice(section.indexOf("extensions.installed.map"), section.indexOf("extensions.failures.length"));
-  assert.match(installed, /className: "dshfs-priorityRow"/, "the row must reuse the built-in row class");
+  assert.match(installed, /className: "dshfs-extRow"/, "installed and installable rows share one shape");
   assert.match(installed, /className: "dshfs-priorityName"/, "the name must reuse the built-in name class");
   assert.match(installed, /dshfs-keyStatus dshfs-keyStatus-/, "the row needs the 8px status dot, not a text label");
-  assert.match(installed, /className: "dshfs-check"/, "the checkbox must use the shared pill/box style");
+  assert.equal(/className: "dshfs-check"/.test(installed), false, "no checkbox here: enabling lives in the whitelist section");
   assert.match(installed, /className: "dshfs-priorityKey"/, "the input must reuse the built-in key field");
   // 角标是内置引擎的 badge；外部包的名字由包自己给，不该再拼一个 (API KEY)。
   assert.equal(/\(API KEY\)/.test(installed), false, "no synthetic API KEY badge on external engines");
-  assert.equal(/className: "dshfs-extRow"/.test(installed), false, "the installed row must not use the installable-only frame");
+  assert.match(installed, /className: "dshfs-extAction"/, "the action slot is shared with the installable row");
 });
 
 check("saving a key goes through the existing credentials route", () => {
