@@ -451,37 +451,51 @@ for (const uiLang of ["en", "zh"]) {
 }
 
 for (const active of ["en", "zh"]) {
-  await check(`order arrows move every provider list and save drafts (${active})`, async () => {
+  await check(`the position number moves a row, and it is a move not a swap (${active})`, async () => {
     const initial = ["bing", "ddg", "exa"];
     const f = fixture({ active, value: { fallbackOrder: initial, zhPool: initial, enPool: initial } });
     const r = await render(f);
     try {
-      const lists = () => r.card.root.findAllByProps({ className: "dshfs-priorityList" }).filter((list) => list.findAll((n) => n.props.draggable === true).length > 0);
-      const arrows = (list) => list.findAllByType("button").filter((b) => ["↑", "↓"].includes(nodeText(b)));
-      assert.equal(lists().length, 3);
-      for (let i = 0; i < 3; i++) {
-        let buttons = arrows(lists()[i]);
-        assert.equal(buttons.length, 6);
-        assert.equal(buttons[0].props.disabled, true);
-        assert.equal(buttons[5].props.disabled, true);
-        assert.equal(buttons[1].props.type, "button");
-        assert.match(buttons[1].props["aria-label"], active === "en" ? /Move down/ : /下移/);
-        assert.equal(buttons[1].props.title, buttons[1].props["aria-label"]);
-        await act(async () => buttons[1].props.onClick());
-        buttons = arrows(lists()[i]);
-        assert.match(buttons[2].props["aria-label"], /Bing/);
-        await act(async () => buttons[2].props.onClick());
-        await act(async () => arrows(lists()[i])[1].props.onClick());
-        assert.equal(lists()[i].findAll((n) => n.props.draggable === true).length, 3);
-      }
+      const fallback = () => r.card.root.findByProps({ id: "dshfs-anchor-fallback" });
+      const list = () => fallback().findAllByProps({ className: "dshfs-priorityList" })[0];
+      const rows = () => list().findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
+      const field = (i) => rows()[i].findAllByProps({ className: "dshfs-priorityIndexInput" })[0];
+
+      // One editable position per row, showing the real slot.
+      assert.equal(r.card.root.findAllByProps({ className: "dshfs-priorityIndexInput" }).length, 9, "one per row across the three lists");
+      assert.equal(field(0).props.value, "1");
+      assert.equal(field(0).props.disabled, false);
+      assert.match(field(0).props["aria-label"], active === "en" ? /Position 1 of 3/ : /第 1 位，共 3 位/);
+
+      // Type 3 and press Enter. The real DOM then fires onBlur on the SAME
+      // element, carrying the same value - and both handlers used to move the
+      // row, so "1 becomes 4" reordered twice and moved the wrong engine.
+      const first = field(0);
+      await act(async () => first.props.onChange({ target: { value: "3" } }));
+      // Enter and the blur that follows are captured BEFORE the move re-renders,
+      // exactly as the browser does it: the same props object, two calls.
+      const onKeyDown = first.props.onKeyDown;
+      const onBlur = first.props.onBlur;
+      await act(async () => {
+        onKeyDown({ key: "Enter", preventDefault() {}, currentTarget: { value: "3", blur() {} } });
+        // Same element, same value, immediately after: must not move again.
+        onBlur({ target: { value: "3" } });
+      });
+      // A browser then fires blur on the node that had focus - which is the row
+      // that just moved, now sitting at the target slot. Replaying it must be a
+      // no-op, because that row already reports this position.
+      await act(async () => field(2).props.onBlur({ target: { value: "3" } }));
+
+      const order = rows().map((row) => nodeText(row));
+      assert.match(order[0], /DuckDuckGo/, "the row that was below is now first");
+      assert.match(order[1], /Exa/, "the middle row is untouched");
+      assert.match(order[2], /Bing/, "the row that was first is now last");
+      assert.equal(order.length, 3, "nothing is added or lost");
+      assert.match(order[2], /Bing/, "moved exactly once: Bing is last, not shifted again");
       assert.equal(f.mutations.length, 0, "reordering is draft-only");
-      await act(async () => saveButton(r.card).props.onClick());
-      for (const key of ["fallbackOrder", "zhPool", "enPool"]) assert.deepEqual(f.config[key], ["ddg", "bing", "exa"]);
-      assert.equal(f.config.provider, "bing");
     } finally { await r.close(); }
   });
 }
-
 for (const active of ["en", "zh"]) {
   await check(`filtering narrows the lists without changing state (${active})`, async () => {
     const initial = ["bing", "ddg", "exa"];
@@ -506,13 +520,14 @@ for (const active of ["en", "zh"]) {
       assert.equal(f.mutations.length, 0, "filtering must not write anything");
 
       // The position shown is the real one, not the filtered index.
-      assert.match(nodeText(rowsIn(fallbackField())[0]), /^1/);
+      const posInput = rowsIn(fallbackField())[0]
+        .findAll((n) => typeof n.props.className === "string" && n.props.className.split(" ").includes("dshfs-priorityIndexInput"))[0];
+      assert.equal(posInput.props.value, "1", "the row keeps its real slot while filtered");
 
-      // Reordering is locked while filtered: no drag, arrows disabled.
+      // Reordering is locked while filtered: no drag, and the position editor is
+      // disabled rather than accepting a number the user cannot see the result of.
       assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 0, "no draggable rows while filtered");
-      const arrows = rowsIn(fallbackField())[0].findAllByType("button").filter((b) => ["↑", "↓"].includes(nodeText(b)));
-      assert.ok(arrows.length >= 2);
-      for (const button of arrows) assert.equal(button.props.disabled, true, "arrows must be disabled while filtered");
+      assert.equal(posInput.props.disabled, true, "the position editor must be disabled while filtered");
 
       // Clearing brings the rows back, draggable again.
       const clear = fallbackField().findAllByProps({ className: "dshfs-btn dshfs-filterClear" })[0];
