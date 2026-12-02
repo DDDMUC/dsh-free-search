@@ -467,15 +467,31 @@ for (const active of ["en", "zh"]) {
       assert.equal(field(0).props.disabled, false);
       assert.match(field(0).props["aria-label"], active === "en" ? /Position 1 of 3/ : /第 1 位，共 3 位/);
 
-      // Type 3 and press Enter: bing moves to slot 3, the two below shift up one.
-      await act(async () => field(0).props.onChange({ target: { value: "3" } }));
-      await act(async () => field(0).props.onKeyDown({ key: "Enter", preventDefault() {}, currentTarget: { value: "3", blur() {} } }));
-      await act(async () => field(0).props.onBlur({ target: { value: "1" } }));
+      // Type 3 and press Enter. The real DOM then fires onBlur on the SAME
+      // element, carrying the same value - and both handlers used to move the
+      // row, so "1 becomes 4" reordered twice and moved the wrong engine.
+      const first = field(0);
+      await act(async () => first.props.onChange({ target: { value: "3" } }));
+      // Enter and the blur that follows are captured BEFORE the move re-renders,
+      // exactly as the browser does it: the same props object, two calls.
+      const onKeyDown = first.props.onKeyDown;
+      const onBlur = first.props.onBlur;
+      await act(async () => {
+        onKeyDown({ key: "Enter", preventDefault() {}, currentTarget: { value: "3", blur() {} } });
+        // Same element, same value, immediately after: must not move again.
+        onBlur({ target: { value: "3" } });
+      });
+      // A browser then fires blur on the node that had focus - which is the row
+      // that just moved, now sitting at the target slot. Replaying it must be a
+      // no-op, because that row already reports this position.
+      await act(async () => field(2).props.onBlur({ target: { value: "3" } }));
 
       const order = rows().map((row) => nodeText(row));
       assert.match(order[0], /DuckDuckGo/, "the row that was below is now first");
+      assert.match(order[1], /Exa/, "the middle row is untouched");
       assert.match(order[2], /Bing/, "the row that was first is now last");
       assert.equal(order.length, 3, "nothing is added or lost");
+      assert.match(order[2], /Bing/, "moved exactly once: Bing is last, not shifted again");
       assert.equal(f.mutations.length, 0, "reordering is draft-only");
     } finally { await r.close(); }
   });
