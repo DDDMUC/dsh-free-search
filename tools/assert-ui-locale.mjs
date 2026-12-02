@@ -549,4 +549,24 @@ for (const active of ["en", "zh"]) {
   });
 }
 
+// The fallback trigger conditions decide when a search advances to the next
+// engine, so they belong with the chain itself. Sitting after the two engine
+// lists put them a screen away from the thing they describe.
+await check("the fallback trigger conditions sit with the fallback chain", async () => {
+  const start = source.lastIndexOf('id: "dshfs-anchor-fallback"');
+  const poolsAt = source.indexOf('id: "dshfs-anchor-pools"', start);
+  const end = poolsAt > start ? poolsAt : source.indexOf('id: "dshfs-anchor-behavior"', start);
+  const block = source.slice(start, end);
+
+  const at = (needle) => block.indexOf(needle);
+  const chain = at("t.fallbackPriorityReset");
+  const triggers = at("t.fallbackOnHint");
+  const explicit = at("t.explicitEnginesHint");
+  const billed = at("t.billedHint");
+
+  assert.ok(chain > 0 && triggers > 0 && explicit > 0, "the three blocks must exist");
+  assert.ok(triggers > chain, "triggers come after the chain itself");
+  assert.ok(triggers < explicit, "and before the engine lists, not after them");
+  assert.ok(explicit < billed, "the engine lists keep their own order");
+});
 console.log(`OK: ${checks} UI-locale behavior checks passed`);
