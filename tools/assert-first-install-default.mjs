@@ -24,12 +24,12 @@ const check = (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
-check("the default set is the 18 keyless / optional-key / scraping engines", () => {
-  assert.equal(DEFAULT_ALLOWED_ENGINES.length, 18);
+check("the default set is the 16 engines that work with nothing installed", () => {
+  assert.equal(DEFAULT_ALLOWED_ENGINES.length, 16);
   assert.deepEqual(
     [...DEFAULT_ALLOWED_ENGINES].sort(),
     [
-      "agy", "anysearch", "baidu-html", "bing", "ddg", "ddg-lite", "degoog",
+      "anysearch", "baidu-html", "bing", "ddg", "ddg-lite",
       "exa", "firecrawl", "keenable", "parallel", "searxng", "so360", "sogou",
       "tavily", "toutiao", "wechat", "you",
     ],
@@ -41,7 +41,14 @@ check("the server hands out the 18 on a machine that never configured anything",
   const disabled = effectiveDisabledEngines({});
   const expected = ALL_ENGINES.filter((id) => !DEFAULT_ALLOWED_ENGINES.includes(id));
   assert.deepEqual(disabled, expected, "exactly the complement of the 18 is disabled");
-  assert.equal(ALL_ENGINES.length - disabled.length, 18);
+  assert.equal(ALL_ENGINES.length - disabled.length, 16);
+});
+
+// agy 与 degoog 免 key，但「装完就能用」不成立：前者要本机装 Antigravity CLI
+// 并登录，后者要自建实例列表。勾上它们等于给新用户两行「已启用但不可用」。
+check("engines that need local setup are not pre-ticked", () => {
+  assert.equal(DEFAULT_ALLOWED_ENGINES.includes("agy"), false, "agy needs the Antigravity CLI installed");
+  assert.equal(DEFAULT_ALLOWED_ENGINES.includes("degoog"), false, "degoog needs a self-hosted instance list");
 });
 
 check("no paid or key-required engine is on by default", () => {
@@ -119,6 +126,23 @@ check("the client and the server seed the same engines", () => {
     .match(/"([^"]+)"/g)
     .map((id) => id.replaceAll('"', ""));
   assert.deepEqual(clientList, serverList, "both sides list the same engines in the same order");
+});
+
+// 默认链（「恢复默认顺序」回到的基线）必须和默认白名单对得上：
+// 许可开了、链上却在外面，那张表就是死的——用户看到 20 行点不动的引擎。
+check("the default chain only holds engines the default whitelist allows", () => {
+  const meta = fs.readFileSync(new URL("lib/engine_meta.js", root), "utf8");
+  const m = meta.match(/export const DEFAULT_CHAIN_ENABLED = \[([\s\S]*?)\];/);
+  assert.ok(m, "DEFAULT_CHAIN_ENABLED is declared");
+  const chain = m[1].match(/"([a-z0-9-]+)"/g).map((x) => x.replace(/"/g, ""));
+
+  const outside = chain.filter((id) => !DEFAULT_ALLOWED_ENGINES.includes(id));
+  assert.deepEqual(outside, [], "no chain member is outside the default whitelist");
+
+  // 付费 / 需 key 的引擎不能默认在链上。
+  assert.equal(chain.includes("brave"), false, "brave needs a key");
+  assert.equal(chain.includes("openai"), false, "openai is billed");
+  assert.ok(chain.length > 0, "the chain is not empty");
 });
 
 console.log(`OK: ${checks} first-install default checks passed`);
