@@ -402,7 +402,24 @@ assert(
   }
 }
 
+
 console.log("");
+// agy 自己跑一轮模型要几十秒，但它的单次超时不能超过整次搜索的总预算：
+// 否则它一旦在链上就吃掉全部预算，排在后面的引擎一个都跑不到。
+section("G. 超时预算");
+{
+  const agy = fs.readFileSync(new URL("../lib/agy.js", import.meta.url), "utf8");
+  const m = agy.match(/const RUN_TIMEOUT_MS = ([\d_]+);/);
+  assert(m !== null, "agy 声明了 RUN_TIMEOUT_MS");
+  const agyMs = Number(m[1].replace(/_/g, ""));
+  const budget = Number(
+    (fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8")
+      .match(/const SEARCH_BUDGET_MS = (\d+);/) ?? [])[1],
+  );
+  assert(Number.isFinite(budget) && budget > 0, "整次搜索有总预算");
+  assert(agyMs <= budget, `agy 单次超时 ${agyMs}ms 不超过总预算 ${budget}ms`);
+}
+
 if (failures.length === 0) {
   console.log(`OK: ${pass} assertions passed`);
 } else {
