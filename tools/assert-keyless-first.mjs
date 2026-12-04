@@ -145,7 +145,7 @@ try {
   check("the setting defaults off and the settings page loads, saves and renders it", () => {
     const client = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
     const index = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
-    assert.match(index, /keylessFirst: z\.boolean\(\)\.default\(false\)/);
+    assert.match(index, /keylessFirst: z\.boolean\(\)\.default\(true\)/);
     assert.match(client, /setKeylessFirst\(v\.keylessFirst === true\)/);
     assert.match(client, /path: \["keylessFirst"\], value: keylessFirst === true/);
     assert.match(client, /checked: keylessFirst,/);

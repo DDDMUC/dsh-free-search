@@ -5,6 +5,7 @@
 //   node tools/assert-engines.mjs
 // 全部通过输出 `OK: N assertions passed` 并以 0 退出；任何失败以 1 退出并列出失败项。
 
+import fs from "node:fs";
 import { KEYLESS_ENGINES, OPTIONAL_KEY_ENGINES, KEY_REQUIRED_ENGINES, ALL_ENGINES, TIME_ENGINES, DEFAULT_FALLBACK_ORDER, EXPLICIT_ONLY_ENGINES, routeEngines, Config, stripZhihuTracking } from "../lib/index.js";
 import { REQUIRED_CREDENTIALS } from "../lib/multi_policy.js";
 
@@ -49,17 +50,17 @@ assert(
 section("B. 语言分池路由（routeEngines）");
 const zhChain = routeEngines("深度学习 框架 对比", {});
 assert(
-  zhChain.slice(0, 4).join(",") === "bing,baidu,aliyun,anysearch",
-  "中文查询 routeHead = 默认中文池 bing/baidu/aliyun/anysearch"
+  zhChain.slice(0, 4).join(",") === "bing,anysearch,exa,tavily",
+  "中文查询 routeHead = 默认中文池 bing/anysearch/exa/tavily"
 );
 const enChain = routeEngines("deep learning framework comparison", {});
 assert(
   enChain.slice(0, 3).join(",") === "bing,exa,tavily",
   "英文查询 routeHead = 默认英文池 bing/exa/tavily"
 );
-const customZh = routeEngines("中文问题", { zhPool: ["baidu", "anysearch", "ddg"] });
+const customZh = routeEngines("中文问题", { zhPool: ["searxng", "anysearch", "ddg"] });
 assert(
-  customZh.slice(0, 3).join(",") === "baidu,anysearch,ddg",
+  customZh.slice(0, 3).join(",") === "searxng,anysearch,ddg",
   "配置 zhPool 覆盖默认中文池（顺序保留）"
 );
 const customEn = routeEngines("english question", { enPool: ["ddg", "searxng", "bing"] });
@@ -67,19 +68,19 @@ assert(
   customEn.slice(0, 3).join(",") === "ddg,searxng,bing",
   "配置 enPool 覆盖默认英文池（顺序保留）"
 );
-const junkPool = routeEngines("中文问题", { zhPool: ["baidu", "no-such-engine", "ddg"] });
+const junkPool = routeEngines("中文问题", { zhPool: ["searxng", "no-such-engine", "ddg"] });
 assert(
-  junkPool.slice(0, 2).join(",") === "baidu,ddg",
+  junkPool.slice(0, 2).join(",") === "searxng,ddg",
   "池配置中的未知引擎被过滤（不落入路由头）"
 );
-const disabledHead = routeEngines("中文问题", { disabledEngines: ["bing", "baidu"] });
+const disabledHead = routeEngines("中文问题", { disabledEngines: ["bing", "anysearch"] });
 assert(
-  disabledHead.slice(0, 2).join(",") === "aliyun,anysearch",
+  disabledHead.slice(0, 2).join(",") === "exa,tavily",
   "禁用的池引擎从路由头剔除，其余池成员照常路由"
 );
 const timeChain = routeEngines("中文问题", { timeRange: true });
 assert(
-  timeChain.indexOf("baidu") < timeChain.indexOf("anysearch") && timeChain[0] === "baidu",
+  TIME_ENGINES.includes(timeChain[0]) && timeChain.slice(0, 4).every((id) => TIME_ENGINES.includes(id)),
   "timeRange 时 TIME_ENGINES 池成员浮前（时间路由保留）"
 );
 // 显式-only 引擎（按次计费）永不入池：写进池配置也必须被过滤掉，否则全池并发会自动计费。
@@ -385,6 +386,37 @@ assert(
 }
 
 console.log("");
+// 中文池曾经是 bing/baidu/aliyun/anysearch：4 个里 2 个要 key，multi 里会被
+// partitionByCredentials 剔掉，用户看到 4 个、实际并发 2 个（#69 记的就是这个）。
+// 直接读常量而不是看 routeEngines 结果：池里的引擎若不在默认链上会被 enabledSet
+// 过滤，测出来的不是池配置本身写的是什么。
+section("B0. 默认池只放免 key 的");
+{
+  const source = fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
+  const m = source.match(/const DEFAULT_ZH_POOL = \[([^\]]+)\]/);
+  assert(m !== null, "DEFAULT_ZH_POOL 已声明");
+  const pool = m[1].match(/"([a-z0-9-]+)"/g).map((x) => x.replace(/"/g, ""));
+  assert(pool.join(",") === "bing,anysearch,exa,tavily", `默认中文池是 4 个免 key 的（实际 ${pool.join(",")}）`);
+  assert(!pool.includes("baidu"), "baidu 要 key，不该在默认中文池里");
+  assert(!pool.includes("aliyun"), "aliyun 要 key，不该在默认中文池里");
+}
+
+// agy 自己跑一轮模型要几十秒，但它的单次超时不能超过整次搜索的总预算：
+// 否则它一旦在链上就吃掉全部预算，排在后面的引擎一个都跑不到。
+section("G. 超时预算");
+{
+  const agy = fs.readFileSync(new URL("../lib/agy.js", import.meta.url), "utf8");
+  const m = agy.match(/const RUN_TIMEOUT_MS = ([\d_]+);/);
+  assert(m !== null, "agy 声明了 RUN_TIMEOUT_MS");
+  const agyMs = Number(m[1].replace(/_/g, ""));
+  const budget = Number(
+    (fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8")
+      .match(/const SEARCH_BUDGET_MS = (\d+);/) ?? [])[1],
+  );
+  assert(Number.isFinite(budget) && budget > 0, "整次搜索有总预算");
+  assert(agyMs <= budget, `agy 单次超时 ${agyMs}ms 不超过总预算 ${budget}ms`);
+}
+
 if (failures.length === 0) {
   console.log(`OK: ${pass} assertions passed`);
 } else {

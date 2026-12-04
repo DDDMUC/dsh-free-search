@@ -578,4 +578,23 @@ await check("the fallback trigger conditions sit with the fallback chain", async
   assert.ok(triggers > chain, "triggers come after the chain itself");
   assert.ok(poolPolicy < 0 || triggers < poolPolicy, "and before the pool policy, not after it");
 });
+// 默认开关必须是「一部分」，不能全开也不能全关。
+//
+// 全开就是旧行为：装完 44 个引擎全亮，其中二十几个要 key，等于把「要不要配
+// key」推给刚装完的人。全关则会让首装搜不到东西。这里只钉结构，不钉具体数字
+// ——发布线和 master 的分区数不同，钉死数字会让两边互相打架。
+await check("the fallback switches start partially on", async () => {
+  const f = fixture({ active: "en", value: {} });
+  const r = await render(f);
+  try {
+    const switches = r.card.root.findAll(
+      (n) => n.props.role === "switch" && typeof n.props["aria-checked"] === "boolean",
+    );
+    assert.ok(switches.length > 0, "the chain renders switches");
+    const on = switches.filter((n) => n.props["aria-checked"] === true).length;
+    assert.ok(on > 0, `some engines are on by default, got ${on}`);
+    assert.ok(on < switches.length, `not every engine is on by default, got ${on} of ${switches.length}`);
+  } finally { await r.close(); }
+});
+
 console.log(`OK: ${checks} UI-locale behavior checks passed`);
