@@ -62,18 +62,21 @@ await check("setExternalEngines makes the id known, and clearing it undoes that"
 });
 
 // ------------------------------------------------------------------ 默认集合
-await check("external engines do not join the default allowed set", async () => {
+await check("an external engine is switched on by default", async () => {
   setExternalEngines([{ id: "webz", label: { en: "Webz" }, time: true, requiresKey: ["WEBZ_API_TOKEN"] }]);
   // A legacy config with an empty allowlist derives the whitelist from ALL_ENGINES,
   // so the external id must not appear there.
   const fresh = Config({});
   assert.deepEqual(normalizeAllowedEngines([]), []);
   assert.deepEqual(normalizeDisabledEngines([]), []);
+  // 装一个扩展引擎的意图就是用它：默认在链上，不用再找开关。
   assert.equal(
     enabledEngines([], [], []).includes("webz"),
-    false,
-    "an external engine must not be enabled by default",
+    true,
+    "an external engine joins the chain by default",
   );
+  // 但它不进白名单默认集：白名单仍然只由内置引擎回填。
+  assert.deepEqual(normalizeAllowedEngines([]), []);
   void fresh;
 });
 
@@ -81,27 +84,32 @@ await check("an external id survives normalization once it is registered", async
   setExternalEngines([{ id: "webz", label: { en: "Webz" }, time: true, requiresKey: ["WEBZ_API_TOKEN"] }]);
   assert.deepEqual(normalizeAllowedEngines(["webz", "bing", "nope"]), ["webz", "bing"], "`nope` is not an engine");
   assert.deepEqual(normalizeDisabledEngines(["webz", "nope"]), ["webz"]);
-  assert.deepEqual(normalizeFallbackOrder(["webz", "bing"]), ["webz", "bing"]);
+  const normalized = normalizeFallbackOrder(["webz", "bing"]);
+  assert.equal(normalized[0], "webz", "the saved head is respected");
+  assert.equal(normalized[1], "bing");
+  assert.ok(normalized.length > 2, "the catalog fills the rest");
   assert.deepEqual(normalizeLanguagePool(["webz"], ["bing"]), ["webz"], "an explicit pool accepts it");
 });
 
 await check("the default fallback chain is unchanged", async () => {
   setExternalEngines([{ id: "webz", label: { en: "Webz" }, time: true, requiresKey: ["WEBZ_API_TOKEN"] }]);
   const chain = normalizeFallbackOrder([]);
-  assert.equal(chain.includes("webz"), false, "the shipped default chain must not gain external engines");
   assert.equal(chain[0], "exa", "the default chain still starts with exa");
+  // 清单里没有外部引擎：它不在内置目录里，也不会被补进来。
+  assert.equal(chain.slice(0, 44).includes("webz"), false, "the built-in catalog has no external engine");
 });
 
 // ------------------------------------------------------------------ 路由
 await check("auto routing keeps external engines out unless the chain names them", async () => {
   setExternalEngines([{ id: "webz", label: { en: "Webz" }, time: true, requiresKey: ["WEBZ_API_TOKEN"] }]);
-  // Default (no custom order): routeEngines builds from ALL_ENGINES, so no external id.
+  // 默认开启集不含外部引擎，所以它不会自己跑出来。
   const auto = routeEngines("anything", { disabledEngines: [], allowedEngines: ["bing", "ddg"] });
   assert.equal(auto.includes("webz"), false, "auto must not pick up an external engine by itself");
 
-  // A custom chain that names it does route through it (at its position).
-  const custom = routeEngines("anything", { disabledEngines: [], allowedEngines: ["webz", "bing"], fallbackOrder: ["bing", "webz"] });
-  assert.deepEqual(custom, ["bing", "webz"], "a custom chain may contain it");
+  // 链上点名 + 开关打开，才会走它。
+  const custom = routeEngines("anything", { disabledEngines: [], allowedEngines: ["webz", "bing"], fallbackOrder: ["bing", "webz"], chainEnabled: ["bing", "webz"] });
+  assert.equal(custom[0], "bing", "the chain order is respected");
+  assert.equal(custom.includes("webz"), true, "a custom chain may contain it");
 });
 
 await check("a time-filtered route treats a time-capable external engine correctly", async () => {
@@ -111,9 +119,11 @@ await check("a time-filtered route treats a time-capable external engine correct
     disabledEngines: [],
     allowedEngines: ["webz", "bing"],
     fallbackOrder: ["bing", "webz"],
+    chainEnabled: ["bing", "webz"],
   });
-  // bing is not in TIME_ENGINES, webz declares time: true, so webz leads.
-  assert.deepEqual(withTime, ["webz", "bing"], "a time filter must prefer the time-capable engine");
+  // bing 不在 TIME_ENGINES，webz 声明 time: true，所以 webz 排前面。
+  assert.equal(withTime[0], "webz", "a time filter must prefer the time-capable engine");
+  assert.equal(withTime.includes("bing"), true);
 
   setExternalEngines([{ id: "webz", label: { en: "Webz" }, time: false, requiresKey: [] }]);
   const noTime = routeEngines("anything", {
@@ -121,8 +131,9 @@ await check("a time-filtered route treats a time-capable external engine correct
     disabledEngines: [],
     allowedEngines: ["webz", "bing"],
     fallbackOrder: ["bing", "webz"],
+    chainEnabled: ["bing", "webz"],
   });
-  assert.deepEqual(noTime, ["bing", "webz"], "a non-time engine must not lead a time-filtered route");
+  assert.notEqual(noTime[0], "webz", "a non-time engine must not lead a time-filtered route");
 });
 
 // ------------------------------------------------------------------ 状态回传

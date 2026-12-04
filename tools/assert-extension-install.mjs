@@ -366,16 +366,26 @@ await check("the extensions section has no enable checkbox of its own", async ()
   assert.ok(at > 0, "the extensions section is missing");
   const block = client.slice(at);
   assert.equal(/dshfs-check/.test(block), false, "no checkbox chrome in the extensions rows");
-  assert.equal(/toggleEngine/.test(client), false, "the row-level enable path must be gone");
+  // 扩展区里不能有自己的启用开关：那条路径已经并到白名单了。
+  assert.equal(/dshfs-check/.test(block), false, "no enable checkbox chrome in the extension rows");
+  assert.equal(/onEnableEngine|setEngineEnabled/.test(block), false, "no row-level enable handler here");
   assert.match(block, /requiresKey/, "the credential rows must still be here");
 });
 
-await check("the whitelist section keeps the only external-engine checkbox", async () => {
-  const at = client.lastIndexOf("dshfs-anchor-engines");
-  const block = client.slice(at, client.lastIndexOf("dshfs-anchor-fallback"));
-  assert.equal((block.match(/type: "checkbox"/g) ?? []).length, 2, "one grid for built-ins, one for external engines");
-  assert.match(block, /externalEngines\.map/, "the external group must be in the whitelist section");
-  assert.match(block, /setAllowedEngines/, "the whitelist is what writes the allowlist");
+await check("the whitelist is the only place an external engine can be enabled", async () => {
+  // 白名单现在是一个独立的渲染函数：内置按成本分组、外部单独一段。
+  const fnAt = client.lastIndexOf("const renderEngineWhitelist = () => {");
+  assert.ok(fnAt > 0, "the whitelist renderer is missing");
+  const fn = client.slice(fnAt, client.indexOf("const renderListFilter", fnAt));
+
+  // 内置与外部各有一个 checkbox 模板。
+  assert.equal((fn.match(/type: "checkbox"/g) ?? []).length, 2, "one checkbox template per section");
+  assert.match(fn, /externalEngines\.map/, "the external section is inside the whitelist");
+  assert.match(fn, /toggleEngineEnabled/, "both sections go through the same toggle");
+  assert.match(fn, /setAllowedEngines|toggleEngineEnabled/, "the whitelist is what writes the allowlist");
+
+  // 外部段为空时整段不渲染。
+  assert.match(fn, /externalEngines\.length > 0/, "the external section is conditional");
 });
 
 await check("an installed engine has a Remove button", async () => {

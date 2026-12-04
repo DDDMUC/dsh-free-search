@@ -25,8 +25,6 @@ const CONVERTED = [
   ["engineHint", "searchEngine", "搜索引擎（当前引擎 + 说明）"],
   ["engineEnableHint", "engineEnable", "全局启用的搜索引擎"],
   ["fallbackPriorityHint", "fallbackPriority", "全局回退优先级"],
-  ["explicitEnginesHint", "explicitEnginesLabel", "仅手动选择"],
-  ["billedHint", "billedLabel", "按次计费"],
   ["fallbackOnHint", "fallbackOnLabel", "回退触发条件"],
   // 抓取接管两个开关、Key 存储位置、平台搜索、四个数字字段：
   // 都是「一段两三行的说明挂在字段下面」，转成卡片后表单明显短了。

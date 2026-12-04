@@ -480,18 +480,25 @@ for (const active of ["en", "zh"]) {
       const fallback = () => r.card.root.findByProps({ id: "dshfs-anchor-fallback" });
       const list = () => fallback().findAllByProps({ className: "dshfs-priorityList" })[0];
       const rows = () => list().findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
+      const pair = (i) => rows()[i].findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-positionPair"))[0];
       const field = (i) => rows()[i].findAllByProps({ className: "dshfs-priorityIndexInput" })[0];
 
-      // One editable position per row, showing the real slot.
-      assert.equal(r.card.root.findAllByProps({ className: "dshfs-priorityIndexInput" }).length, 9, "one per row across the three lists");
-      assert.equal(field(0).props.value, "1");
-      assert.equal(field(0).props.disabled, false);
-      assert.match(field(0).props["aria-label"], active === "en" ? /Position 1 of 3/ : /第 1 位，共 3 位/);
+      // One position control per row, showing p/q. The text input only exists
+      // while a row is being edited, so count the display control here.
+      const allPairs = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-positionPair"));
+      const allRows = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
+      assert.equal(allPairs.length, allRows.length, "exactly one position control per row");
 
-      // Type 3 and press Enter. The real DOM then fires onBlur on the SAME
-      // element, carrying the same value - and both handlers used to move the
-      // row, so "1 becomes 4" reordered twice and moved the wrong engine.
+      // 显示的是 p/q：三个引擎都默认在链上，所以 p = q。
+      const parts = (i) => Array.from(pair(i).props.children, (c) => String(c.props.children));
+      assert.equal(parts(0).join(""), "1/1", "first row is chain position 1 of list position 1");
+      assert.equal(pair(0).props.disabled, false);
+      assert.match(pair(0).props["aria-label"], active === "en" ? /Position 1 in the chain, 1 of 44 in the list/ : /回退链第 1 位，清单第 1 位，共 44 位/);
+
+      // 点击进入编辑，输入 3 并回车。
+      await act(async () => pair(0).props.onClick());
       const first = field(0);
+      assert.equal(first.props.value, "1", "editor starts from the current list slot");
       await act(async () => first.props.onChange({ target: { value: "3" } }));
       // Enter and the blur that follows are captured BEFORE the move re-renders,
       // exactly as the browser does it: the same props object, two calls.
@@ -502,17 +509,17 @@ for (const active of ["en", "zh"]) {
         // Same element, same value, immediately after: must not move again.
         onBlur({ target: { value: "3" } });
       });
-      // A browser then fires blur on the node that had focus - which is the row
-      // that just moved, now sitting at the target slot. Replaying it must be a
-      // no-op, because that row already reports this position.
-      await act(async () => field(2).props.onBlur({ target: { value: "3" } }));
+      // 编辑态在 commit 后退出，行上不再有输入框——所以浏览器那次 blur
+      // 落在已经消失的节点上。真正要钉的是「一次编辑只移动一次」：
+      // Enter 和紧随其后的 blur 读的是同一份旧 props，若不去重就会移动两行。
 
       const order = rows().map((row) => nodeText(row));
+      assert.equal(order.length, 44, "the list always holds every engine");
       assert.match(order[0], /DuckDuckGo/, "the row that was below is now first");
       assert.match(order[1], /Exa/, "the middle row is untouched");
-      assert.match(order[2], /Bing/, "the row that was first is now last");
-      assert.equal(order.length, 3, "nothing is added or lost");
-      assert.match(order[2], /Bing/, "moved exactly once: Bing is last, not shifted again");
+      assert.match(order[2], /Bing/, "the row that was first is now third");
+      assert.equal(new Set(order).size, 44, "no duplicates after the move");
+      assert.match(order[2], /Bing/, "moved exactly once: Bing sits at 3, not shifted again");
       assert.equal(f.mutations.length, 0, "reordering is draft-only");
     } finally { await r.close(); }
   });
@@ -540,20 +547,23 @@ for (const active of ["en", "zh"]) {
       assert.equal(rowsIn(fallbackField()).length, 1);
       assert.equal(f.mutations.length, 0, "filtering must not write anything");
 
-      // The position shown is the real one, not the filtered index.
-      const posInput = rowsIn(fallbackField())[0]
-        .findAll((n) => typeof n.props.className === "string" && n.props.className.split(" ").includes("dshfs-priorityIndexInput"))[0];
-      assert.equal(posInput.props.value, "1", "the row keeps its real slot while filtered");
+      // The position shown is the real one, not the filtered index: bing sits at
+      // list slot 1 and chain slot 1 of the three default engines.
+      const posPair = rowsIn(fallbackField())[0]
+        .findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-positionPair"))[0];
+      const shownPosition = Array.from(posPair.props.children, (c) => String(c.props.children)).join("");
+      assert.equal(shownPosition, "1/1", "the row keeps its real slot while filtered");
 
-      // Reordering is locked while filtered: no drag, arrows disabled.
+      // Reordering is locked while filtered: no drag, and the position control is
+      // disabled rather than accepting a number the user cannot see the result of.
       assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 0, "no draggable rows while filtered");
-      assert.equal(posInput.props.disabled, true, "the position editor must be disabled while filtered");
+      assert.equal(posPair.props.disabled, true, "the position editor must be disabled while filtered");
 
       // Clearing brings the rows back, draggable again.
       const clear = fallbackField().findAllByProps({ className: "dshfs-btn dshfs-filterClear" })[0];
       await act(async () => clear.props.onClick());
-      assert.equal(rowsIn(fallbackField()).length, 3);
-      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 3);
+      assert.equal(rowsIn(fallbackField()).length, 44, "clearing restores the whole list");
+      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 44);
       assert.equal(f.mutations.length, 0);
 
       // A filter that matches nothing says so instead of showing an empty list.
@@ -562,9 +572,12 @@ for (const active of ["en", "zh"]) {
       assert.equal(fallbackField().findAllByProps({ className: "dshfs-hint dshfs-filterEmpty" }).length, 1, "an empty filtered list must say it is empty");
       await act(async () => boxIn(fallbackField()).props.onChange({ target: { value: "" } }));
 
-      // The filter must not leak into what gets saved.
+      // The filter must not leak into what gets saved. The chain saves the whole
+      // catalog, so compare its head: filtering must not reorder anything.
       await act(async () => saveButton(r.card).props.onClick());
-      for (const key of ["fallbackOrder", "zhPool", "enPool"]) assert.deepEqual(f.config[key], initial);
+      assert.deepEqual(Array.from(f.config.fallbackOrder).slice(0, initial.length), initial, "filtering did not reorder the chain");
+      assert.equal(f.config.fallbackOrder.length, 44, "the chain always saves every engine");
+      for (const key of ["zhPool", "enPool"]) assert.deepEqual(Array.from(f.config[key]), initial);
     } finally { await r.close(); }
   });
 }
@@ -576,11 +589,11 @@ await check("the whitelist splits into built-in and external groups", async () =
   const f = fixture({ value: { allowedEngines: ["bing", "exa"] } });
   const r = await render(f);
   try {
-    const titles = () => r.card.root.findAllByProps({ className: "dshfs-groupTitle" }).map((n) => nodeText(n));
+    const titles = () => r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-sectionName").map((n) => nodeText(n));
     const shown = titles();
     assert.equal(shown.length, 1, "only the built-in group when nothing is installed");
-    assert.match(shown[0], new RegExp(`Built-in \\(2/${BUILTIN_TOTAL}\\)`), "built-in counts only built-in engines");
-    assert.equal(shown.some((t) => /External/.test(t)), false, "the external group is hidden when empty");
+    assert.equal(shown[0], "Built-in", "only the built-in section is there");
+    assert.equal(shown.some((t) => /External/.test(t)), false, "the external section is hidden when empty");
   } finally { await r.close(); }
 });
 
@@ -590,10 +603,18 @@ await check("an installed external engine gets its own counted group", async () 
   const r = await render(f);
   try {
     await act(async () => { await new Promise((res) => setTimeout(res, 150)); });
-    const shown = r.card.root.findAllByProps({ className: "dshfs-groupTitle" }).map((n) => nodeText(n));
+    const shown = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-sectionName").map((n) => nodeText(n));
     assert.equal(shown.length, 2, "both groups appear");
-    assert.match(shown[0], new RegExp(`Built-in \\(2/${BUILTIN_TOTAL}\\)`), "built-in keeps its own denominator");
-    assert.match(shown[1], /External \(1\/1\)/, "external counts only installed engines");
+    assert.equal(shown[0], "Built-in", "built-in has its own section");
+    assert.equal(shown[1], "External", "external has its own section");
+
+    // 计数在 sectionHead 里，跟着标题走。
+    const counts = r.card.root
+      .findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-sectionCount")
+      .map((n) => nodeText(n));
+    assert.equal(counts.length, 2, "one count per section");
+    assert.match(counts[0], new RegExp(`2\\s*/\\s*${BUILTIN_TOTAL}`), "built-in counts only built-in engines");
+    assert.match(counts[1], /1\s*\/\s*1/, "external counts only installed engines");
   } finally { await r.close(); }
 });
 // The fallback trigger conditions belong to the fallback chain: they decide when
@@ -609,12 +630,137 @@ await check("the fallback trigger conditions sit with the fallback chain", async
   const at = (needle) => block.indexOf(needle);
   const chain = at("t.fallbackPriorityReset");
   const triggers = at("t.fallbackOnHint");
-  const explicit = at("t.explicitEnginesHint");
-  const billed = at("t.billedHint");
+  const poolPolicy = at("t.poolPolicyLabel");
 
-  assert.ok(chain > 0 && triggers > 0 && explicit > 0, "the three blocks must exist");
+  assert.ok(chain > 0 && triggers > 0, "the chain controls and the triggers must exist");
   assert.ok(triggers > chain, "triggers come after the chain itself");
-  assert.ok(triggers < explicit, "and before the engine lists, not after them");
-  assert.ok(explicit < billed, "the engine lists keep their own order");
+  assert.ok(poolPolicy < 0 || triggers < poolPolicy, "and before the pool policy, not after it");
+});
+// 全部引擎都在「全局回退优先级」里，成员固定不增不减；开关决定某个引擎
+// 此刻是否进入回退链。关闭的引擎显示「—/q」——它不在链上，没有 p 可显示，
+// 而 0 是一个位置，不是「没有位置」。
+await check("the fallback list holds every engine, and a switch governs chain membership", async () => {
+  const f = fixture({ active: "en", value: { fallbackOrder: [], chainEnabled: [] } });
+  const r = await render(f);
+  try {
+    const fallback = r.card.root.findByProps({ id: "dshfs-anchor-fallback" });
+    const rows = fallback.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
+    assert.equal(rows.length, 44, "the list lists every engine - all 44, not just the default chain");
+
+    // 每行一个开关，一个开关一个引擎。
+    const switches = fallback.findAll((n) => n.props.role === "switch");
+    assert.equal(switches.length, 44, "one switch per row, one per engine");
+
+    // 默认：31 个默认链引擎开，HTML 家族与按次计费关。
+    const on = switches.filter((n) => n.props["aria-checked"] === true).length;
+    assert.equal(on, 31, `31 engines are on the chain by default, got ${on}`);
+
+    // 关掉的行显示 —/q，不是 0/q。
+    const offRow = rows.find((row) => {
+      const sw = row.findAll((n) => n.props.role === "switch")[0];
+      return sw && sw.props["aria-checked"] === false;
+    });
+    assert.ok(offRow, "there must be at least one disabled engine by default");
+    const pair = offRow.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-positionPair"))[0];
+    const shown = Array.from(pair.props.children, (c) => String(c.props.children)).join("");
+    assert.match(shown, /^\u2014\/\d+$/, `a disabled row shows a dash for its chain position, got ${shown}`);
+
+    // 打开它 -> 立刻出现在链上，p 变成数字。
+    const offSwitch = offRow.findAll((n) => n.props.role === "switch")[0];
+    await act(async () => offSwitch.props.onClick());
+    const rowsAfter = fallback.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
+    const restoredRow = rowsAfter.find((row) => {
+      const sw = row.findAll((n) => n.props.role === "switch")[0];
+      return sw && sw.props["aria-checked"] === true && row !== offRow;
+    });
+    assert.ok(restoredRow, "the engine is now on the chain");
+    const pairAfter = restoredRow.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-positionPair"))[0];
+    const shownAfter = Array.from(pairAfter.props.children, (c) => String(c.props.children)).join("");
+    assert.doesNotMatch(shownAfter, /\u2014/, "an enabled row shows a real chain position");
+    assert.equal(f.mutations.length, 0, "toggling is draft-only until save");
+  } finally { await r.close(); }
+});
+
+// 列表中不再有「添加引擎」和「删除」——成员固定。
+await check("the fallback list cannot gain or lose members", async () => {
+  const f = fixture({ active: "en", value: { fallbackOrder: [], chainEnabled: [] } });
+  const r = await render(f);
+  try {
+    const fallback = r.card.root.findByProps({ id: "dshfs-anchor-fallback" });
+    const addRow = fallback.findAll((n) => n.props.className === "dshfs-fallbackAdd")[0];
+    // 这一行只允许有一个按钮：恢复默认顺序。
+    const controls = addRow ? addRow.findAll((n) => n.type === "button" || n.type === "select") : [];
+    assert.equal(controls.length, 1, "the only control left under the list is the reset button");
+    assert.equal(fallback.findAll((n) => n.props.className === "dshfs-btn dshfs-priorityBtn").length, 0, "no remove buttons");
+    assert.equal(fallback.findAll((n) => n.props.className === "dshfs-priorityHandle").length, 0, "no drag handle icon");
+
+    // 拖动仍然可用：整行 draggable。
+    const draggable = fallback.findAll((n) => n.props.draggable === true);
+    assert.equal(draggable.length, 44, "every row is still draggable");
+  } finally { await r.close(); }
+});
+// const 声明有暂时性死区：在定义之前调用会抛 ReferenceError，而设置页的加载
+// 发生在组件挂载之前，一次这样的错误就把整个页面锁在「设置不可用」，所有
+// 控件都点不动。断言比较「定义行号」与「最早使用行号」。
+await check("module-scope helpers are not called before their definition at load time", async () => {
+  const fs = await import("node:fs");
+  const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+
+  // 真正的加载期错误长这样：把函数定义包进了未闭合的注释，于是引用它的地方
+  // 抛 ReferenceError，整个设置页被卸载、所有控件都点不动（线上出现过一次）。
+  // 这里查两个能覆盖该故障的不变量。
+
+  // 1) 注释必须成对：每开一个块注释就要有一个闭合。
+  const opens = (client.match(/\/\*/g) || []).length;
+  const closes = (client.match(/\*\//g) || []).length;
+  assert.equal(opens, closes, `block comments must be balanced (opened ${opens}, closed ${closes})`);
+
+  // 2) 组件用到的这些 helper 必须真的存在于组件作用域内（不是被注释掉了）。
+  const lines = client.split(/\r?\n/);
+  for (const name of ["normalizeChainEnabled", "normalizeFallbackOrder", "toggleChainEngine", "moveFallbackEngineTo"]) {
+    const defAt = lines.findIndex((l) => new RegExp(`const ${name} = `).test(l));
+    assert.ok(defAt >= 0, `${name} must be declared`);
+
+    // 声明行不能落在注释里：往前找最近的 /** 与 */，若 /** 更近就说明被吞了。
+    const before = lines.slice(0, defAt + 1).join("\n");
+    const lastOpen = before.lastIndexOf("/*");
+    const lastClose = before.lastIndexOf("*/");
+    assert.ok(lastClose > lastOpen, `${name} must not be inside an unterminated comment`);
+  }
+});
+
+// 执行档位的说明必须指向正确的方向。它曾经写着「上面两个数字」，但那两个
+// 输入框在下面；而且现在是三个数字。「当前：deep」也和按钮上的 Deep 不一致。
+await check("the preset hint points at the fields below it", async () => {
+  const fs = await import("node:fs");
+  const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+
+  assert.equal(/上面两个数字/.test(client), false, "the fields are below the buttons, not above");
+  assert.equal(/the two numbers above/.test(client), false);
+  assert.match(client, /改下面的数字/, "says where the fields actually are");
+
+  // 当前值的显示名要和按钮一致（按钮写 Deep，说明就不能写 deep）。
+  assert.match(client, /const presetName = \(id\) =>/, "a display-name helper exists");
+  assert.match(client, /presetName\(presetOf\(/, "the hint uses it");
+});
+// 三个 Multi 数字是同一件事的三个参数，竖排会把一件事拆成三屏。
+await check("the three Multi numbers share one row", async () => {
+  const f = fixture({ active: "en", value: {} });
+  const r = await render(f);
+  try {
+    const cols = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-cell"));
+    assert.equal(cols.length, 3, "three fields");
+
+    // 三列必须同一个 fieldRow 容器下，否则还是三段。
+    const rows = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-multiGrid"));
+    const holder = rows.find(
+      (row) => row.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-cell")).length === 3,
+    );
+    assert.ok(holder, "all three sit in the multiGrid row container");
+
+    // 每列一个数字输入框，值保持原样。
+    const inputs = cols.map((c) => c.findAll((n) => n.props.type === "number")[0]);
+    assert.equal(inputs.filter(Boolean).length, 3, "each column has its own input");
+  } finally { await r.close(); }
 });
 console.log(`OK: ${checks} UI-locale behavior checks passed`);

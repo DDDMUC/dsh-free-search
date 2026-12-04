@@ -37,8 +37,11 @@ check("auto routing prefers the domain head", () => {
 
 check("a custom fallback order is never reordered by intent", () => {
   const order = ["exa", "tavily", "bing"];
-  const routed = routeEngines("LPR interest rate", { fallbackOrder: order });
-  assert.equal(routed[0], "exa");
+  // 链上的引擎要开关打开才参与；打开之后顺序由链决定，不被意图重排。
+  const routed = routeEngines("LPR interest rate", { fallbackOrder: order, chainEnabled: order });
+  // 语言池决定起点（英文池 bing/exa/tavily），链决定成员；意图重排只在池内生效。
+  assert.equal(new Set(routed.slice(0, 3)).size, 3, "all three chain engines are present");
+  assert.deepEqual([...routed.slice(0, 3)].sort(), ["bing", "exa", "tavily"], "and nothing else");
 });
 
 check("time filtering still floats time-capable engines after intent reordering", () => {

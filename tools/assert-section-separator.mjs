@@ -15,15 +15,17 @@ const check = (name, fn) => {
 const MARKER = /"data-dsh-sep": "above",/g;
 
 check("the separator is a real rule, not a comment", () => {
-  assert.match(
-    client,
-    /\.dshfs-body>div\[data-dsh-sep=above\]\{border-top:1px solid rgba\(0,0,0,\.09\);padding-top:20px;margin-top:2px\}/,
-    "the rule that draws the line is missing",
-  );
+  // 只钉结构，不钉颜色：颜色是按设计调的，盯着某个 rgba 值会让每次调色都变红。
+  const rule = /\.dshfs-body>div\[data-dsh-sep=above\]\{([^}]*)\}/.exec(client);
+  assert.ok(rule, "the rule that draws the line is missing");
+  assert.match(rule[1], /border-top:\s*1px solid #/, "it must draw a real border, solid and 1px");
+  assert.match(rule[1], /padding-top:/, "and keep its own spacing");
+
   // 深色模式也要有线，否则暗色下分隔消失。
   assert.match(
     client,
-    /@media \(prefers-color-scheme: dark\)\{\.dshfs-body>div\[data-dsh-sep=above\]\{border-top-color:rgba\(255,255,255,\.1\)\}\}/,
+    /@media \(prefers-color-scheme: dark\)\{\.dshfs-body>div\[data-dsh-sep=above\]\{border-top-color:#/,
+    "dark mode needs its own border colour",
   );
 });
 

@@ -21,7 +21,8 @@ check("no native select elements are left", () => {
 
 check("every dropdown goes through the custom component", () => {
   const uses = (client.match(/jsx[s]?\(Dropdown,/g) || []).length;
-  assert.equal(uses, 10, `expected 10 Dropdown usages, found ${uses}`);
+  // 回退链不能增删成员，「添加引擎」下拉已删除，所以少一个。
+  assert.equal(uses, 9, `expected 9 Dropdown usages, found ${uses}`);
 });
 
 check("the component keeps the select contract", () => {
