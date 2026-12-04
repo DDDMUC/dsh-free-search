@@ -57,4 +57,18 @@ check("the other hint paragraphs are untouched", () => {
   assert.ok(paragraphs.length > 0, "other standing hints are not collateral damage");
 });
 
+// 分组名是用户读到的唯一线索：这一组是「key 可选」，不是「可选的一组 key」。
+// 中文里「可选 KEY」会被读成后者，所以写成「选 KEY」——不填也能跑，填了更好。
+check("the optional-key group reads as an adjective, not as a noun phrase", () => {
+  assert.ok(
+    client.includes('label: { zh: "选 KEY", en: "Optional key" }'),
+    'the group is labelled "选 KEY"',
+  );
+  assert.equal(
+    client.includes('zh: "可选 KEY"'),
+    false,
+    "the old wording is gone",
+  );
+});
+
 console.log(`OK: ${checks} hint-placement checks passed`);
