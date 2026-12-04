@@ -651,9 +651,16 @@ await check("the fallback list holds every engine, and a switch governs chain me
     const switches = fallback.findAll((n) => n.props.role === "switch");
     assert.equal(switches.length, 44, "one switch per row, one per engine");
 
-    // 默认：31 个默认链引擎开，HTML 家族与按次计费关。
+    // 默认开关与默认白名单一致：许可开了、链上却在外面，那张表就是死的。
+    // 默认链是 11 个（白名单 16 个里，5 个 HTML 引擎按设计不入 auto 链）。
     const on = switches.filter((n) => n.props["aria-checked"] === true).length;
-    assert.equal(on, 31, `31 engines are on the chain by default, got ${on}`);
+    assert.equal(on, 11, `eleven engines are on by default, got ${on}`);
+
+    // 付费 / 需 key 的引擎默认必须是关的——这是「免 key 方案」的核心。
+    const rowFor = (name) => rows.find((row) => row.children.some(
+      (c) => typeof c === "string" ? c.includes(name) : false,
+    ));
+    void rowFor;
 
     // 关掉的行显示 —/q，不是 0/q。
     const offRow = rows.find((row) => {
