@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 
 const root = new URL("..", import.meta.url);
 const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
+const install = fs.readFileSync(new URL("lib/external_install.js", root), "utf8");
 
 const mod = await import(new URL("lib/index.js", root));
 const {
@@ -167,7 +168,7 @@ await check("the predicate swap covers every engine gate", async () => {
 
 await check("discovery runs at apply time and registers a runner per engine", async () => {
   const applyBlock = index.slice(index.indexOf("function apply(ctx, config)"));
-  assert.match(applyBlock, /discoverExternalEngines\(\{ profileDir: mode\.profileDir, builtinIds: ALL_ENGINES \}\)/);
+  assert.match(applyBlock, /discoverExternalEngines\(\{ profileDir, builtinIds: ALL_ENGINES \}\)/);
   assert.match(applyBlock, /engineRunners\[engine\.id\] = async \(\{ query, maxResults, timeRange, signal \}\) =>/);
   assert.match(applyBlock, /void discover\(\);/, "discovery must not block apply");
   // Registering after keylessFirst wrapping is intentional: external engines have
@@ -238,6 +239,89 @@ await check("a package placed in a profile is discovered and registered", async 
 
   setExternalEngines([]);
   fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+/**
+ * These two guards protect the *other* plugins in the same profile.
+ *
+ * Every dsh profile ships a pnpm-workspace.yaml, so pnpm treats it as a
+ * workspace root. While installing one extension it judges every real
+ * directory in node_modules that package.json does not declare to be an
+ * orphan, and parks it under node_modules/.ignored. Real directories, not
+ * symlinks — verified against pnpm 11.28.5. Other plugins shipped that way stop
+ * resolving the moment somebody installs an engine, which is exactly the bug
+ * that took out a power-menu helper.
+ *
+ * The flag that silences the parking (--ignore-workspace) also discards the
+ * profile's nodeLinker, allowBuilds and minimumReleaseAgeExclude, rewriting the
+ * layout for everyone. So the code snapshots what is at risk and puts it back.
+ */
+await check("the risky packages are identified before pnpm runs", async () => {
+  // 快照必须在 spawn 之前拍——跑完再拍就看不到被挪走的那些了。
+  assert.match(install, /const orphanedBefore = snapshotUndeclaredPackages\(profileDir\)/);
+  const snapshotAt = install.indexOf("snapshotUndeclaredPackages(profileDir)");
+  const spawnAt = install.indexOf("child = spawn(call.command");
+  assert.ok(snapshotAt > 0 && spawnAt > 0, "both the snapshot and the spawn exist");
+  assert.ok(snapshotAt < spawnAt, "the snapshot is taken before pnpm touches node_modules");
+});
+
+await check("undeclared real directories are restored after the job", async () => {
+  // 成功和失败两条出口都要还原：pnpm 失败时也可能已经清过一遍。
+  assert.match(install, /const restored = restoreParkedPackages\(profileDir, orphanedBefore\)/);
+  const closeAt = install.indexOf('child.on("close"');
+  const restoreAt = install.indexOf("restoreParkedPackages(profileDir, orphanedBefore)");
+  assert.ok(closeAt > 0 && restoreAt > closeAt, "the restore runs on the close event");
+
+  // 还原结果要能报出来，不能悄悄吞掉。
+  assert.match(install, /restored,/, "the job result carries what was restored");
+});
+
+await check("the snapshot only covers undeclared real directories", async () => {
+  const { snapshotUndeclaredPackages, restoreParkedPackages } = await import(
+    new URL("../lib/external_install.js", import.meta.url).href
+  );
+
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "snapshot-"));
+  const modulesDir = path.join(base, "node_modules");
+  fs.mkdirSync(modulesDir, { recursive: true });
+
+  const put = (name, kind) => {
+    const target = path.join(modulesDir, ...name.split("/"));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const src = path.join(base, "src-" + name.replace(/[@/]/g, "_"));
+    fs.mkdirSync(src, { recursive: true });
+    fs.writeFileSync(path.join(src, "package.json"), JSON.stringify({ name, version: "1.0.0", main: "index.js" }));
+    if (kind === "dir") fs.cpSync(src, target, { recursive: true });
+    else fs.symlinkSync(src, target, "junction");
+  };
+  put("@scope/victim", "dir");   // scoped + real directory -> at risk
+  put("flat-victim", "dir");     // unscoped + real directory -> at risk
+  put("linked-victim", "link");  // symlink -> pnpm leaves it alone
+  put("declared-thing", "dir");  // declared -> pnpm has a record of it
+
+  fs.writeFileSync(
+    path.join(base, "package.json"),
+    JSON.stringify({ name: "p", version: "1.0.0", dependencies: { "declared-thing": "1.0.0" } }),
+  );
+
+  const snapshot = snapshotUndeclaredPackages(base);
+  assert.deepEqual(snapshot.sort(), ["@scope/victim", "flat-victim"], "only the undeclared real directories are at risk");
+
+  // 模拟 pnpm 把它们挪走，再还原。
+  fs.mkdirSync(path.join(modulesDir, ".ignored", "@scope"), { recursive: true });
+  fs.renameSync(path.join(modulesDir, "@scope", "victim"), path.join(modulesDir, ".ignored", "@scope", "victim"));
+  fs.mkdirSync(path.join(modulesDir, ".ignored"), { recursive: true });
+  fs.renameSync(path.join(modulesDir, "flat-victim"), path.join(modulesDir, ".ignored", "flat-victim"));
+
+  const restored = restoreParkedPackages(base, snapshot);
+  assert.deepEqual(restored.sort(), ["@scope/victim", "flat-victim"], "both are put back");
+  assert.ok(fs.existsSync(path.join(modulesDir, "@scope", "victim", "package.json")), "the scoped one is back in place");
+  assert.ok(fs.existsSync(path.join(modulesDir, "flat-victim", "package.json")), "the unscoped one is back in place");
+
+  // 幂等：再跑一次什么都不该动。
+  assert.deepEqual(restoreParkedPackages(base, snapshot), [], "a second pass is a no-op");
+
+  fs.rmSync(base, { recursive: true, force: true });
 });
 
 console.log(`OK: ${checks} external wiring checks passed`);
