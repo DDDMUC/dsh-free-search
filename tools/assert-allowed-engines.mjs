@@ -1,6 +1,7 @@
 // #106: an allowedEngines whitelist narrows the engine set without teaching
 // every downstream consumer about it.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 
 const root = new URL("..", import.meta.url);
 const {
@@ -107,6 +108,22 @@ check("the built-in prompt lists only allowed engines and an empty fallback", ()
 check("the schema keeps an empty default as the legacy migration signal", () => {
   assert.deepEqual(Config({}).allowedEngines.get(), []);
   assert.deepEqual(Config({ allowedEngines: ["exa"] }).allowedEngines.get(), ["exa"]);
+});
+
+// 诊断（doctor）要回答「哪些引擎现在是活的」，不是「插件认识哪些引擎」。
+// 曾经用 fallbackOrder ∪ allowedEngines，而 fallbackOrder 是固定全量清单，
+// 于是免 key 用户首装就看到二十几行「缺凭据」——那些开关是关的，一次都不跑。
+check("the doctor lists the live engines, not the whole catalog", () => {
+  const source = fs.readFileSync(new URL("lib/index.js", root), "utf8");
+  assert.ok(
+    source.includes("for (const id of enabledEngines("),
+    "the doctor iterates the enabled set",
+  );
+  assert.equal(
+    source.includes("for (const id of [...new Set([...normalizeFallbackOrder(cfg.fallbackOrder), ...normalizeAllowedEngines(cfg.allowedEngines)])])"),
+    false,
+    "it no longer unions the fixed catalog with the whitelist",
+  );
 });
 
 console.log(`OK: ${checks} allowed-engines checks passed`);
