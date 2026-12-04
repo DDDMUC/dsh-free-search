@@ -73,4 +73,54 @@ check("the page never writes the URL and reads no extra bridge route", () => {
   assert.equal(client.includes("bridgePromptPreview"), false);
 });
 
+// The rail is position:fixed and is placed by measuring the page. Measuring the
+// window is wrong: opening the session activity panel changes the page width
+// without changing the window, so the rail kept its old offset and sat on top of
+// the content (reported from the panel opened out of the right-hand sidebar).
+const railPlaceBlock = () => {
+  // 文件里有两个 place；这一段是引用 railRef 的那个。
+  const anchor = client.indexOf("const rail = railRef.current;");
+  assert.ok(anchor > 0, "the rail placement function is missing");
+  const start = client.lastIndexOf("const place = () => {", anchor);
+  assert.ok(start > 0, "no placement function before the rail lookup");
+  const end = client.indexOf("}, [open, state.status]);", start);
+  assert.ok(end > start, "the placement function has no closing marker");
+  return client.slice(start, end);
+};
+
+check("the rail is placed from the page gutter, not from the window width", () => {
+  const block = railPlaceBlock();
+
+  // 必须找到页面容器，并按它的 padding-right 算留白。
+  // page 必须是「从 body 往上找 .dshfs-page」的结果。只查 closest 字样会被
+  // `const page = body;` 这种写法骗过（那样 rect.right 就成了 body 的边界）。
+  assert.ok(block.includes('const page = body.closest(".dshfs-page")'), "the page container is found from the body");
+  assert.equal(/const page = body;/.test(block), false, "the body itself must not stand in for the page");
+  assert.ok(block.includes("getComputedStyle(page).paddingRight"), "the gutter comes from the page's padding");
+  assert.equal(
+    block.includes("window.innerWidth - body.getBoundingClientRect().right"),
+    false,
+    "the window width must not decide the offset",
+  );
+});
+
+check("the rail re-places when the page is resized, not only on window resize", () => {
+  const block = railPlaceBlock();
+
+  // 右侧栏开关不触发 window.resize，必须观察页面容器本身。
+  assert.match(block, /new ResizeObserver\(/, "a ResizeObserver follows the page container");
+  assert.match(block, /observer\.observe\(page\)/, "and it watches the page, not the window");
+  assert.match(block, /observer\?\.disconnect\(\)/, "it is disconnected on teardown");
+});
+
+check("the rail hides instead of overlapping when there is no gutter", () => {
+  const block = railPlaceBlock();
+
+  // 没有留白（卡片模式）和留白太窄（窄屏）时都必须收起。曾经在卡片模式下
+  // 直接 return，display 保留着上一次的 flex，导航就留在了屏幕上。
+  const hides = block.match(/rail\.style\.display = "none"/g) ?? [];
+  assert.ok(hides.length >= 2, "both the card mode and the narrow gutter hide the rail");
+  assert.match(block, /gutter < \d+/, "a narrow gutter is detected from the measured value");
+});
+
 console.log(`OK: ${checks} rail-section checks passed`);

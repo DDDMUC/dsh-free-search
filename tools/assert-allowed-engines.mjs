@@ -6,6 +6,7 @@ const root = new URL("..", import.meta.url);
 const {
   ALL_ENGINES,
   Config,
+  DEFAULT_ALLOWED_ENGINES,
   buildBuiltinPromptBlocks,
   effectiveDisabledEngines,
   enabledEngines,
@@ -27,9 +28,15 @@ check("allowed entries are normalised like the disabled ones", () => {
 });
 
 check("allowlist is the only enabled set; legacy blacklist derives it", () => {
-  assert.deepEqual(effectiveDisabledEngines({}), []);
+  // 空配置 = 这台机器还没配置过：用首次安装的默认白名单，不是全开。
+  assert.deepEqual(effectiveDisabledEngines({}), ALL_ENGINES.filter((id) => !DEFAULT_ALLOWED_ENGINES.includes(id)));
+
+  // 写过 disabledEngines 就说明配置过，老路径照旧：黑名单之外全开。
   assert.deepEqual(effectiveDisabledEngines({ disabledEngines: ["ddg"] }), ["ddg"]);
-  assert.deepEqual(effectiveDisabledEngines({ allowedEngines: [] }), []);
+  assert.deepEqual(effectiveDisabledEngines({ allowedEngines: [] }), ALL_ENGINES.filter((id) => !DEFAULT_ALLOWED_ENGINES.includes(id)));
+
+  // 显式白名单优先于默认值。
+  assert.deepEqual(effectiveDisabledEngines({ allowedEngines: [...ALL_ENGINES] }), []);
 });
 
 check("a whitelist disables every other engine, including future ones", () => {
