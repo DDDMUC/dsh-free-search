@@ -91,22 +91,28 @@ try {
   console.log("  SKIP 无法解析宿主依赖（" + String(error.message).split("\n")[0] + "）——在 clone + npm install 的仓库内可全跑");
 }
 if (host !== null) {
-  const { ALL_ENGINES, normalizeFallbackOrder, routeEngines } = host;
+  const { ALL_ENGINES, normalizeFallbackOrder, routeEngines, enabledEngines } = host;
   assert(ALL_ENGINES.length === 44, `ALL_ENGINES 39 + 5 SERP = 44（实际 ${ALL_ENGINES.length}）`);
   assert(new Set(ALL_ENGINES).size === ALL_ENGINES.length, "ALL_ENGINES 合并后无重复 id");
   assert(EXPECTED_IDS.every((id) => ALL_ENGINES.includes(id)), "家族全部并入 ALL_ENGINES");
   assert(!EXPECTED_IDS.includes("baidu"), "HTML 版百度改名为 baidu-html，不与 API 版 baidu 撞 id");
 
-  const tail = normalizeFallbackOrder([]);
-  assert(tail.every((id) => !SERP_FAMILY.has(id)), "默认回退顺序尾部不含 HTML 家族（默认关）");
-  assert(tail[0] === "exa", "默认回退顺序仍以 exa 开头（未破坏既有优先级）");
+  // 清单包含全部引擎（含 HTML 家族），但默认开关只开默认链那 31 个。
+  const catalog = normalizeFallbackOrder([]);
+  assert(catalog.length === ALL_ENGINES.length, "清单列出全部引擎");
+  assert(catalog[0] === "exa", "默认回退顺序仍以 exa 开头（未破坏既有优先级）");
+  const onChain = enabledEngines([], [], []);
+  assert(onChain.every((id) => !SERP_FAMILY.has(id)), "HTML 家族默认不进回退链");
 
   const zhAuto = routeEngines("可转债 套利", {});
   assert(zhAuto.every((id) => !SERP_FAMILY.has(id)), "auto 路由默认不带 HTML 家族");
+  // 语言池只决定起点，不能把链外的引擎拉进来。
   const zhWithSerp = routeEngines("可转债 套利", { zhPool: ["bing", "sogou"] });
-  assert(zhWithSerp.includes("sogou"), "显式放进语言池后才参与 auto 路由");
+  assert(!zhWithSerp.includes("sogou"), "pool alone does not pull a SERP engine in");
   const onlySerp = routeEngines("可转债 套利", { zhPool: ["wechat", "toutiao"] });
-  assert(onlySerp.includes("wechat") && onlySerp.includes("toutiao"), "整池都是家族引擎时也照常生效");
+  assert(!onlySerp.includes("wechat") && !onlySerp.includes("toutiao"), "a SERP-only pool still pulls nothing");
+  const chained = routeEngines("可转债 套利", { zhPool: ["bing", "sogou"], fallbackOrder: ["bing", "sogou"], chainEnabled: ["bing", "sogou"] });
+  assert(chained.includes("sogou"), "with the switch on it takes part");
 }
 
 // ---------- D. 解析器（内联 fixture，离线） ----------

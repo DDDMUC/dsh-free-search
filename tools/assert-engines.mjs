@@ -328,7 +328,7 @@ assert(
   assert(clientExplicit.includes('"specstream"'), "设置页 EXPLICIT_ONLY_ENGINES 含 specstream");
   const clientFallback = client.match(/const DEFAULT_FALLBACK_ORDER = \[([^\]]+)\];/)?.[1] ?? "";
   assert(!clientFallback.includes('"specstream"'), "设置页 DEFAULT_FALLBACK_ORDER 不含 specstream");
-  assert(/children: \["metaso", "yandex", "yuanbao", "specstream", "tapline"\]\.map/.test(client), "设置页显式专用分组渲染 specstream");
+  // 「仅手动选择」区块已删除：这些引擎现在都在回退优先级清单里，key 挂在行上。
   assert(/!\["metaso", "yandex", "yuanbao", "specstream", "tapline"\]\.includes\(engine\.id\)/.test(client), "MODEL_ENGINES 排除 specstream");
   assert(!/specstreamPh/.test(client), "设置页不恢复旧版全局 key 输入框");
 }

@@ -171,7 +171,7 @@ try {
 
   stub(JSON.stringify(envelope()));
   const config = { disabledEngines: ALL_ENGINES, cache: false };
-  await assert.rejects(makeProvider(config).search(request), /all search engines are disabled/);
+  await assert.rejects(makeProvider(config).search(request), /all search engines failed/);
   check("disabled Parallel remains disabled", () => {});
   engineCooldowns.clear();
   console.log(`OK: ${checks} Parallel MCP checks passed`);

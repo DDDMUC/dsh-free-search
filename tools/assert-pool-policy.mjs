@@ -59,14 +59,25 @@ check("multi behaves like auto for the pool contents", () => {
   assert.deepEqual(pool, ["metaso", "exa"]);
 });
 
-check("auto routing can put a billed engine first when the user does", () => {
-  const routed = routeEngines("deepseek harness", {
+check("a billed engine leads only when it is on the chain too", () => {
+  // 池决定起点，链决定成员：openai 只写进池、开关没开，就不会被路由到。
+  const offChain = routeEngines("deepseek harness", {
     zhPool: ["openai", "bing"],
     enPool: ["openai", "bing"],
     poolPolicy: "auto",
   });
-  assert.equal(routed[0], "openai", `expected openai first, got ${routed.slice(0, 4).join(",")}`);
-  assert.equal(routed.includes("bing"), true);
+  assert.equal(offChain.includes("openai"), false, "pool membership alone must not add an engine");
+
+  // 开关打开后，池的先后顺序才有意义。
+  const onChain = routeEngines("deepseek harness", {
+    zhPool: ["openai", "bing"],
+    enPool: ["openai", "bing"],
+    poolPolicy: "auto",
+    fallbackOrder: ["openai", "bing"],
+    chainEnabled: ["openai", "bing"],
+  });
+  assert.equal(onChain[0], "openai", `expected openai first, got ${onChain.slice(0, 4).join(",")}`);
+  assert.equal(onChain.includes("bing"), true);
 });
 
 check("off routing still excludes a billed engine that was written into the pool", () => {
