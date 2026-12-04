@@ -459,18 +459,25 @@ for (const active of ["en", "zh"]) {
       const fallback = () => r.card.root.findByProps({ id: "dshfs-anchor-fallback" });
       const list = () => fallback().findAllByProps({ className: "dshfs-priorityList" })[0];
       const rows = () => list().findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
+      const pair = (i) => rows()[i].findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-positionPair"))[0];
       const field = (i) => rows()[i].findAllByProps({ className: "dshfs-priorityIndexInput" })[0];
 
-      // One editable position per row, showing the real slot.
-      assert.equal(r.card.root.findAllByProps({ className: "dshfs-priorityIndexInput" }).length, 9, "one per row across the three lists");
-      assert.equal(field(0).props.value, "1");
-      assert.equal(field(0).props.disabled, false);
-      assert.match(field(0).props["aria-label"], active === "en" ? /Position 1 of 3/ : /第 1 位，共 3 位/);
+      // One position control per row, showing p/q. The text input only exists
+      // while a row is being edited, so count the display control here.
+      const allPairs = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-positionPair"));
+      const allRows = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
+      assert.equal(allPairs.length, allRows.length, "exactly one position control per row");
 
-      // Type 3 and press Enter. The real DOM then fires onBlur on the SAME
-      // element, carrying the same value - and both handlers used to move the
-      // row, so "1 becomes 4" reordered twice and moved the wrong engine.
+      // 显示的是 p/q：三个引擎都默认在链上，所以 p = q。
+      const parts = (i) => Array.from(pair(i).props.children, (c) => String(c.props.children));
+      assert.equal(parts(0).join(""), "1/1", "first row is chain position 1 of list position 1");
+      assert.equal(pair(0).props.disabled, false);
+      assert.match(pair(0).props["aria-label"], active === "en" ? /Position 1 in the chain, 1 of 44 in the list/ : /回退链第 1 位，清单第 1 位，共 44 位/);
+
+      // 点击进入编辑，输入 3 并回车。
+      await act(async () => pair(0).props.onClick());
       const first = field(0);
+      assert.equal(first.props.value, "1", "editor starts from the current list slot");
       await act(async () => first.props.onChange({ target: { value: "3" } }));
       // Enter and the blur that follows are captured BEFORE the move re-renders,
       // exactly as the browser does it: the same props object, two calls.
@@ -481,17 +488,17 @@ for (const active of ["en", "zh"]) {
         // Same element, same value, immediately after: must not move again.
         onBlur({ target: { value: "3" } });
       });
-      // A browser then fires blur on the node that had focus - which is the row
-      // that just moved, now sitting at the target slot. Replaying it must be a
-      // no-op, because that row already reports this position.
-      await act(async () => field(2).props.onBlur({ target: { value: "3" } }));
+      // 编辑态在 commit 后退出，行上不再有输入框——所以浏览器那次 blur
+      // 落在已经消失的节点上。真正要钉的是「一次编辑只移动一次」：
+      // Enter 和紧随其后的 blur 读的是同一份旧 props，若不去重就会移动两行。
 
       const order = rows().map((row) => nodeText(row));
+      assert.equal(order.length, 44, "the list always holds every engine");
       assert.match(order[0], /DuckDuckGo/, "the row that was below is now first");
       assert.match(order[1], /Exa/, "the middle row is untouched");
-      assert.match(order[2], /Bing/, "the row that was first is now last");
-      assert.equal(order.length, 3, "nothing is added or lost");
-      assert.match(order[2], /Bing/, "moved exactly once: Bing is last, not shifted again");
+      assert.match(order[2], /Bing/, "the row that was first is now third");
+      assert.equal(new Set(order).size, 44, "no duplicates after the move");
+      assert.match(order[2], /Bing/, "moved exactly once: Bing sits at 3, not shifted again");
       assert.equal(f.mutations.length, 0, "reordering is draft-only");
     } finally { await r.close(); }
   });
@@ -520,20 +527,21 @@ for (const active of ["en", "zh"]) {
       assert.equal(f.mutations.length, 0, "filtering must not write anything");
 
       // The position shown is the real one, not the filtered index.
-      const posInput = rowsIn(fallbackField())[0]
-        .findAll((n) => typeof n.props.className === "string" && n.props.className.split(" ").includes("dshfs-priorityIndexInput"))[0];
-      assert.equal(posInput.props.value, "1", "the row keeps its real slot while filtered");
+      const posPair = rowsIn(fallbackField())[0]
+        .findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-positionPair"))[0];
+      const shownPos = Array.from(posPair.props.children, (c) => String(c.props.children)).join("");
+      assert.equal(shownPos, "1/1", "the row keeps its real slot while filtered");
 
       // Reordering is locked while filtered: no drag, and the position editor is
       // disabled rather than accepting a number the user cannot see the result of.
       assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 0, "no draggable rows while filtered");
-      assert.equal(posInput.props.disabled, true, "the position editor must be disabled while filtered");
+      assert.equal(posPair.props.disabled, true, "the position editor must be disabled while filtered");
 
       // Clearing brings the rows back, draggable again.
       const clear = fallbackField().findAllByProps({ className: "dshfs-btn dshfs-filterClear" })[0];
       await act(async () => clear.props.onClick());
-      assert.equal(rowsIn(fallbackField()).length, 3);
-      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 3);
+      assert.equal(rowsIn(fallbackField()).length, 44, "clearing restores the whole catalog");
+      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 44);
       assert.equal(f.mutations.length, 0);
 
       // A filter that matches nothing says so instead of showing an empty list.
@@ -544,29 +552,30 @@ for (const active of ["en", "zh"]) {
 
       // The filter must not leak into what gets saved.
       await act(async () => saveButton(r.card).props.onClick());
-      for (const key of ["fallbackOrder", "zhPool", "enPool"]) assert.deepEqual(f.config[key], initial);
+      assert.deepEqual(Array.from(f.config.fallbackOrder).slice(0, initial.length), initial, "filtering did not reorder the chain");
+      assert.equal(f.config.fallbackOrder.length, 44, "the chain always saves every engine");
+      for (const key of ["zhPool", "enPool"]) assert.deepEqual(Array.from(f.config[key]), initial);
     } finally { await r.close(); }
   });
 }
 
-// The fallback trigger conditions decide when a search advances to the next
-// engine, so they belong with the chain itself. Sitting after the two engine
-// lists put them a screen away from the thing they describe.
+// The fallback trigger conditions belong to the fallback chain: they decide when
+// a search advances to the next engine. Sitting after the two engine lists put
+// them a screen away from the chain they describe.
 await check("the fallback trigger conditions sit with the fallback chain", async () => {
   const start = source.lastIndexOf('id: "dshfs-anchor-fallback"');
-  const poolsAt = source.indexOf('id: "dshfs-anchor-pools"', start);
-  const end = poolsAt > start ? poolsAt : source.indexOf('id: "dshfs-anchor-behavior"', start);
+  const end = source.indexOf('id: "dshfs-anchor-pools"', start) > 0
+    ? source.indexOf('id: "dshfs-anchor-pools"', start)
+    : source.indexOf('id: "dshfs-anchor-behavior"', start);
   const block = source.slice(start, end);
 
   const at = (needle) => block.indexOf(needle);
   const chain = at("t.fallbackPriorityReset");
   const triggers = at("t.fallbackOnHint");
-  const explicit = at("t.explicitEnginesHint");
-  const billed = at("t.billedHint");
+  const poolPolicy = at("t.poolPolicyLabel");
 
-  assert.ok(chain > 0 && triggers > 0 && explicit > 0, "the three blocks must exist");
+  assert.ok(chain > 0 && triggers > 0, "the chain controls and the triggers must exist");
   assert.ok(triggers > chain, "triggers come after the chain itself");
-  assert.ok(triggers < explicit, "and before the engine lists, not after them");
-  assert.ok(explicit < billed, "the engine lists keep their own order");
+  assert.ok(poolPolicy < 0 || triggers < poolPolicy, "and before the pool policy, not after it");
 });
 console.log(`OK: ${checks} UI-locale behavior checks passed`);

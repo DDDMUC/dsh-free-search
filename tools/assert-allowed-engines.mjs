@@ -52,21 +52,38 @@ check("a typo-only whitelist behaves like no whitelist instead of killing search
   assert.deepEqual(effectiveDisabledEngines({ allowedEngines: ["exaa"] }), []);
 });
 
-check("the enabled order follows the whitelist, including engines outside the default chain", () => {
+check("the whitelist narrows the chain and never extends it", () => {
+  // 白名单是许可，不是成员：它只能把链上的引擎剔除，不能把链外的加进来。
   const onlyExa = enabledEngines(effectiveDisabledEngines({ allowedEngines: ["exa"] }), [], ["exa"]);
-  assert.deepEqual(onlyExa, ["exa"]);
+  assert.deepEqual(onlyExa, ["exa"], "exa is on the chain by default, so it survives");
+
   const serp = enabledEngines(effectiveDisabledEngines({ allowedEngines: ["baidu-html"] }), [], ["baidu-html"]);
-  assert.deepEqual(serp, ["baidu-html"]);
+  assert.deepEqual(serp, [], "the switch is off, so allowing it does not put it on the chain");
+
   const paid = enabledEngines(effectiveDisabledEngines({ allowedEngines: ["openai"] }), [], ["openai"]);
-  assert.deepEqual(paid, ["openai"]);
+  assert.deepEqual(paid, [], "same for a billed engine");
+
+  // 开关打开 + 白名单允许 -> 才会出现在链上。
+  const bothOn = enabledEngines(effectiveDisabledEngines({ allowedEngines: ["baidu-html"] }), [], ["baidu-html"], ["baidu-html"]);
+  assert.deepEqual(bothOn, ["baidu-html"], "switch on and whitelisted means it runs");
+
   const baseline = enabledEngines([], [], []);
   assert.equal(baseline.includes("openai"), false);
 });
 
-check("auto routing stays inside the whitelist for normal, SERP and explicit-only engines", () => {
+check("auto routing stays inside the chain for normal, SERP and explicit-only engines", () => {
+  // 白名单只做许可：它能把链上的引擎剔除，不能把链外（开关关着）的加进来。
   assert.deepEqual(routeEngines("deepseek harness", { disabledEngines: effectiveDisabledEngines({ allowedEngines: ["exa"] }), allowedEngines: ["exa"] }), ["exa"]);
-  assert.deepEqual(routeEngines("鐢靛奖 2026", { disabledEngines: effectiveDisabledEngines({ allowedEngines: ["baidu-html"] }), allowedEngines: ["baidu-html"] }), ["baidu-html"]);
-  assert.deepEqual(routeEngines("deepseek harness", { disabledEngines: effectiveDisabledEngines({ allowedEngines: ["openai"] }), allowedEngines: ["openai"] }), ["openai"]);
+
+  // baidu-html 默认开关是关的，所以即便白名单允许也不参与。
+  assert.deepEqual(routeEngines("电影 2026", { disabledEngines: effectiveDisabledEngines({ allowedEngines: ["baidu-html"] }), allowedEngines: ["baidu-html"] }), []);
+  assert.deepEqual(routeEngines("deepseek harness", { disabledEngines: effectiveDisabledEngines({ allowedEngines: ["openai"] }), allowedEngines: ["openai"] }), []);
+
+  // 开关打开 + 白名单允许 -> 才路由得到。
+  assert.deepEqual(
+    routeEngines("deepseek harness", { disabledEngines: [], allowedEngines: ["openai"], fallbackOrder: ["openai"], chainEnabled: ["openai"] }),
+    ["openai"],
+  );
 });
 
 check("the built-in prompt lists only allowed engines and an empty fallback", () => {

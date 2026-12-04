@@ -25,20 +25,27 @@ const blocks = (cfg) =>
 // Line 2 of the state block is the pool description for Multi.
 const multiPoolLine = (state) => String(state).split("\n")[1] ?? "";
 
-check("off keeps the explicit-only sentence", () => {
-  const state = blocks({ poolPolicy: "off" }).state.en;
-  assert.match(state, /run only when explicitly selected/);
+check("off announces nothing when the billed engine is switched off", () => {
+  // openai 被白名单允许，但回退链上的开关没开，自动搜索到不了它，提示词不该提它。
+  const state = blocks({ poolPolicy: "off", chainEnabled: ["bing"] }).state.en;
+  assert.equal(/Model-based search engines/.test(state), false, "nothing to announce when it cannot run");
+  assert.equal(/run only when explicitly selected/.test(state), false, "the old wording overstates the rule");
+});
+
+check("a billed engine on the chain is announced with the chain rule", () => {
+  const state = blocks({ poolPolicy: "off", fallbackOrder: ["bing", "openai"], chainEnabled: ["bing", "openai"] }).state.en;
+  assert.match(state, /only reach them when the user turns them on in the fallback list/);
 });
 
 check("auto rewrites the sentence instead of contradicting itself", () => {
-  const state = blocks({ poolPolicy: "auto" }).state.en;
+  const state = blocks({ poolPolicy: "auto", fallbackOrder: ["bing", "openai"], chainEnabled: ["bing", "openai"] }).state.en;
   assert.equal(/run only when explicitly selected/.test(state), false, "old sentence must be gone");
   assert.match(state, /allowed into the language pools/);
   assert.match(state, /at most one per search, one charge/);
 });
 
 check("multi widens the wording to concurrent charges", () => {
-  const state = blocks({ poolPolicy: "multi" }).state.en;
+  const state = blocks({ poolPolicy: "multi", fallbackOrder: ["bing", "openai"], chainEnabled: ["bing", "openai"] }).state.en;
   assert.match(state, /one charge per engine per search/);
 });
 
@@ -62,10 +69,11 @@ check("multi runs the billed engine only under the multi policy", () => {
   assert.equal(/openai/.test(multiPoolLine(withAuto)), false, "auto policy must not leak into Multi's pool");
 });
 
-check("the Chinese copy tracks the same switch", () => {
-  const state = blocks({ poolPolicy: "auto" }).state.zh;
-  assert.equal(/仅在显式指定时调用/.test(state), false);
-  assert.match(state, /放行进语言池/);
+check("the Chinese copy describes the same rule", () => {
+  const on = blocks({ poolPolicy: "auto", fallbackOrder: ["bing", "openai"], chainEnabled: ["bing", "openai"] }).state.zh;
+  // 文案说：池决定起点，但引擎还要在回退链里打开才会跑。
+  assert.match(on, /全局回退优先级/, "the Chinese copy points at the fallback list");
+  assert.equal(/仅在显式指定时调用/.test(on), false, "no claim that the pool alone is enough");
 });
 
 console.log(`OK: ${checks} pool prompt checks passed`);

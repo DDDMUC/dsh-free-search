@@ -21,7 +21,8 @@ check("no native select elements are left", () => {
 
 check("every dropdown goes through the custom component", () => {
   const uses = (client.match(/jsx[s]?\(Dropdown,/g) || []).length;
-  assert.equal(uses, 10, `expected 10 Dropdown usages, found ${uses}`);
+  // 回退链不能增删成员，「添加引擎」下拉已删除，所以少一个。
+  assert.equal(uses, 9, `expected 9 Dropdown usages, found ${uses}`);
 });
 
 check("the component keeps the select contract", () => {
@@ -43,20 +44,6 @@ check("keyboard support covers the usual keys", () => {
   for (const key of ["Escape", "ArrowDown", "ArrowUp", "Home", "End", "Enter", "Tab"]) {
     assert.ok(block.includes(`"${key}"`), `missing key handling: ${key}`);
   }
-});
-
-check("the engine dropdown can be filtered by typing", () => {
-  // 40+ 引擎靠滚动找太慢；搜索引擎下拉在浮层顶部放一个输入框。
-  const start = client.indexOf("function Dropdown(");
-  const end = client.indexOf("\n    function FreeSearchSummary()", start);
-  const block = client.slice(start, end);
-  assert.match(block, /searchable/, "the component needs a searchable mode");
-  assert.match(block, /className: "dshfs-ddSearch"/, "the filter input lives inside the panel");
-  assert.match(block, /visibleIndexes/, "filtering must keep the original option indexes");
-  assert.match(block, /className: "dshfs-ddEmpty"/, "an empty result needs its own line, not a blank panel");
-  assert.match(client, /searchable: true/, "the engine dropdown must opt in");
-  assert.match(client, /searchEngineSearch: "输入引擎名过滤…"/);
-  assert.match(client, /searchEngineSearch: "Type to filter engines…"/);
 });
 
 check("the panel scrolls instead of growing without bound", () => {

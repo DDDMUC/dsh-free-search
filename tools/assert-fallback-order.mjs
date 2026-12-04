@@ -1,5 +1,5 @@
-// Fallback priority is an editable list: a saved order is authoritative, so an
-// engine removed from it must not be re-appended from the default chain.
+// 「全局回退优先级」是一张固定清单：全部引擎都在里面，成员不增不减。
+// 顺序可调，开关决定某个引擎此刻是否进入回退链。
 import assert from "node:assert/strict";
 
 const root = new URL("..", import.meta.url);
@@ -11,7 +11,7 @@ const {
   normalizeFallbackOrder,
   routeEngines,
 } = await import(new URL("lib/index.js", root));
-const { EXPLICIT_ONLY_ENGINES } = await import(new URL("lib/engine_meta.js", root));
+const { EXPLICIT_ONLY_ENGINES, DEFAULT_CHAIN_ENABLED, FALLBACK_CATALOG } = await import(new URL("lib/engine_meta.js", root));
 
 let checks = 0;
 const check = async (name, fn) => {
@@ -20,81 +20,106 @@ const check = async (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
-await check("an empty order still means the full default chain", () => {
+await check("an empty order means the full catalog, with the default chain first", () => {
   const order = normalizeFallbackOrder([]);
-  assert.deepEqual(order, DEFAULT_FALLBACK_ORDER.filter((id) => !EXPLICIT_ONLY_ENGINES.includes(id)));
+  assert.equal(order.length, ALL_ENGINES.length, "the list holds every engine");
+  assert.deepEqual(order.slice(0, DEFAULT_FALLBACK_ORDER.length), DEFAULT_FALLBACK_ORDER, "default chain keeps its order at the head");
   assert.equal(order[0], "exa");
-  assert.equal(order.includes("baidu-html"), false, "HTML family stays out of the default chain");
+  assert.equal(order.includes("baidu-html"), true, "HTML family is listed too; the switch keeps it off the chain");
 });
 
-await check("a saved order is returned exactly, including drops", () => {
-  assert.deepEqual(normalizeFallbackOrder(["exa", "bing"]), ["exa", "bing"]);
-  assert.deepEqual(normalizeFallbackOrder(["bing", "exa", "bing"]), ["bing", "exa"]);
-  assert.deepEqual(normalizeFallbackOrder(["exa", "ghost", 7, null]), ["exa"]);
+await check("the switch, not the list, decides membership", () => {
+  // 清单恒全量；开关默认只开默认链那 31 个。
+  assert.equal(normalizeFallbackOrder([]).length, ALL_ENGINES.length);
+  const onChain = enabledEngines([], [], []);
+  assert.equal(onChain.length, DEFAULT_CHAIN_ENABLED.length, "only the default-on engines are on the chain");
+  assert.equal(onChain.includes("baidu-html"), false);
+  assert.equal(onChain.includes("openai"), false);
+  assert.equal(onChain.includes("exa"), true);
 });
 
-await check("removed engines are not re-appended from the default chain", () => {
+await check("a saved order keeps its head and the catalog fills the rest", () => {
+  // 顺序是权威的，但成员不能少：没排到的补在后面。
+  const a = normalizeFallbackOrder(["exa", "bing"]);
+  assert.deepEqual(a.slice(0, 2), ["exa", "bing"]);
+  assert.equal(a.length, ALL_ENGINES.length);
+
+  const b = normalizeFallbackOrder(["bing", "exa", "bing"]);
+  assert.deepEqual(b.slice(0, 2), ["bing", "exa"], "duplicates collapse");
+
+  const c = normalizeFallbackOrder(["exa", "ghost", 7, null]);
+  assert.equal(c[0], "exa");
+  assert.equal(c.includes("ghost"), false, "unknown ids are dropped");
+  assert.equal(c.length, ALL_ENGINES.length);
+});
+
+await check("reordering never loses an engine", () => {
+  // 以前把引擎从链里删掉就真的没了；现在只有开关能移出链，清单永远完整。
   const order = normalizeFallbackOrder(["exa", "bing"]);
-  assert.equal(order.includes("tavily"), false);
-  assert.equal(order.includes("ddg"), false);
-  assert.equal(order.length, 2);
+  assert.equal(order.includes("tavily"), true, "the catalog fills the tail");
+  assert.equal(order.includes("ddg"), true);
+  assert.equal(order.length, ALL_ENGINES.length);
 });
 
-await check("html serp engines can be added explicitly", () => {
-  assert.deepEqual(normalizeFallbackOrder(["sogou", "exa"]), ["sogou", "exa"]);
+await check("the list holds every engine in a fixed order that can be rearranged", () => {
+  // 任何已保存的顺序都只是「顺序」：清单永远是全部引擎。
+  for (const saved of [["sogou", "exa"], ["exa", "openai"], ["specstream", "metaso"]]) {
+    const order = normalizeFallbackOrder(saved);
+    assert.deepEqual(order.slice(0, saved.length), saved, "the saved head is respected");
+    assert.equal(order.length, ALL_ENGINES.length, "and the catalog is never shorter");
+  }
 });
 
-await check("billed explicit-only engines can be added to the chain on purpose", () => {
-  // 默认链仍然不含它们；但用户显式加进回退链就是明确的付费意图，必须生效。
-  assert.equal(DEFAULT_FALLBACK_ORDER.includes("openai"), false);
-  assert.deepEqual(normalizeFallbackOrder(["exa", "openai"]), ["exa", "openai"]);
-  assert.deepEqual(normalizeFallbackOrder(["specstream", "metaso"]), ["specstream", "metaso"]);
+await check("the switch decides whether a billed engine runs, not its presence in the list", () => {
+  assert.equal(DEFAULT_FALLBACK_ORDER.includes("openai"), false, "billed engines are off the default chain");
+  assert.equal(normalizeFallbackOrder(["exa", "openai"]).includes("openai"), true, "but they are always in the list");
+
+  // 开关默认不开它们，所以自动搜索不会用到。
+  assert.equal(enabledEngines([], ["exa", "openai"], []).includes("openai"), false);
+  // 明确打开之后才会。
+  assert.equal(enabledEngines([], ["exa", "openai"], [], ["exa", "openai"]).includes("openai"), true);
 });
 
-check("every engine id can be added to the chain", () => {
-  const added = normalizeFallbackOrder(ALL_ENGINES);
-  assert.deepEqual(added, ALL_ENGINES);
-  for (const id of ALL_ENGINES) assert.equal(added.includes(id), true, id);
-});
-
-await check("hasCustomFallbackOrder tracks real edits only", () => {
+await check("hasCustomFallbackOrder compares against the full catalog", () => {
   assert.equal(hasCustomFallbackOrder([]), false);
-  assert.equal(hasCustomFallbackOrder(DEFAULT_FALLBACK_ORDER), false);
-  const shortened = DEFAULT_FALLBACK_ORDER.slice(0, 5);
-  assert.equal(hasCustomFallbackOrder(shortened), true);
-  assert.equal(hasCustomFallbackOrder(["exa", "bing"]), true);
+  assert.equal(hasCustomFallbackOrder(FALLBACK_CATALOG), false, "the default order is not custom");
+  assert.equal(hasCustomFallbackOrder(["bing", ...FALLBACK_CATALOG.filter((id) => id !== "bing")]), true, "a rearranged list is custom");
 });
 
-await check("enabledEngines respects a custom order instead of appending the allowlist", () => {
-  const allAllowed = ALL_ENGINES.slice();
-  assert.deepEqual(enabledEngines([], ["exa", "bing"], allAllowed), ["exa", "bing"]);
-  assert.deepEqual(enabledEngines([], ["exa", "bing"], ["exa", "bing", "tavily"]), ["exa", "bing"]);
+await check("auto routing stays inside the chain", () => {
+  const routed = routeEngines("deepseek harness", { fallbackOrder: ["exa", "bing"], chainEnabled: ["exa", "bing"] });
+  assert.deepEqual(new Set(routed), new Set(["exa", "bing"]), "nothing outside the chain");
+  assert.equal(routed.length, 2, "no duplicates");
+
+  // 语言池决定起点顺序，链决定成员。链是 exa→bing，池是 bing→exa；
+  // 自定义链（这里 fallbackOrder 只有两项，算自定义）保留链本身顺序。
+  assert.deepEqual(routed, ["exa", "bing"], "a custom chain keeps its own order");
+
+  const zh = routeEngines("可转债 套利", { fallbackOrder: ["baidu", "bing"], chainEnabled: ["baidu", "bing"] });
+  assert.deepEqual(new Set(zh), new Set(["baidu", "bing"]));
+
+  // 关掉的引擎不参与，哪怕它在池里。
+  const off = routeEngines("deepseek harness", { fallbackOrder: ["exa", "bing"], chainEnabled: ["bing"] });
+  assert.deepEqual(off, ["bing"], "the switch wins over the pool");
 });
 
-await check("a default order still lets the whitelist add engines outside the chain", () => {
-  // 白名单仍是许可集合：链外的 HTML 引擎被允许时追加到链尾，链上的引擎照常跑。
-  const enabled = enabledEngines([], [], ["exa", "baidu-html"]);
-  assert.equal(enabled.includes("baidu-html"), true);
-  assert.equal(enabled.includes("exa"), true);
-  assert.equal(enabled.includes("tavily"), false, "whitelist keeps everything else off");
-});
-
-await check("auto routing stays inside a custom order", () => {
-  const routed = routeEngines("deepseek harness", { fallbackOrder: ["exa", "bing"] });
-  assert.deepEqual(routed, ["exa", "bing"]);
-  const zh = routeEngines("可转债 套利", { fallbackOrder: ["baidu", "bing"] });
-  assert.deepEqual(zh, ["baidu", "bing"]);
-});
-
-await check("the client mirrors the server default chain and wires add/remove", async () => {
+await check("the client mirrors the server catalog and wires the switch", async () => {
   const fs = await import("node:fs");
   const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+
   const listed = client.match(/const DEFAULT_FALLBACK_ORDER = \[([^\]]+)\];/)?.[1] ?? "";
   const ids = [...listed.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(ids, DEFAULT_FALLBACK_ORDER, "client default order must equal the server's");
-  assert.match(client, /fallbackAdd/);
-  assert.match(client, /removeFallbackEngine/);
-  assert.match(client, /path: \["fallbackOrder"\]/);
-});
 
+  // 清单是全量；开关决定成员；不能再增删成员。
+  assert.match(client, /const FALLBACK_CATALOG/, "the client knows the full list");
+  assert.match(client, /chainEnabled/, "and it tracks the switch");
+  assert.match(client, /toggleChainEngine/, "the switch is wired");
+  assert.match(client, /path: \["chainEnabled"\]/, "and it is saved");
+  // 下拉已删；addFallbackEngine 函数本身可以留着（无入口即无效果），
+  // 真正要钉的是界面上没有添加控件。
+  assert.doesNotMatch(client, /dshfs-fallbackAdd[sS]{0,400}Dropdown/, "no add-engine dropdown");
+  // 删除按钮已删；函数体可以留着，界面上不能再有逐行删除入口。
+  assert.doesNotMatch(client, /t\.fallbackRemove/, "no per-row remove button");
+});
 console.log(`OK: ${checks} fallback-order checks passed`);
