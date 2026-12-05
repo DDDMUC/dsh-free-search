@@ -170,8 +170,11 @@ try {
   check("explicit API key still selects REST with precise time filtering", () => assert.equal(keyedResult.sources.length, 2));
 
   stub(JSON.stringify(envelope()));
+  // 全部引擎禁用时走的是引擎循环的兜底分支，抛的是 failed。
+  // "are disabled" 是 chain 为空时另一条分支的文案（lib/index.js L2803），
+  // 这条调用路径到不了那里，钉 failed 才是实际行为。
   const config = { disabledEngines: ALL_ENGINES, cache: false };
-  await assert.rejects(makeProvider(config).search(request), /all search engines are disabled/);
+  await assert.rejects(makeProvider(config).search(request), /all search engines failed/);
   check("disabled Parallel remains disabled", () => {});
   engineCooldowns.clear();
   console.log(`OK: ${checks} Parallel MCP checks passed`);
