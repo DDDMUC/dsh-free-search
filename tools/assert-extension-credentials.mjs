@@ -48,7 +48,10 @@ check("an installed engine row matches the built-in engine row", () => {
   assert.match(installed, /className: "dshfs-priorityName"/, "the name must reuse the built-in name class");
   assert.match(installed, /dshfs-keyStatus dshfs-keyStatus-/, "the row needs the 8px status dot, not a text label");
   assert.equal(/className: "dshfs-check"/.test(installed), false, "no checkbox here: enabling lives in the whitelist section");
-  assert.match(installed, /className: "dshfs-priorityKey"/, "the input must reuse the built-in key field");
+  // key 输入框不在这里：装好的扩展会出现在回退链清单末尾，那一行才是填写入口。
+  // 两处都放会让人以为要填两遍，而且把这一块撑到整行宽。
+  assert.equal(/className: "dshfs-priorityKey"/.test(installed), false, "no duplicate key input in the extension section");
+  assert.match(installed, /className: "dshfs-extKeyWhere"/, "it points at the fallback chain instead");
   // 角标是内置引擎的 badge；外部包的名字由包自己给，不该再拼一个 (API KEY)。
   assert.equal(/\(API KEY\)/.test(installed), false, "no synthetic API KEY badge on external engines");
   assert.match(installed, /className: "dshfs-extAction"/, "the action slot is shared with the installable row");
@@ -64,13 +67,25 @@ check("saving a key goes through the existing credentials route", () => {
 });
 
 check("the draft is masked and cleared once it has been written", () => {
-  const at = client.indexOf("names.map((name, index) =>");
-  assert.ok(at > 0, "the credential loop is missing");
-  const section = client.slice(at, at + 3000);
+  // key 输入现在在回退链那一行（renderEngineKeyInput 认识外部引擎）。
+  const at = client.indexOf("const renderEngineKeyInput = (id) =>");
+  assert.ok(at > 0, "renderEngineKeyInput is missing");
+  const end = client.indexOf("\n      };", at);
+  const section = client.slice(at, end > at ? end : at + 2000);
+
   // A <textarea> is not a password input, so the draft must never be rendered
-  // in clear: it is masked with a placeholder and emptied once written.
+  // in clear: it is masked with a placeholder.
   assert.match(section, /placeholder: configured \? "••••••••"/, "a stored key must render as dots");
   assert.match(client, /for \(const name of written\) delete next\[name\]/, "clear the draft after a successful save");
+
+  // 扩展分区不再重复放输入框，只留一句「去哪里填」。
+  const extAt = client.lastIndexOf('"data-dsh-section": "extensions"');
+  const extBlock = client.slice(extAt, extAt + 16000);
+  assert.equal(
+    /placeholder: configured \? "••••••••"/.test(extBlock),
+    false,
+    "the extension section no longer duplicates the key input",
+  );
 });
 
 check("the declared key is what the engine actually receives", () => {
