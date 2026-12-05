@@ -458,13 +458,29 @@ await check("discard clears external key drafts too", async () => {
   assert.match(block, /setExtKeyState\(\{\}\)/, "discarding must not leave a key draft behind");
 });
 
-await check("the external key field supports multiple keys like the built-in ones", async () => {
-  const at = client.lastIndexOf('"data-dsh-section": "extensions"');
-  const block = client.slice(at);
-  assert.match(block, /react_jsx_runtime\.jsx\("textarea", \{\s*\n\s*className: "dshfs-priorityKey"/, "external keys need the multi-key textarea");
-  assert.equal(/type: "password"/.test(block), false, "no single-line password field here");
-  assert.match(block, /t\.multiKeyPlaceholder/, "reuse the multi-key placeholder");
-  assert.match(block, /setDirty\(true\)/, "typing a key is an unsaved change");
+await check("the external key field lives in the fallback chain", async () => {
+  // key 输入不再放在扩展分区：装好的扩展会出现在回退链清单末尾（fallbackCatalog
+  // 会拼上外部引擎），那一行才是填写入口。这里钉的是 renderEngineKeyInput
+  // 能识别外部引擎并按它的 requiresKey 渲染多 key textarea。
+  const at = client.indexOf("const renderEngineKeyInput = (id) =>");
+  assert.ok(at > 0, "renderEngineKeyInput exists");
+  const end = client.indexOf("\n      };", at);
+  const block = client.slice(at, end > at ? end : at + 2000);
+
+  assert.match(block, /externalEngines\.find\(/, "it recognises external engines");
+  assert.match(block, /external\.requiresKey/, "and reads the credential names the package declared");
+  assert.match(block, /className: "dshfs-priorityKey"/, "reusing the built-in key field");
+  assert.match(block, /setExtKeyState/, "writing into the same draft store the save path reads");
+  assert.equal(/type: "password"/.test(block), false, "no single-line password field");
+
+  // 扩展分区里不该再出现第二个 key 输入框。
+  const extAt = client.lastIndexOf('"data-dsh-section": "extensions"');
+  const extBlock = client.slice(extAt, extAt + 16000);
+  assert.equal(
+    /react_jsx_runtime\.jsx\("textarea", \{\s*\n\s*className: "dshfs-priorityKey"/.test(extBlock),
+    false,
+    "the extension section must not duplicate the key input",
+  );
 });
 
 
@@ -541,4 +557,27 @@ await check("a finished install or removal clears its job, so the other row cann
   assert.equal(/job\.stage === "done"/.test(row), false, "the installed row must not render a done line");
   assert.match(row, /job\.stage !== "failed"/, "it reports failures only");
 });
+// 扩展分区是「装 / 卸」，不是第二个配置面板。
+//
+// 两件事一起钉：
+//   1. 可安装行不能撑满整行 —— 它只有名字和一个按钮，全宽会显得空荡荡
+//   2. key 的填写入口要指向回退链，不能在这里再放一遍
+await check("the extension section stays compact and does not duplicate key input", async () => {
+  const row = client.match(/\.dshfs-extRow\{[^}]*\}/);
+  assert.ok(row, "the row style exists");
+  const width = row[0].match(/max-width:(\d+)px/);
+  assert.ok(width, "the row is capped, not full width");
+  assert.ok(Number(width[1]) <= 400, `the cap is half-ish, got ${width[1]}px`);
+
+  // 扩展分区里不能再出现 key textarea。
+  const extAt = client.lastIndexOf('"data-dsh-section": "extensions"');
+  const extBlock = client.slice(extAt, extAt + 16000);
+  assert.equal(
+    /react_jsx_runtime\.jsx\("textarea", \{\s*\n\s*className: "dshfs-priorityKey"/.test(extBlock),
+    false,
+    "no key input duplicated inside the extension section",
+  );
+  assert.match(extBlock, /dshfs-extKeyWhere/, "it points at the fallback chain instead");
+});
+
 console.log(`OK: ${checks} extension install checks passed`);
