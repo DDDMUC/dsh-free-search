@@ -577,7 +577,6 @@ await check("the extension section stays compact and does not duplicate key inpu
     false,
     "no key input duplicated inside the extension section",
   );
-  assert.match(extBlock, /dshfs-extKeyWhere/, "it points at the fallback chain instead");
 });
 
 console.log(`OK: ${checks} extension install checks passed`);

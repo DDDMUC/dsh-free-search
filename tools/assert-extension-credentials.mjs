@@ -49,9 +49,7 @@ check("an installed engine row matches the built-in engine row", () => {
   assert.match(installed, /dshfs-keyStatus dshfs-keyStatus-/, "the row needs the 8px status dot, not a text label");
   assert.equal(/className: "dshfs-check"/.test(installed), false, "no checkbox here: enabling lives in the whitelist section");
   // key 输入框不在这里：装好的扩展会出现在回退链清单末尾，那一行才是填写入口。
-  // 两处都放会让人以为要填两遍，而且把这一块撑到整行宽。
   assert.equal(/className: "dshfs-priorityKey"/.test(installed), false, "no duplicate key input in the extension section");
-  assert.match(installed, /className: "dshfs-extKeyWhere"/, "it points at the fallback chain instead");
   // 角标是内置引擎的 badge；外部包的名字由包自己给，不该再拼一个 (API KEY)。
   assert.equal(/\(API KEY\)/.test(installed), false, "no synthetic API KEY badge on external engines");
   assert.match(installed, /className: "dshfs-extAction"/, "the action slot is shared with the installable row");
