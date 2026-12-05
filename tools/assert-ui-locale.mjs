@@ -597,4 +597,31 @@ await check("the fallback switches start partially on", async () => {
   } finally { await r.close(); }
 });
 
+// 行整体可拖，但从输入框里按下时不能拖：那是选字 / 改光标。
+//
+// 关键：dragstart 的 e.target 永远是那个可拖动的行，不是 textarea。
+// 所以必须在 pointerdown 时记起点，dragstart 查记录——直接查 e.target 是无效的
+// （第一版就是这么写的，界面上完全没拦住）。
+await check("dragging ignores drags that start inside a field", async () => {
+  const client = fs.readFileSync(new URL("lib/client.js", root), "utf8");
+
+  assert.match(client, /const fieldDragBlockRef = react\.useRef\(false\)/, "a pointerdown record exists");
+  assert.match(client, /fieldDragBlockRef\.current = isFieldTarget\(event\.target\)/, "pointerdown records the target");
+  assert.match(client, /const isFieldTarget = \(target\) =>/, "the field check exists");
+  assert.match(client, /target\.closest\("textarea, input, select"\)/, "it checks the field selector");
+
+  // 两个列表都要在 pointerdown 时记录……
+  const records = (client.match(/onPointerDown: notePointerTarget/g) ?? []).length;
+  assert.equal(records, 2, "both sortable lists record the pointerdown target");
+
+  // ……并且 dragstart 查的是记录，不是 e.target。
+  const guards = (client.match(/if \(fieldDragBlockRef\.current\) \{/g) ?? []).length;
+  assert.equal(guards, 2, "both drag starts consult the record");
+  assert.equal(
+    /if \(isFieldTarget\(e\.target\)\)/.test(client),
+    false,
+    "checking e.target inside dragstart never works",
+  );
+});
+
 console.log(`OK: ${checks} UI-locale behavior checks passed`);
