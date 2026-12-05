@@ -189,4 +189,36 @@ check("a profile passed on the command line wins over the scan", () => {
 
   fs.rmSync(base, { recursive: true, force: true });
 });
+// 扩展分区的四个请求必须都容忍「路由不存在」这种情况。
+//
+// 路由是插件注册到宿主的；进程还在跑旧代码时，请求会落到宿主的兜底 404，
+// 回的是纯文本 "not found"。直接 response.json() 会抛
+// "Unexpected token 'o', \"not found\" is not valid JSON"，用户看不出是没重启。
+// 曾经只有 extensions-remove 走了 readBridgeJson，另外三个漏了 —— 于是读取
+// 扩展列表失败时，报的就是这个 JSON 解析错误。
+check("every extension request tolerates a missing route", () => {
+  const requests = ["extensions", "extensions-install", "extensions-remove", "extensions-progress"];
+  for (const name of requests) {
+    const at = client.indexOf(`readBridgeJson(response, "${name}")`);
+    assert.ok(at > 0, `${name} reads the body through readBridgeJson`);
+  }
+
+  // 反向确认：扩展的这几个函数里不能再直接 json()。
+  const fnBody = (name) => {
+    const at = client.indexOf(`async function bridge${name}`);
+    if (at < 0) return "";
+    const end = client.indexOf("\n    }", at);
+    return client.slice(at, end > at ? end : at + 600);
+  };
+  for (const name of ["Extensions", "ExtensionsInstall", "ExtensionsProgress"]) {
+    const body = fnBody(name);
+    assert.ok(body.length > 0, `bridge${name} exists`);
+    assert.equal(
+      /return response\.json\(\)/.test(body),
+      false,
+      `bridge${name} must not parse the body blind`,
+    );
+  }
+});
+
 console.log(`OK: ${checks} install-target checks passed`);
