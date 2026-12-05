@@ -36,12 +36,18 @@ check("the toggles come last, after every other labelled section", () => {
   const sections = [...client.matchAll(/"data-dsh-section": "([a-z]+)"/g)].map((m) => m[1]);
   const promptIdx = sections.indexOf("prompt");
   assert.ok(promptIdx >= 0, "prompt section missing");
-  assert.equal(promptIdx, sections.length - 1, `prompt must be the last labelled section, got ${sections.join(",")}`);
+  // 扩展分区是页面最底下一节，prompt 在它前面。
+  const lastIdx = Math.max(promptIdx, sections.indexOf("extensions"));
+  assert.equal(lastIdx, sections.length - 1, `only extensions may follow prompt, got ${sections.join(",")}`);
+  if (sections.includes("extensions")) {
+    assert.equal(sections.indexOf("extensions"), sections.length - 1, "extensions sits last");
+    assert.ok(promptIdx < sections.indexOf("extensions"), "prompt comes before extensions");
+  }
 });
 
 check("the nav rail order still matches the page", () => {
   const nav = [...client.matchAll(/\{ id: "([a-z]+)", anchor: "dshfs-anchor-([a-z]+)" \}/g)].map((m) => m[1]);
-  assert.deepEqual(nav, ["engines", "fallback", "pools", "behavior", "fetch", "performance", "prompt"]);
+  assert.deepEqual(nav, ["engines", "fallback", "pools", "behavior", "fetch", "performance", "prompt", "extensions"]);
 });
 
 check("the three global toggles share one row", () => {

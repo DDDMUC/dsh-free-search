@@ -10,7 +10,7 @@ const root = new URL("..", import.meta.url);
 const client = fs.readFileSync(new URL("lib/client.js", root), "utf8");
 const pkg = JSON.parse(fs.readFileSync(new URL("package.json", root), "utf8"));
 
-const IDS = ["engines", "fallback", "pools", "behavior", "fetch", "performance", "prompt"];
+const IDS = ["engines", "fallback", "pools", "behavior", "fetch", "performance", "prompt", "extensions"];
 
 let checks = 0;
 const check = (name, fn) => {
