@@ -96,7 +96,13 @@ function fixture({ active = "en", browser = "zh-CN", value = {}, locale = true, 
       },
     },
   };
-  const response = (body) => ({ ok: true, json: async () => clone(body) });
+  const response = (body) => ({
+    ok: true,
+    status: 200,
+    json: async () => clone(body),
+    // readBridgeJson 先读 text 再解析；桩必须两种都给，否则客户端一律当失败。
+    text: async () => JSON.stringify(clone(body)),
+  });
   const fetch = async (url, options) => {
     const endpoint = new URL(url, "http://fixture/").pathname.split("/").pop();
     requests.push(endpoint);
