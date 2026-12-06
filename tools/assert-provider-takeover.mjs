@@ -3,6 +3,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
+// 本脚本会 import 真实 lib/index.js 并真的跑 provider.search，活动记录会落盘。
+// 关掉落盘，否则跑一次断言就污染用户真实的历史。
+process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST = "1";
+
 const { apply, ALL_ENGINES } = await import("../lib/index.js");
 let checks = 0;
 const check = (name, fn) => { fn(); checks++; console.log(`  ok  ${name}`); };
@@ -173,11 +177,18 @@ check("re-entering apply on the same context is a no-op", () => {
   assert.deepEqual(registrations, { search: 1, fetch: 1 });
 });
 
-check("duplicate registrations from another context do not abort apply", () => {
+check("a duplicate id from another plugin aborts apply instead of reusing it", () => {
+  // #194：dsh 的 provider 登记挂在调用者 fiber 上，正常重跑时上一轮早已撤销，
+  // 不会撞名。能撞上的只有另一个插件登记了同名 id——那时「复用」会让接管照做
+  // 但搜索实际走对方，设置页和引擎配置全部失效，用户只看到一条警告。
+  // 撞名要让 apply 失败，在插件列表里可见。
   const { ctx, registrations } = makeCtx({ duplicateRegisters: true });
-  apply(ctx, baseConfig());
-  assert.equal(registrations.search, 1);
-  assert.equal(registrations.fetch, 1);
+  assert.throws(
+    () => apply(ctx, baseConfig()),
+    /already registered by another plugin/,
+    "a duplicate provider id must fail apply",
+  );
+  assert.equal(registrations.search, 1, "it stops at the search provider");
 });
 
 check("repeated takeover logs are deduplicated per process", () => {

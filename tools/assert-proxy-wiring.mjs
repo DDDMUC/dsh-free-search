@@ -33,7 +33,18 @@ check("every entry point that bypasses searchOnce sets the active proxy", () => 
 });
 
 check("runMultiSearch sets it as well", () => {
-  const fn = index.slice(index.indexOf("runMultiSearch = async"), index.indexOf("const q = String(query).trim()"));
+  // 函数体从「multi 入口」到「const q =」这一段。入口名可能是 runMultiSearch（旧）
+  // 或 runMultiSearchOnce（#144 加了活动记录包装后的名字）。包装层名字出现得更晚，
+  // 所以取最早出现的那个才是函数体本身。
+  const candidates = [
+    index.indexOf("runMultiSearch = async"),
+    index.indexOf("runMultiSearchOnce = async"),
+  ].filter((at) => at > 0);
+  assert.ok(candidates.length > 0, "the multi entry point exists");
+  const startAt = Math.min(...candidates);
+  const endAt = index.indexOf("const q = String(query).trim()", startAt);
+  assert.ok(endAt > startAt, "the multi entry point has its config preamble");
+  const fn = index.slice(startAt, endAt);
   assert.match(fn, /setActiveSearchProxy\(/, "multi_search has its own choke point");
 });
 

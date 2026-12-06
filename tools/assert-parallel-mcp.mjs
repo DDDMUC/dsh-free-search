@@ -10,6 +10,9 @@ const savedKey = process.env.PARALLEL_API_KEY;
 const savedCacheDir = process.env.RESEARCH_CACHE_DIR;
 delete process.env.PARALLEL_API_KEY;
 process.env.RESEARCH_CACHE_DIR = cacheDir;
+// 本脚本会 import 真实 lib/index.js 并真的跑 provider.search，活动记录会落盘。
+// 关掉落盘，否则跑一次断言就污染用户真实的历史。
+process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST = "1";
 const originalFetch = globalThis.fetch;
 const originalSetTimeout = globalThis.setTimeout;
 const originalClearTimeout = globalThis.clearTimeout;

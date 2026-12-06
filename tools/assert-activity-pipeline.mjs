@@ -3,6 +3,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
+// 本脚本会 import 真实 lib/activity.js 并调用 begin/finish，那些记录会落盘。
+// 关掉落盘，否则跑一次断言就覆盖掉用户真实的历史（已经踩过一次）。
+process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST = "1";
+
 const repo = new URL("../", import.meta.url);
 const activity = await import(new URL("lib/activity.js", repo));
 
@@ -238,12 +242,22 @@ check("an unknown turn degrades to 0 instead of breaking the record", () => {
   assert.equal(activity.snapshot(session).latest.turn, 0);
 });
 
-check("the history list shows a turn when one is known", () => {
+check("the turn is stated once, on the divider", () => {
   const client = fs.readFileSync(new URL("lib/client.js", repo), "utf8");
-  assert.match(client, /dsfs-act-histTurn/, "the history row needs a turn chip");
-  assert.match(client, /entry\.turn > 0/, "the chip must be conditional");
+  // 轮次写在分界线上。行里再写一遍会让同一个「第 N 轮」在一屏里重复七八次，
+  // 把真正要看的查询挤窄。
+  assert.match(client, /dsfs-act-dividerLabel/, "the divider names the turn");
+  assert.equal(/dsfs-act-histTurn/.test(client), false, "the row must not repeat the turn");
   assert.match(client, /turnN: "第 \{n\} 轮"/);
   assert.match(client, /turnN: "Turn \{n\}"/);
+  // 无轮次的段不画线：那是一条没有标签的悬空横线。
+  // 有轮次的每一段都画，包括第一段——否则单轮搜索看不到分界线。
+  assert.match(client, /group\.turn > 0\s*\n\s*\?/, "an unnumbered group has no divider");
+  assert.equal(
+    /groupIndex > 0 && group\.turn > 0/.test(client),
+    false,
+    "the first group must get a divider too",
+  );
 });
 
 check("a cache hit names its engine at the hit site, not only at finish", () => {
