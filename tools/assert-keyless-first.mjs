@@ -10,6 +10,9 @@ import { join } from "node:path";
 const cacheDir = mkdtempSync(join(tmpdir(), "dsh-keyless-first-"));
 for (const name of ["EXA_API_KEY", "TAVILY_API_KEY"]) delete process.env[name];
 process.env.RESEARCH_CACHE_DIR = cacheDir;
+// 本脚本会 import 真实 lib/index.js 并真的跑 provider.search，活动记录会落盘。
+// 关掉落盘，否则跑一次断言就污染用户真实的历史。
+process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST = "1";
 const originalFetch = globalThis.fetch;
 
 try {

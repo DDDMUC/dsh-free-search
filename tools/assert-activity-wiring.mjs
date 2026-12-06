@@ -29,18 +29,29 @@ check("the settings card round-trips the key", () => {
   assert.match(client, /activityPanelController\?\.\(activityPanel !== false\)/);
 });
 
+// 注入点按正则定位：参数列表会变（例如加上 sidebarRight），
+// 用字面量截取会在改动后静默截到空串，于是断言"通过"。
+const injectAt = (src) => {
+  const m = src.match(/ctx\.inject\(\["sidebarRightTabs"(?:,\s*"[^"]+")*\]/);
+  return m === null ? -1 : m.index;
+};
+
 check("the registration is gated on the service, not on a stale flag", () => {
   // `activitySeatReady` must be set inside the inject callback, so mountActivity()
   // can never run before the seat exists.
-  const seat = client.slice(client.indexOf('ctx.inject(["sidebarRightTabs"]'), client.indexOf("free-search: activity panel"));
+  const start = injectAt(client);
+  assert.ok(start > 0, "the sidebarRightTabs injection point is missing");
+  const seat = client.slice(start, client.indexOf("free-search: activity panel"));
   assert.ok(seat.includes("activitySeatReady = true"), "the seat flag is never set");
   assert.ok(seat.includes("activitySeatReady = false"), "the seat flag is never cleared");
 });
 
 check("the panel registers even when it is already enabled at load", () => {
-  // The load path calls mountActivity directly; the settings sync path calls the
-  // controller. Both must exist, or enabling it in a previous session does nothing.
-  assert.match(client, /if \(view\?\.value\?\.activityPanel !== false\) mountActivity\(\)/);
+  // 面板先挂上（不等网络），再按设置关。设置同步路径走 controller。
+  // 两者都要在，否则上一次会话里开着的开关这次不生效。
+  const seatAt = client.indexOf("activitySeatReady = true;");
+  assert.ok(seatAt > 0, "the seat flag is set");
+  assert.match(client.slice(seatAt, seatAt + 1200), /mountActivity\(\);/, "the panel mounts at load");
   assert.match(client, /activityPanelController = \(enabled\) => \{/);
 });
 
@@ -69,8 +80,109 @@ check("the client declares the right-sidebar service it depends on", () => {
 });
 
 check("the panel never blocks the rest of the plugin when the service is absent", () => {
-  const block = client.slice(client.indexOf('ctx.inject(["sidebarRightTabs"]'), client.indexOf('ctx.inject(["commandUi"]'));
+  const start = injectAt(client);
+  assert.ok(start > 0, "the sidebarRightTabs injection point is missing");
+  const block = client.slice(start, client.indexOf('ctx.inject(["commandUi"]'));
   assert.match(block, /catch \{/);
+});
+
+// 历史要落盘：重启后还能看到「刚才那次搜了什么」。
+//
+// 只写不读、或者读坏文件就抛，都会把面板变成「永远是空的」——比不持久化更糟。
+check("history survives a restart through a JSON file", async () => {
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const fsm = await import("node:fs");
+
+  const tmp = fsm.mkdtempSync(path.join(os.tmpdir(), "act-"));
+  const prevHome = process.env.DSH_HOME;
+  const prevNoPersist = process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST;
+  process.env.DSH_HOME = tmp;
+  // 全量断言会给子进程统一设 NO_PERSIST。这条用例专门验证落盘，写的是下面这个
+  // 临时目录（不是用户真实的 ~/.dsh），所以这里必须把它解开，否则测不到。
+  delete process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST;
+  const file = path.join(tmp, "free-search-activity.json");
+
+  const fresh = async () => await import(`file://${new URL("lib/activity.js", root).pathname}?t=${Math.random()}`);
+
+  try {
+    // 首次启动：没有文件，不能抛。
+    const a = await fresh();
+    assert.deepEqual(a.snapshot("").history, [], "no file means empty history");
+
+    // 写一条。
+    const run = a.begin({ query: "落盘测试", engine: "bing" });
+    a.engineStart(run, "bing");
+    a.engineEnd(run, "bing", { count: 2 });
+    a.finish(run, { result: { sources: [{ title: "t", url: "https://a.example" }] } });
+    await new Promise((r) => setTimeout(r, 60));
+
+    assert.ok(fsm.existsSync(file), "the file is written");
+    const disk = JSON.parse(fsm.readFileSync(file, "utf8"));
+    assert.equal(disk.version, 1, "the file carries a version");
+    assert.equal(disk.entries.length, 1, "one record on disk");
+    assert.equal(disk.entries[0].query, "落盘测试");
+
+    // 模拟重启。
+    const b = await fresh();
+    const snap = b.snapshot("");
+    assert.equal(snap.history.length, 1, "the record comes back");
+    assert.equal(snap.history[0].query, "落盘测试", "with its query");
+    assert.equal(snap.history[0].engines.length, 1, "and its engine rows");
+
+    // 坏文件不能拖垮面板。
+    fsm.writeFileSync(file, "{ not json");
+    assert.deepEqual((await fresh()).snapshot("").history, [], "a corrupt file reads as empty");
+
+    // 版本不符同理。
+    fsm.writeFileSync(file, JSON.stringify({ version: 99, entries: [{ id: "x", query: "y" }] }));
+    assert.deepEqual((await fresh()).snapshot("").history, [], "a future version reads as empty");
+
+    // 脏条目被丢掉，好的留下。
+    fsm.writeFileSync(file, JSON.stringify({
+      version: 1,
+      entries: [{ id: "ok1", query: "a" }, { query: "no id" }, null, { id: "ok2", query: "b" }],
+    }));
+    assert.equal((await fresh()).snapshot("").history.length, 2, "malformed entries are dropped");
+
+    // clear 也要落到盘上。
+    const c = await fresh();
+    const run2 = c.begin({ query: "q2", engine: "bing" });
+    c.finish(run2, { result: { sources: [] } });
+    await new Promise((r) => setTimeout(r, 60));
+    c.clear("");
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(JSON.parse(fsm.readFileSync(file, "utf8")).entries.length, 0, "clear empties the file");
+  } finally {
+    if (prevHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = prevHome;
+    if (prevNoPersist === undefined) delete process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST;
+    else process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST = prevNoPersist;
+    fsm.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// #144：multi_search 工具直连 runMultiSearch，不经过 provider.search。
+// 面板曾经因此永远是空的（hook 有、begin 0）——这条断言钉住那个入口。
+check("the multi_search tool opens its own activity run", () => {
+  const src = fs.readFileSync(new URL("lib/index.js", root), "utf8");
+  const entry = src.slice(src.indexOf("runMultiSearch = async"), src.indexOf("runMultiSearch = async") + 900);
+
+  // 1) 入口处必须 begin，且包在 runWith 里，否则 engineStart/End 拿不到 run。
+  assert.match(entry, /activityBegin\(/, "the multi entry point begins a run");
+  assert.match(entry, /activityRunWith\(/, "the run is installed as the async context");
+
+  // 2) 从 provider.search 进来时已经有 run，不能开第二条。
+  assert.match(entry, /const existing = activityCurrentRun\(\)/, "it checks for an existing run");
+  assert.match(entry, /if \(existing !== null\) return runMultiSearchOnce\(args\)/, "and reuses it");
+});
+
+check("the multi engine fan-out reports each engine to the panel", () => {
+  const src = fs.readFileSync(new URL("lib/index.js", root), "utf8");
+  // 并发扇出里每个引擎都要 start/end，否则面板只剩「引擎 暂无」。
+  const fanOut = src.slice(src.indexOf("const runEngine = async (engine) =>"), src.indexOf("await Promise.race("));
+  assert.match(fanOut, /activityEngineStart\(act, engine\)/, "each engine is started");
+  assert.match(fanOut, /activityEngineEnd\(/, "and ended");
 });
 
 console.log(`OK: ${checks} activity wiring checks passed`);

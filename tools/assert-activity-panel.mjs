@@ -8,6 +8,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
+// 本脚本会 import 真实 lib/activity.js 并调用 begin/finish，那些记录会落盘。
+// 关掉落盘，否则跑一次断言就覆盖掉用户真实的历史（已经踩过一次）。
+process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST = "1";
+
 const root = new URL("..", import.meta.url);
 const indexSrc = fs.readFileSync(new URL("lib/index.js", root), "utf8");
 const clientSrc = fs.readFileSync(new URL("lib/client.js", root), "utf8");
@@ -23,34 +27,65 @@ const check = (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
-check("the activity module keeps records in memory only", () => {
-  // A search query is user content. Writing it to disk needs an explicit design.
-  assert.equal(/writeFileSync|appendFile|createWriteStream/.test(activitySrc), false, "activity must not write to disk");
-  assert.match(activitySrc, /let history = \[\]/);
+check("the activity module persists history, bounded and versioned", () => {
+  // 记录会落盘，重启后还能回看。边界有三条：
+  //   1) 每条会话 500 条，全局 4000 条
+  //   2) 文件带版本号，读到不认识的版本当空历史
+  //   3) 读坏文件不抛错
+  // 内容本身不比会话历史更多（会话里本来就存着搜索词和完整 sources）。
+  assert.match(activitySrc, /writeFileSync/, "history is written to disk");
+  assert.match(activitySrc, /const HISTORY_VERSION = \d+/, "the file declares a version");
+  // 声明还不够：读回时必须真的比对这个值，否则改结构后旧文件会被当成新格式。
+  assert.match(activitySrc, /parsed\?\.version !== HISTORY_VERSION/, "the reader rejects other versions");
+  assert.match(activitySrc, /let history = readHistoryFile\(\)/, "startup reads the file back");
+  assert.match(activitySrc, /function trimHistory/, "records are trimmed per session");
+  // 定义了不等于调用了。
+  assert.match(activitySrc, /history = trimHistory\(history\)/, "finish actually trims through it");
+  assert.equal(
+    /history = history\.slice\(0, 50\)/.test(activitySrc),
+    false,
+    "the old global-50 trim is gone",
+  );
 });
 
-check("history is capped at 50 and sources at 8", () => {
-  const { HISTORY_MAX, SOURCES_MAX } = activity.ACTIVITY_LIMITS;
-  assert.equal(HISTORY_MAX, 50);
-  assert.equal(SOURCES_MAX, 8);
+check("history keeps 500 per session, with no global ceiling", () => {
+  const { HISTORY_PER_SESSION_MAX } = activity.ACTIVITY_LIMITS;
+  assert.equal(HISTORY_PER_SESSION_MAX, 500);
+  // 来源与引擎不再设上限：截断会把「12 条结果」显示成「8 个来源」，看着像丢数据。
+  assert.equal("SOURCES_MAX" in activity.ACTIVITY_LIMITS, false, "sources are not capped");
+  assert.equal("ENGINES_MAX" in activity.ACTIVITY_LIMITS, false, "engines are not capped");
+  // 不设全局天花板：总量随会话数增长，靠「清空」或删会话时的清理来收敛。
+  assert.equal("HISTORY_MAX" in activity.ACTIVITY_LIMITS, false, "no global cap is exported");
+
   activity.resetForTests();
-  for (let i = 0; i < 70; i += 1) {
+  // 一个会话写 600 条：只留最近 500。
+  for (let i = 0; i < 600; i += 1) {
     const run = activity.begin({ query: "q" + i, sessionId: "s1" });
     activity.finish(run, { result: { sources: [] } });
   }
-  const snap = activity.snapshot("s1");
-  assert.equal(snap.history.length, 50, `history kept ${snap.history.length}`);
+  assert.equal(activity.snapshot("s1").history.length, 500, "one session keeps 500");
+
+  // 另一个会话的记录不能被上面那次挤掉——这是按会话裁剪的意义。
+  const other = activity.begin({ query: "other", sessionId: "s2" });
+  activity.finish(other, { result: { sources: [] } });
+  assert.equal(activity.snapshot("s2").history.length, 1, "another session keeps its own");
+  assert.equal(activity.snapshot("s1").history.length, 500, "and s1 is untouched");
 });
 
-check("sources are trimmed to the cap and carry a host", () => {
+check("sources are kept whole and carry a host", () => {
   activity.resetForTests();
   const run = activity.begin({ query: "q", sessionId: "s1" });
   const sources = Array.from({ length: 20 }, (_, i) => ({ url: "https://e" + i + ".example.com/a", title: "t" + i }));
   activity.finish(run, { result: { sources } });
   const latest = activity.snapshot("s1").latest;
-  assert.equal(latest.sources.length, 8);
+  // 不截断：20 条进去，20 条出来。截断会让面板把「20 条结果」显示成「8 个来源」。
+  assert.equal(latest.sources.length, 20, "every source is kept");
   assert.equal(latest.sources[0].host, "e0.example.com");
   assert.equal(latest.totalResults, 20);
+  // 无 url 又无标题的条目仍然丢掉：面板画不出可点的行。
+  const junk = activity.begin({ query: "q2", sessionId: "s1" });
+  activity.finish(junk, { result: { sources: [{}, { url: "https://ok.example" }] } });
+  assert.equal(activity.snapshot("s1").latest.sources.length, 1, "empty rows are still dropped");
 });
 
 check("a session only sees its own records", () => {
@@ -111,12 +146,14 @@ check("clear drops the session's records", () => {
 
 check("the panel is on by default and only an explicit false turns it off", () => {
   assert.match(indexSrc, /activityPanel: z\.boolean\(\)\.default\(true\)\.volatile\(\)/);
-  assert.match(clientSrc, /view\?\.value\?\.activityPanel !== false/);
+  // 默认开 = 先挂上；只有读到明确的 false 才卸掉。
+  assert.match(clientSrc, /if \(view\?\.value\?\.activityPanel === false\) unmountActivity\(\)/);
 });
 
 check("hosts without the right sidebar simply get no panel", () => {
   // ctx.inject on a missing service must not break the rest of the plugin.
-  assert.match(clientSrc, /ctx\.inject\(\["sidebarRightTabs"\]/);
+  // 参数列表可能增加（例如 sidebarRight），只要求第一个是 sidebarRightTabs。
+  assert.match(clientSrc, /ctx\.inject\(\["sidebarRightTabs"(?:,\s*"[^"]+")*\]/);
   assert.match(clientSrc, /旧宿主：没有右侧栏服务，面板整体不出现/);
   assert.equal(/ctx\.get\("sidebarRightTabs"\)/.test(clientSrc), false, "must not dereference the service directly");
 });
@@ -155,6 +192,192 @@ check("both UI languages exist", () => {
   const labels = clientSrc.slice(clientSrc.indexOf("const ACTIVITY_LABELS"));
   assert.ok(labels.includes("搜索动态"));
   assert.ok(labels.includes("Search activity"));
+});
+
+check("the history is grouped by turn with a visible divider", () => {
+  // 一轮里常连发好几次搜索，光靠行尾那个小标签看不出轮次切换。
+  // 历史按下标分组成段，段与段之间画一条带「第 N 轮」的线。
+  assert.match(clientSrc, /const groups = \[\];/, "the history is grouped");
+  assert.match(clientSrc, /if \(last !== undefined && last\.turn === turn\) last\.entries\.push\(entry\)/, "adjacent same-turn entries merge");
+  assert.match(clientSrc, /className: "dsfs-act-group"/, "each group is wrapped");
+  assert.match(clientSrc, /className: "dsfs-act-divider"/, "a divider separates the groups");
+  assert.match(clientSrc, /className: "dsfs-act-dividerLabel"/, "the divider names the turn");
+  // 每一段都画线，只跳过没有轮次编号的段（turn=0 是「不知道第几轮」，
+  // 不是「开始新一轮」）。第一段也要画：否则单轮搜索完全看不到分界线。
+  assert.match(clientSrc, /group\.turn > 0\s*\n\s*\?/, "an unnumbered group has no divider");
+  assert.equal(
+    /groupIndex > 0 && group\.turn > 0/.test(clientSrc),
+    false,
+    "the first group must get a divider too",
+  );
+  // 分界线本身要有样式，否则只是两个空 div。
+  // 不能只查 `.dsfs-act-divider{` 前缀：深色模式里另有一条同前缀的规则，
+  // 删掉浅色那条断言照样通过（这个假通过踩过一次）。这里查具体规则内容。
+  assert.ok(
+    clientSrc.includes(`.dsfs-act-divider::before,.dsfs-act-divider::after{content:\\"\\";height:1px;`),
+    "the divider draws a 1px line",
+  );
+  assert.match(clientSrc, /\.dsfs-act-divider\{display:flex/, "the divider lays out the label between the lines");
+  assert.match(
+    clientSrc,
+    /\.dsfs-act-dividerLabel\{flex:none;font-size:10\.5px;color:#8e8e93;/,
+    "the label is styled",
+  );
+});
+
+check("the source rows carry no empty icon box", () => {
+  // 来源列表里曾经有一个 14×14 的空方框（本来是 favicon 的占位，但从来没取过图标），
+  // 看起来像复选框，误导人以为能勾选。去掉之后不要再加回来。
+  assert.equal(clientSrc.includes("dsfs-act-fav"), false, "the placeholder box is gone");
+  // 去掉方框后，来源链接只有一个子元素，flex 的 gap 和对齐也不再需要。
+  assert.match(clientSrc, /\.dsfs-act-src\{display:flex;align-items:center/, "the source row centres its columns");
+});
+
+check("the diagnostics line is out of the UI but stats stays on the route", () => {
+  // 那行 `hook · begin · end · hist ...` 是排查面板空白时加的临时诊断，
+  // 对用户没有意义（还泄露内部结构）。界面上移除，但 /activity 仍返回 stats，
+  // 需要时还能看。
+  assert.equal(clientSrc.includes("dsfs-act-diag"), false, "the diagnostics line is gone from the panel");
+  assert.equal(clientSrc.includes("diagText"), false, "and its builder is gone too");
+  assert.match(indexSrc, /stats: activityStats\(/, "the activity route still reports stats");
+});
+
+check("source links open in the sidebar browser when the host has one", () => {
+  // DSH 自带右侧栏浏览器（kind 'browser'，支持 params.url）。来源链接直接
+  // 在里面打开，不用切到系统浏览器。
+  assert.match(
+    clientSrc,
+    /right\.openTab\("browser", \{ params: \{ url \} \}\)/,
+    "the source opens a browser tab by kind",
+  );
+  // 面板只依赖 sidebarRightTabs。把 sidebarRight 也列进 inject 会让整个面板
+  // 在那个服务拿不到时一起消失——指南列表里就没有「搜索动态」这一项。
+  assert.match(
+    clientSrc,
+    /ctx\.inject\(\["sidebarRightTabs"\], \(sctx\) => \{/,
+    "the panel injects only the tab registry",
+  );
+  assert.match(clientSrc, /sctx\.get\("sidebarRight"\)/, "the browser service is looked up optionally");
+  // 查服务这一步必须包在 try 里，否则抛错会跳过 mountActivity。
+  assert.match(
+    clientSrc,
+    /try \{\s*\n\s*const right = typeof sctx\.get === "function" \? sctx\.get\("sidebarRight"\) : sctx\.sidebarRight;/,
+    "the lookup cannot abort the mount",
+  );
+  // 没有这个服务的宿主上不能把点击变哑：拿不到就退回系统浏览器。
+  assert.match(clientSrc, /if \(openInSidebarBrowser === null\) return;/, "it falls back when the service is missing");
+  assert.match(clientSrc, /event\.preventDefault\(\);\s*\n\s*\} catch \{/, "a throw leaves the default click intact");
+});
+
+check("the two counts say what they count", () => {
+  // 「8 条结果 · 8 个来源」里的后者曾是 sources.length，而 sources 上限 8 条：
+  // 搜出 12 条时它会一直显示 8，看着像丢了 4 条。上限已去掉，这里只在条数
+  // 确实对不上时（例如结果里有无 url 的条目被丢掉）补一句。
+  assert.match(clientSrc, /record\.sources\.length !== record\.totalResults/, "the truncation note is conditional");
+  assert.match(clientSrc, /t\.savedFrom\.replace\("\{n\}"/, "the note names how many were kept");
+
+  // 底部的历史计数是「搜索次数」，不是来源数。带单位才不会被当成来源数。
+  const histButton = clientSrc.slice(
+    clientSrc.indexOf('onClick: () => setView("history")'),
+    clientSrc.indexOf('onClick: () => setView("history")') + 400,
+  );
+  assert.match(histButton, /t\.searchesN\.replace\("\{n\}", String\(history\.length\)\)/, "the history button counts searches with a unit");
+  assert.equal(clientSrc.includes("{n} 次搜索"), true, "the zh copy states the unit");
+  assert.equal(clientSrc.includes("{n} searches"), true, "the en copy states the unit");
+  // `from`（"个来源"）已无人使用，不该留一个悬空标签。
+  assert.equal(/from:\s*"/.test(clientSrc), false, "the unused from label is gone");
+});
+
+check("sources are not truncated anywhere", () => {
+  // 曾经有三处上限：存盘截到 8 条、面板折叠到 8 条、引擎记录截到 48。
+  // 前两处会把「12 条结果」显示成「8 个来源」，看着像丢了数据。全部去掉。
+  assert.equal(activitySrc.includes("SOURCES_MAX"), false, "the store must not cap sources");
+  assert.equal(activitySrc.includes("ENGINES_MAX"), false, "the store must not cap engines");
+  // 光查常量名不够：把上限改成直接写字面量就骗过去了。这里查行为。
+  const engineStart = activitySrc.slice(
+    activitySrc.indexOf("export function engineStart"),
+    activitySrc.indexOf("export function engineEnd"),
+  );
+  assert.equal(/engines\.length\s*>=/.test(engineStart), false, "engineStart must not stop at a count");
+  assert.equal(clientSrc.includes("sources.slice(0, 8)"), false, "the panel must not fold sources");
+  // 折叠按钮随之消失，不该留下无主的样式。
+  assert.equal(clientSrc.includes("dsfs-act-more"), false, "the expand button is gone");
+  // 截断没了，说明文字只在条数对不上时出现（例如结果里混了无 url 的条目）。
+  assert.match(clientSrc, /record\.sources\.length !== record\.totalResults/, "the note is conditional");
+});
+
+check("the panel mounts before settings are read", () => {
+  // mountActivity 曾经只写在 initialSettings.then() 里。那是走桥路的网络请求，
+  // 失败（服务没起来、401、超时）就什么都不挂——指南列表里连「搜索动态」都
+  // 没有，用户以为功能没了。现在先挂上，之后再按设置关掉。
+  const seatAt = clientSrc.indexOf("activitySeatReady = true;");
+  assert.ok(seatAt > 0, "the seat flag is set inside the inject callback");
+  const tail = clientSrc.slice(seatAt, seatAt + 1200);
+  assert.match(tail, /mountActivity\(\);/, "the panel mounts before any network call");
+  assert.match(tail, /initialSettings\s*\n?\s*\.then/, "the settings read follows the mount");
+  assert.match(tail, /if \(view\?\.value\?\.activityPanel === false\) unmountActivity\(\)/, "an explicit false still unmounts");
+  // 反过来的顺序（先读设置再挂）会重新引入「请求失败就没有面板」。
+  // 不能只查字符串：注释里就写着旧写法。看实际代码行。
+  const codeOnly = clientSrc
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("//"))
+    .join("\n");
+  assert.equal(
+    /if \(view\?\.value\?\.activityPanel !== false\) mountActivity\(\)/.test(codeOnly),
+    false,
+    "the mount must not be gated on the settings read",
+  );
+});
+
+check("each source records which engine found it", () => {
+  // multi 路径在来源上带 seenIn（去重合并后可能多于一个引擎）。写盘时曾经
+  // 丢掉它，面板就没法在每条来源上标引擎。
+  activity.resetForTests();
+  const run = activity.begin({ query: "q", sessionId: "s1" });
+  activity.finish(run, {
+    result: {
+      sources: [
+        { title: "A", url: "https://a.example", seenIn: ["bing"] },
+        { title: "B", url: "https://b.example", seenIn: ["bing", "anysearch"] },
+        { title: "C", url: "https://c.example" },
+        { title: "D", url: "https://d.example", seenIn: [] },
+      ],
+    },
+  });
+  const sources = activity.snapshot("s1").latest.sources;
+  assert.deepEqual(sources[0].engines, ["bing"], "a single engine is kept");
+  assert.deepEqual(sources[1].engines, ["bing", "anysearch"], "a merged source keeps every engine");
+  assert.equal("engines" in sources[2], false, "no seenIn means no engines field");
+  assert.equal("engines" in sources[3], false, "an empty seenIn is dropped, not stored as []");
+
+  // provider.search 的 multi 分支会先把 seenIn 改名成 engines 再往下传
+  // （seenIn 是内部溯源字段，不该原样进对话历史）。只改 trimSources 不够——
+  // 那条路上 seenIn 已经被删掉了，面板仍然拿不到引擎。
+  assert.match(
+    indexSrc,
+    /Array\.isArray\(seenIn\) && seenIn\.length > 0 \? \{ \.\.\.source, engines: seenIn \} : source/,
+    "the multi branch carries seenIn forward as engines",
+  );
+  // 两条路都要认，否则 multi_search 工具写出的记录仍然没有引擎。
+  assert.match(activitySrc, /Array\.isArray\(source\?\.engines\)/, "trimSources reads engines");
+  assert.match(activitySrc, /Array\.isArray\(source\?\.seenIn\)/, "trimSources still reads seenIn");
+
+  // 面板要把它们画出来。不能只查类名字符串——CSS 里也有它。
+  const chartAt = clientSrc.indexOf("function ActivitySources");
+  const chart = clientSrc.slice(chartAt, clientSrc.indexOf("function ActivityCurrent"));
+  assert.match(chart, /source\.engines/, "the row reads the engine list");
+  assert.match(chart, /className: "dsfs-act-srcEngine"/, "it renders an engine chip");
+  assert.match(chart, /source\.engines\.map/, "one chip per engine");
+  // 标签在整行右侧、独立于正文块：挂在 srcBody 里面会被标题挤到中间。
+  assert.ok(clientSrc.includes(".dsfs-act-srcEngines{flex:none;display:flex"), "the chip group is styled");
+  assert.match(clientSrc, /\.dsfs-act-srcEngines\{[^}]*margin-left:auto/, "the chips sit at the right edge");
+  // 容器必须是 srcEngines，不能被改名塞回正文块里。
+  assert.match(chart, /className: "dsfs-act-srcEngines"/, "the chip group is its own column");
+  assert.ok(clientSrc.includes(".dsfs-act-srcEngine{"), "the chip is styled");
+  // 字号：原来 10px 太小，看不清。
+  assert.match(clientSrc, /\.dsfs-act-srcEngine\{[^}]*font-size:12px/, "the chip is readable");
+  // 旧布局的容器类已经删掉，别留悬空样式。
+  assert.equal(clientSrc.includes("dsfs-act-srcMeta"), false, "the old inline layout is gone");
 });
 
 check("the package declares the new sources", () => {
