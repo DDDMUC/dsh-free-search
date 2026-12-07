@@ -172,13 +172,19 @@ check("a profile passed on the command line wins over the scan", () => {
   const pickBare = makeFn(fs, path, () => base, bare)(undefined, plugin);
   assert.equal(path.basename(pickBare), "desktop", "the scan is only the fallback");
 
-  // Windows 上路径大小写不敏感：命令行写成 DESKTOP 也得命中，且显示名
-  // 要用磁盘上的真实大小写，不能把 DESKTOP 当成 profile 名。
-  const upper = makeFn(fs, path, () => base, {
-    ...process,
-    argv: ["node", "dsh", path.join(profiles, "WEB").toUpperCase()],
-  })(undefined, plugin);
-  assert.equal(path.basename(upper), "web", "a path in the wrong case still matches, reported as on disk");
+  // 大小写只在不区分大小写的文件系统上有意义：Windows / macOS（默认）。
+  // Linux 上 `/home/runner/.../WEB` 这个目录根本不存在，断言必然失败——
+  // 那不是代码的问题，是这条用例的前提在该平台不成立。
+  const caseInsensitiveFs = process.platform === "win32";
+  if (caseInsensitiveFs) {
+    // 命令行写成 DESKTOP 也得命中，且显示名要用磁盘上的真实大小写，
+    // 不能把 DESKTOP 当成 profile 名。
+    const upper = makeFn(fs, path, () => base, {
+      ...process,
+      argv: ["node", "dsh", path.join(profiles, "WEB").toUpperCase()],
+    })(undefined, plugin);
+    assert.equal(path.basename(upper), "web", "a path in the wrong case still matches, reported as on disk");
+  }
 
   // argv 指向一个存在、但没有插件的 profile 时必须跳过，否则会装进一个
   // 根本不加载这份插件的地方。
