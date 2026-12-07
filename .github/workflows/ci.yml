@@ -13,7 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22, 24]
+        # 不测 Node 20：pnpm 11 需要 Node >= 22.13（用到 node:sqlite），
+        # 20 上装不了依赖。DSH 桌面端自己跑 Node 24，20 从来不是真实环境。
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v4
       # 不写 version：action-setup 会读 package.json 的 packageManager 字段。

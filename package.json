@@ -67,7 +67,7 @@
     "url": "https://github.com/DDDMUC/dsh-free-search.git"
   },
   "engines": {
-    "node": ">=20",
+    "node": ">=22",
     "dsh": ">=0.2.1-rc.2 <0.4.0-0"
   },
   "peerDependencies": {
