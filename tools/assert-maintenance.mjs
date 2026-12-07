@@ -16,8 +16,12 @@ const check = (name, fn) => {
 
 check("CI runs every assertion script on the supported Node lines", () => {
   const workflow = fs.readFileSync(new URL(".github/workflows/ci.yml", root), "utf8");
-  assert.match(workflow, /node: \[20, 22, 24\]/);
-  assert.match(workflow, /npm test/);
+  // Node 20 不在列表里：pnpm 11 需要 Node >= 22.13（node:sqlite），20 上装不了依赖。
+  assert.match(workflow, /node: \[22, 24\]/);
+  assert.equal(/node: \[20,/.test(workflow), false, "Node 20 cannot install dependencies with pnpm 11");
+  // 安装与测试都走 pnpm；打包闸门仍是 npm pack（发布器是 npm）。
+  assert.match(workflow, /pnpm install --frozen-lockfile/);
+  assert.match(workflow, /run: pnpm test/);
   assert.match(workflow, /npm pack --dry-run/);
 });
 
