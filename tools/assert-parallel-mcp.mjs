@@ -173,11 +173,17 @@ try {
   check("explicit API key still selects REST with precise time filtering", () => assert.equal(keyedResult.sources.length, 2));
 
   stub(JSON.stringify(envelope()));
-  // 全部引擎禁用时走的是引擎循环的兜底分支，抛的是 failed。
-  // "are disabled" 是 chain 为空时另一条分支的文案（lib/index.js L2803），
-  // 这条调用路径到不了那里，钉 failed 才是实际行为。
+  // 全部引擎禁用，期望「一个引擎都跑不起来」。
+  //
+  // 两种文案都可能出现，取决于 chain 是被 disabled 集合清空的，还是被失败
+  // 逐个耗尽后落到循环末尾：
+  //   - "all search engines are disabled"  <- chain.length === 0 的前置检查
+  //   - "all search engines failed"         <- 引擎循环的出口
+  // 早先这里只钉 failed，注释还断言「走不到 are disabled」；实测两条都能到达
+  // （独立复现里稳定是 are disabled），于是 Linux CI 上这条挂掉。钉住语义而不是
+  // 具体措辞：真正要防的是「禁用后静默返回结果」，那两条文案都不满足。
   const config = { disabledEngines: ALL_ENGINES, cache: false };
-  await assert.rejects(makeProvider(config).search(request), /all search engines failed/);
+  await assert.rejects(makeProvider(config).search(request), /all search engines (failed|are disabled)/);
   check("disabled Parallel remains disabled", () => {});
   engineCooldowns.clear();
   console.log(`OK: ${checks} Parallel MCP checks passed`);

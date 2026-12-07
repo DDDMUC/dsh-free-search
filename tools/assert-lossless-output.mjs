@@ -12,10 +12,14 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const root = new URL("..", import.meta.url);
-const libDir = new URL("lib/", root);
 const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
+// 用 fileURLToPath 而不是 `pathname.replace(/^\//, "")`：后者是只在 Windows 上
+// 碰巧能用的写法。Windows 的 pathname 是 `/C:/...`，剥掉斜杠正好还原盘符；
+// Linux 的 pathname 是 `/home/...`，剥掉斜杠就把根目录弄丢了，scandir 直接 ENOENT。
+const libPath = fileURLToPath(new URL("lib/", root));
 
 let checks = 0;
 const check = (name, fn) => {
@@ -35,8 +39,8 @@ const walk = (dir) => {
 };
 
 /** Files that produce a search result: `{ sources, truncated }`. */
-const engineFiles = walk(path.join(libDir.pathname.replace(/^\//, ""), "engines"))
-  .concat(["platform_engines.js", "agy.js", "serp_engines.js"].map((name) => path.join(libDir.pathname.replace(/^\//, ""), name)))
+const engineFiles = walk(path.join(libPath, "engines"))
+  .concat(["platform_engines.js", "agy.js", "serp_engines.js"].map((name) => path.join(libPath, name)))
   .filter((file) => fs.existsSync(file));
 
 check("every engine result declares truncated", () => {
