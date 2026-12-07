@@ -75,11 +75,19 @@ if (!extracted) {
     assert(pidAlive(parent.pid) && pidAlive(grandPid), "win32：调用前父子进程都活着（否则测试无效）");
 
     makeKillTree(parent)();
-    // taskkill 异步结束，留时间
-    for (let i = 0; i < 30 && (pidAlive(parent.pid) || pidAlive(grandPid)); i++) await sleep(100);
+    // taskkill 是异步的。它要枚举子进程再逐个终止，没有「必须在某个时限内完成」
+    // 的保证；机器负载高时（例如刚跑完几百个断言）3 秒会不够，导致这条断言
+    // 在全量里偶发失败、单独跑却通过。放进一个宽松上限里轮询：正常 1-2 秒就
+    // 退出循环，慢的时候也不会误报。真的没杀掉，10 秒后照样失败。
+    const KILL_WAIT_MS = 10_000;
+    const waitedFrom = Date.now();
+    while (pidAlive(parent.pid) || pidAlive(grandPid)) {
+      if (Date.now() - waitedFrom > KILL_WAIT_MS) break;
+      await sleep(100);
+    }
 
-    assert(!pidAlive(parent.pid), `win32：主进程已被 taskkill 杀死`);
-    assert(!pidAlive(grandPid), `win32：孙进程（渲染子进程替身）也被杀干净 —— /T 树杀生效`);
+    assert(!pidAlive(parent.pid), `win32：主进程已被 taskkill 杀死（等了 ${Date.now() - waitedFrom}ms）`);
+    assert(!pidAlive(grandPid), `win32：孙进程（渲染子进程替身）也被杀干净 —— /T 树杀生效（等了 ${Date.now() - waitedFrom}ms）`);
     assert(uncaught.length === 0,
       `win32：killTree 全程无 uncaughtException（#74 的宿主暴毙形式）${uncaught.length ? "，实际: " + uncaught.map((e) => e.code).join(",") : ""}`);
     try { parent.kill("SIGKILL"); } catch { /* 已死 */ }
