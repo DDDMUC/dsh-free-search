@@ -91,18 +91,12 @@ if (nextClient === client) {
 }
 fs.writeFileSync(clientPath, nextClient);
 
-const lockPath = path.join(root, "package-lock.json");
-const hasLock = fs.existsSync(lockPath);
-if (hasLock) {
-  const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
-  lock.version = version;
-  if (lock.packages?.[""]) lock.packages[""].version = version;
-  fs.writeFileSync(lockPath, JSON.stringify(lock, null, 2) + "\n");
-}
+// pnpm-lock.yaml 不记录项目自身的 version（只有依赖版本），所以这里不需要
+// 同步锁文件。npm 会写，那是 npm 的行为，本项目不用 npm。
 console.log(`version -> ${version}`);
 
 console.log("\n== commit and tag");
-git("add", "package.json", "lib/client.js", ...(hasLock ? ["package-lock.json"] : []));
+git("add", "package.json", "lib/client.js");
 git("commit", "-m", `release ${version}`);
 git("tag", tag);
 

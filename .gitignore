@@ -3,3 +3,9 @@ node_modules/
 .DS_Store
 tools/.radar-state.json
 *.tgz
+
+# 本项目统一用 pnpm（packageManager 字段已声明）。npm 会生成自己的锁文件，
+# 两者并存时 CI 装出的依赖和本地不一致，也会把本机的 registry 配置带进仓库。
+package-lock.json
+npm-shrinkwrap.json
+yarn.lock

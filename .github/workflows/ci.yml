@@ -16,12 +16,20 @@ jobs:
         node: [20, 22, 24]
     steps:
       - uses: actions/checkout@v4
+      # pnpm 必须在 setup-node 之前装好：setup-node 的 cache: pnpm 要用到它。
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+          cache: pnpm
+      # --frozen-lockfile：锁文件和工作区不一致时直接失败，而不是悄悄改锁文件。
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: pnpm install --frozen-lockfile
       - name: Run offline assertions
-        run: npm test
+        run: pnpm test
+      # 打包门禁仍然走 npm pack：它是 npm 发布前的实际打包器，
+      # pnpm pack 的产出清单与 files 字段的匹配需要额外验证，不在这次改动范围。
       - name: Packaging gate
         run: npm pack --dry-run
