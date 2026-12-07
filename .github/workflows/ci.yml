@@ -16,10 +16,9 @@ jobs:
         node: [20, 22, 24]
     steps:
       - uses: actions/checkout@v4
-      # pnpm 必须在 setup-node 之前装好：setup-node 的 cache: pnpm 要用到它。
+      # 不写 version：action-setup 会读 package.json 的 packageManager 字段。
+      # 两处都写会被判定为版本冲突（Error: Multiple versions of pnpm specified）。
       - uses: pnpm/action-setup@v4
-        with:
-          version: 11
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
