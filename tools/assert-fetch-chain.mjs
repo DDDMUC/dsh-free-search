@@ -63,6 +63,24 @@ CONTROLLED_STUBS.crawl4ai = async () => { throw new Error("c4 down"); };
 threw = null;
 try { await provider.fetch({ url: "https://127.0.0.1/nonexistent-host-xyz" }, undefined); } catch (e) { threw = e; }
 assert(threw !== null && /exa down/.test(threw.message) && /fc down/.test(threw.message), "聚合错误包含各层原因（可追溯）");
+// #197：报错要写出本次实际用的代理。没有代理时是 proxy: none，
+// 有代理时是 host:port —— 用户才分得清「没配代理」和「浏览器没起来」。
+assert(/proxy: none/.test(threw.message), "聚合错误带上本次实际使用的代理（none）");
+assert(!/secret/.test(threw.message), "报错里不会出现代理凭据");
+
+section("F. 抓取代理来自设置项，且不可用时会说明原因（#197）");
+const { setConfiguredFetchProxy, fetchProxyProblem, readFetchProxy } = await import("../lib/proxy.js");
+setConfiguredFetchProxy("socks5://user:secret@127.0.0.1:1080");
+assert(fetchProxyProblem().includes("socks5"), "socks5 抓取代理被判定为不可用");
+assert(readFetchProxy({}).https === "", "不可用的代理值不会被拿去当代理");
+setConfiguredFetchProxy("http://user:secret@127.0.0.1:1");
+assert(readFetchProxy({}).https.startsWith("http://user:secret@127.0.0.1:1"), "可用的设置项会覆盖环境变量");
+assert(fetchProxyProblem() === "", "可用时没有遗留问题描述");
+setConfiguredFetchProxy("socks5://127.0.0.1:1080");
+threw = null;
+try { await provider.fetch({ url: "https://127.0.0.1/nonexistent-host-xyz" }, undefined); } catch (e) { threw = e; }
+assert(threw !== null && /socks5/.test(threw.message), "抓取失败时把「socks5 不支持」写进报错");
+setConfiguredFetchProxy("");
 
 console.log("");
 if (failures.length === 0) console.log(`OK: ${pass} assertions passed`);
