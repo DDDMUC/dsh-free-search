@@ -31,14 +31,16 @@ jobs:
       - name: Fetch the pinned scanner
         run: |
           set -euo pipefail
-          curl -fsSL -o "$RUNNER_TEMP/dshq.tgz" \
-            "https://registry.npmjs.org/@dshq/cli/-/${DSHQ_VERSION}.tgz"
-          echo "${DSHQ_SHA512}  $RUNNER_TEMP/dshq.tgz" | sha512sum --check --strict
+          # 不手拼 tarball URL：scoped 包的裸路径在 GitHub 的出口上稳定 404
+          # （第一次跑就撞上了，同一地址在本机是 200）。npm pack 走 npm 自己的
+          # 解析，拿到文件后仍然按字节校验，钉死程度不变。
+          npm pack "@dshq/cli@${DSHQ_VERSION}" --pack-destination "$RUNNER_TEMP" --loglevel=error > /dev/null
+          echo "${DSHQ_SHA512}  $RUNNER_TEMP/dshq-cli-${DSHQ_VERSION}.tgz" | sha512sum --check --strict
           mkdir -p "$RUNNER_TEMP/dshq"
           cd "$RUNNER_TEMP/dshq"
           npm init -y > /dev/null
           # --ignore-scripts：扫描器是只读分析，不需要任何安装期钩子。
-          npm install --no-save --ignore-scripts "$RUNNER_TEMP/dshq.tgz" > /dev/null
+          npm install --no-save --ignore-scripts "$RUNNER_TEMP/dshq-cli-${DSHQ_VERSION}.tgz" > /dev/null
 
       - name: Run it
         run: |
