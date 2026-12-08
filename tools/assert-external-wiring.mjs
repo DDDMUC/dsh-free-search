@@ -187,6 +187,102 @@ await check("the runner resolves only declared credentials and uses proxyFetch",
   assert.match(block, /normalizeEngineResult\(result,/, "a bad shape must be caught before it leaves the runner");
 });
 
+// #195：`fetch: proxyFetch` 这行本身写在代码里，但 proxyFetch 可能压根没 import。
+// 0.9.100 就是这样发的：每个外部引擎在 0 ms 内抛 ReferenceError，然后静默回退到
+// 内置引擎，用户只看到一条 "Note: webz unavailable or failed (proxyFetch is not
+// defined)"。上面那条只匹配字符串，抓不到这种「用了但没绑定的名字」。
+//
+// 这里真的跑一遍：造一个 profile、放一个外部引擎，让 apply() 发现它，再通过
+// provider 调它。引擎返回的是 fetch 的类型——漏 import 时这条路径会抛。
+await check("an external engine actually runs through the runner", async () => {
+  const savedHome = process.env.DSH_HOME;
+  const savedToken = process.env.SAMPLE_TOKEN;
+  const savedPersist = process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST;
+  const savedArgv = process.argv.slice();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fsx-run-"));
+
+  try {
+    process.env.DSH_HOME = tmp;
+    process.env.SAMPLE_TOKEN = "test-token";
+    process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST = "1";
+
+    const profile = path.join(tmp, "profiles", "test");
+    const nm = path.join(profile, "node_modules");
+    fs.mkdirSync(path.join(nm, "dsh-free-search"), { recursive: true });
+    fs.writeFileSync(
+      path.join(nm, "dsh-free-search", "package.json"),
+      JSON.stringify({ name: "dsh-free-search", version: "1.0.0" }),
+    );
+
+    const pkgDir = path.join(nm, "dsh-free-search-engine-runner-probe");
+    fs.mkdirSync(path.join(pkgDir, "lib"), { recursive: true });
+    fs.writeFileSync(
+      path.join(pkgDir, "package.json"),
+      JSON.stringify({
+        name: "dsh-free-search-engine-runner-probe",
+        version: "1.0.0",
+        dsh: { freeSearch: "./lib/entry.js" },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(pkgDir, "lib", "entry.js"),
+      `export const freeSearchEngine = {
+        apiVersion: 1,
+        id: "runner-probe",
+        label: { en: "Runner probe" },
+        time: false,
+        requiresKey: ["SAMPLE_TOKEN"],
+        async search(ctx) {
+          return { sources: [{ url: "https://probe.test/1", title: "fetch=" + typeof ctx.fetch }] };
+        },
+      };`,
+    );
+
+    // activeProfileDir() 读 process.argv 里的 <dshHome>/profiles/<name>
+    process.argv.push(profile);
+
+    let provider = null;
+    const ctx = {
+      logger: { info() {}, warn() {}, error() {}, debug() {} },
+      get() { return undefined; },
+      inject() {},
+      effect() { return () => {}; },
+      on() { return () => {}; },
+      slots: { register: () => () => {}, inject: (n, fn) => { fn(); return () => {}; } },
+      web: {
+        searchProviderId: "probe-search",
+        fetchProviderId: "probe-fetch",
+        registerSearchProvider(value) { provider = value; },
+        registerFetchProvider() {},
+      },
+    };
+
+    // 内置全禁，只留外部引擎：成功或失败都只能来自它自己。
+    mod.apply(ctx, { provider: "runner-probe", cache: false, disabledEngines: ALL_ENGINES });
+    // discover() 是 void discover()，等它把 runner 注册上。
+    await new Promise((resolve) => setTimeout(resolve, 800));
+
+    assert.notEqual(provider, null, "the probe provider must be registered");
+    const result = await provider.search({ query: "probe", engine: "runner-probe", maxResults: 3 });
+    assert.equal(
+      result.sources?.[0]?.title,
+      "fetch=function",
+      "the external engine must receive a bound fetch (a missing import throws ReferenceError)",
+    );
+  } finally {
+    if (savedHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = savedHome;
+    if (savedToken === undefined) delete process.env.SAMPLE_TOKEN;
+    else process.env.SAMPLE_TOKEN = savedToken;
+    if (savedPersist === undefined) delete process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST;
+    else process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST = savedPersist;
+    process.argv.length = 0;
+    process.argv.push(...savedArgv);
+    setExternalEngines([]);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 await check("no built-in engine module is touched by the extension point", async () => {
   // The extension point must not reach into lib/engines at all.
   const ext = fs.readFileSync(new URL("lib/external_engines.js", root), "utf8");
