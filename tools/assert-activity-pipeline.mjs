@@ -301,4 +301,65 @@ check("a cache hit with no stored provider still says cache, not nothing", () =>
   assert.equal(engines[0].cached, true);
 });
 
+// 回归：tools/execute 钩子把 { sessionId, turn } 放进 runStorage 后，
+// currentRun() 必须仍返回 undefined（工具作用域不是进行中的搜索 run）。
+// 否则 multi_search 直连 runMultiSearch 时会误判「已有 run」而跳过 begin()，
+// 随后 engineStart(act, engine) 在 target.engines.push(...) 处抛 TypeError。
+check("withToolScope exposes session/turn without pretending to be an active run", () => {
+  activity.resetForTests();
+  let seenRun = "unset";
+  let seenSession = "";
+  let seenTurn = 0;
+  activity.withToolScope({ sessionId: session, turn: 4 }, () => {
+    seenRun = activity.currentRun();
+    seenSession = activity.ctxSession();
+    seenTurn = activity.ctxTurn();
+  });
+  assert.equal(seenRun, undefined, "a tool scope must not be returned as currentRun()");
+  assert.equal(seenSession, session, "sessionId must still come from the tool scope");
+  assert.equal(seenTurn, 4, "turn must still come from the tool scope");
+
+  let hookRun = "unset";
+  hook({ agent: { id: session } }, () => {
+    hookRun = activity.currentRun();
+  });
+  assert.equal(hookRun, undefined, "a bare { sessionId } scope must not be returned as currentRun()");
+});
+
+check("direct multi_search under withToolScope opens its own run and records engines", () => {
+  activity.resetForTests();
+  activity.withToolScope({ sessionId: session, turn: 4 }, () => {
+    const existing = activity.currentRun();
+    assert.equal(existing, undefined, "no search run exists yet inside tools/execute");
+    const run = activity.begin({ query: "multi tool query", mode: "multi" });
+    activity.runWith(run, () => {
+      const act = activity.currentRun();
+      assert.equal(act, run, "nested callers inside runWith must see the active run");
+      activity.engineStart(act, "exa");
+      activity.engineEnd(act, "exa", { count: 3 });
+    });
+    activity.finish(run, {
+      result: { sources: [{ url: "https://e.example.com", title: "E", seenIn: ["exa"] }] },
+    });
+  });
+  const snap = activity.snapshot(session);
+  assert.equal(snap.history.length, 1);
+  assert.equal(snap.latest.sessionId, session);
+  assert.equal(snap.latest.turn, 4);
+  assert.equal(snap.latest.engines.length, 1);
+  assert.equal(snap.latest.engines[0].id, "exa");
+  assert.equal(snap.latest.engines[0].count, 3);
+});
+
+check("passing a non-run scope object to engine/finish helpers does not throw", () => {
+  activity.resetForTests();
+  const bareScope = { sessionId: session, turn: 1 };
+  assert.doesNotThrow(() => {
+    activity.engineStart(bareScope, "bing");
+    activity.engineEnd(bareScope, "bing", { count: 1 });
+    activity.noteCacheHit(bareScope, "bing", 1);
+    activity.finish(bareScope, { result: { sources: [] } });
+  });
+});
+
 console.log(`OK: ${checks} activity pipeline checks passed`);
