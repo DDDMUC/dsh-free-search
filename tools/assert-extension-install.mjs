@@ -286,6 +286,57 @@ await check("the minimum-release-age refusal is explained, not surfaced as exit 
   assert.match(src, /minimumReleaseAge=0/);
 });
 
+// 超时会先 finish（用户已看到结果），close 处理器随后才跑。那之后还原的
+// 结果必须还能从 installStatus 读到——否则「另一个插件的包没回来」是静默的。
+await check("a timeout still reports the restore outcome", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-timeout-"));
+  const profile = path.join(base, "profile");
+  const modulesDir = path.join(profile, "node_modules");
+  fs.mkdirSync(path.join(modulesDir, "victim"), { recursive: true });
+  fs.writeFileSync(path.join(profile, "package.json"), JSON.stringify({ name: "p", dependencies: {} }));
+  fs.writeFileSync(path.join(modulesDir, "victim", "package.json"), JSON.stringify({ name: "victim" }));
+
+  // 假 pnpm：把 victim 挪进 .ignored（模拟 pnpm 的剪枝），然后挂住不退出，
+  // 逼 through 超时分支。
+  const binDir = path.join(base, "dsh-runtimes", "rt", "dependencies", "pnpm", "bin");
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(binDir, "pnpm.cjs"),
+    `
+const fs = require("node:fs");
+const path = require("node:path");
+const modules = path.join(process.cwd(), "node_modules");
+fs.mkdirSync(path.join(modules, ".ignored"), { recursive: true });
+fs.renameSync(path.join(modules, "victim"), path.join(modules, ".ignored", "victim"));
+setTimeout(() => {}, 60000);
+`,
+  );
+
+  resetInstallState();
+  const result = await startInstall({
+    profileDir: profile,
+    packageName: "dsh-free-search-engine-timeout-probe",
+    dshHome: base,
+    timeoutMs: 1200,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "install-timeout", `unexpected code ${result.code}`);
+
+  // 等 close 处理器跑完（killTree → close → restore）
+  await new Promise((r) => setTimeout(r, 2500));
+
+  const status = installStatus("dsh-free-search-engine-timeout-probe");
+  assert.equal(status.running, false, "the job must not stay running");
+  assert.ok(Array.isArray(status.restored), "the settle-after-close path must record what was restored");
+  assert.deepEqual(status.restoreFailed, [], "nothing should fail to restore here");
+  assert.ok(
+    fs.existsSync(path.join(modulesDir, "victim", "package.json")),
+    "the parked package must be back in place after the timeout",
+  );
+
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
 // ------------------------------------------------------------------ 客户端
 await check("the extensions section is the last nav entry and the last section", async () => {
   const nav = [...client.matchAll(/\{ id: "([a-z]+)", anchor: "dshfs-anchor-([a-z]+)" \}/g)].map((m) => m[1]);
