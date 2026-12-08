@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="188" height="28" role="img" aria-label="dshq: dshq 99">
+  <rect width="188" height="28" rx="6" fill="#17181c"/>
+  <rect x="0" y="0" width="56" height="28" rx="6" fill="#635BFF"/>
+  <rect x="48" y="0" width="8" height="28" fill="#635BFF"/>
+  <text x="28" y="18.5" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="600" fill="#fff">dshq</text>
+  <circle cx="72" cy="14" r="4" fill="#12B76A"/>
+  <text x="84" y="18.5" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="600" fill="#fff">dshq 99</text>
+  <text x="176" y="18.5" text-anchor="end" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#98A2B3">clean</text>
+</svg>
