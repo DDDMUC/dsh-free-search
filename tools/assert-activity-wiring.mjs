@@ -9,6 +9,7 @@ import fs from "node:fs";
 const root = new URL("..", import.meta.url);
 const client = fs.readFileSync(new URL("lib/client.js", root), "utf8").replace(/\r\n/g, "\n");
 const index = fs.readFileSync(new URL("lib/index.js", root), "utf8").replace(/\r\n/g, "\n");
+const activity = await import(new URL("lib/activity.js", root));
 
 let checks = 0;
 const check = (name, fn) => {
@@ -166,7 +167,8 @@ check("history survives a restart through a JSON file", async () => {
 // 面板曾经因此永远是空的（hook 有、begin 0）——这条断言钉住那个入口。
 check("the multi_search tool opens its own activity run", () => {
   const src = fs.readFileSync(new URL("lib/index.js", root), "utf8");
-  const entry = src.slice(src.indexOf("runMultiSearch = async"), src.indexOf("runMultiSearch = async") + 900);
+  const at = src.indexOf("runMultiSearch = async");
+  const entry = src.slice(at, at + 1100);
 
   // 1) 入口处必须 begin，且包在 runWith 里，否则 engineStart/End 拿不到 run。
   assert.match(entry, /activityBegin\(/, "the multi entry point begins a run");
@@ -174,7 +176,22 @@ check("the multi_search tool opens its own activity run", () => {
 
   // 2) 从 provider.search 进来时已经有 run，不能开第二条。
   assert.match(entry, /const existing = activityCurrentRun\(\)/, "it checks for an existing run");
-  assert.match(entry, /if \(existing !== null\) return runMultiSearchOnce\(args\)/, "and reuses it");
+
+  // 3) 判空必须用宽松比较。AsyncLocalStorage.getStore() 在没有 store 时返回
+  //    undefined，不是 null：写成 `existing !== null` 会让「没有 run」也走复用
+  //    分支，begin 永远不执行。这条以前只匹配字符串，把错代码钉成了「正确」，
+  //    所以现在同时验证运行时语义。
+  assert.equal(
+    activity.currentRun(),
+    undefined,
+    "with no active run, currentRun() must be undefined, not null",
+  );
+  assert.match(entry, /if \(existing != null\)/, "the guard must use a nullish check");
+  assert.equal(
+    /existing !== null/.test(entry),
+    false,
+    "a strict null check would skip begin() for the tool path",
+  );
 });
 
 check("the multi engine fan-out reports each engine to the panel", () => {

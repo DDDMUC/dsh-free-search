@@ -71,8 +71,10 @@ check("a blocked upgrade is shown as a warning with its own text", () => {
 });
 
 check("the whole flow is copy-pasteable from the report", () => {
-  // Sanity: the exact pnpm invocation the report reproduced with still runs.
-  assert.match(index, /pnpm add dsh-free-search@latest/);
+  // 升级仍然装 dsh-free-search@latest，只是先解析出 pnpm 再启动
+  // （桌面版没有全局 pnpm，见 resolvePnpm）。
+  assert.match(index, /pnpmInvocation\(\s*\n?\s*\["add", "dsh-free-search@latest"\]/);
+  assert.match(index, /resolvePnpm\(/);
 });
 
 console.log(`OK: ${checks} upgrade checks passed`);
