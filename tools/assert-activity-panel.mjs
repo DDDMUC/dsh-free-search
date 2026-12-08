@@ -380,6 +380,22 @@ check("each source records which engine found it", () => {
   assert.equal(clientSrc.includes("dsfs-act-srcMeta"), false, "the old inline layout is gone");
 });
 
+check("clearing the history asks first", () => {
+  // 清空是硬删除：条目从 history 里过滤掉，随后整份文件被覆盖，没有回收站也没有
+  // undo。一次最多抹掉这个会话的 500 条记录，所以必须先确认。
+  const at = clientSrc.indexOf("const clearAll = async () =>");
+  assert.ok(at > 0, "clearAll must exist");
+  const block = clientSrc.slice(at, at + 700);
+  assert.match(block, /window\.confirm\(t\.clearConfirm\)/, "the clear must go through a confirm");
+  // 确认必须在调用桥之前：放在 await 之后就成了「删完再问」。
+  const confirmAt = block.indexOf("window.confirm");
+  const bridgeAt = block.indexOf("bridgeActivityClear");
+  assert.ok(confirmAt > 0 && bridgeAt > confirmAt, "the confirm must come before the bridge call");
+  // 两种语言都要有，否则另一种语言下弹窗是 undefined。
+  assert.match(clientSrc, /clear: "清空", clearConfirm: "清空这个会话/, "zh copy exists");
+  assert.match(clientSrc, /clear: "Clear", clearConfirm: "Clear every search record/, "en copy exists");
+});
+
 check("the package declares the new sources", () => {
   assert.ok(pkg.files.includes("lib/"), "lib/ ships as a directory");
 });
