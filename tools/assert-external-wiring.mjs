@@ -267,13 +267,14 @@ await check("the risky packages are identified before pnpm runs", async () => {
 
 await check("undeclared real directories are restored after the job", async () => {
   // 成功和失败两条出口都要还原：pnpm 失败时也可能已经清过一遍。
-  assert.match(install, /const restored = restoreParkedPackages\(profileDir, orphanedBefore\)/);
+  assert.match(install, /const \{ restored, failed: restoreFailed \} = restoreParkedPackages\(profileDir, orphanedBefore\)/);
   const closeAt = install.indexOf('child.on("close"');
   const restoreAt = install.indexOf("restoreParkedPackages(profileDir, orphanedBefore)");
   assert.ok(closeAt > 0 && restoreAt > closeAt, "the restore runs on the close event");
 
-  // 还原结果要能报出来，不能悄悄吞掉。
+  // 还原结果要能报出来，不能悄悄吞掉：成功的和失败的都要进 job result。
   assert.match(install, /restored,/, "the job result carries what was restored");
+  assert.match(install, /restoreFailed,/, "and what failed to come back");
 });
 
 await check("the snapshot only covers undeclared real directories", async () => {
@@ -313,13 +314,16 @@ await check("the snapshot only covers undeclared real directories", async () => 
   fs.mkdirSync(path.join(modulesDir, ".ignored"), { recursive: true });
   fs.renameSync(path.join(modulesDir, "flat-victim"), path.join(modulesDir, ".ignored", "flat-victim"));
 
-  const restored = restoreParkedPackages(base, snapshot);
+  const { restored, failed } = restoreParkedPackages(base, snapshot);
   assert.deepEqual(restored.sort(), ["@scope/victim", "flat-victim"], "both are put back");
+  assert.deepEqual(failed, [], "and none are reported as failed");
   assert.ok(fs.existsSync(path.join(modulesDir, "@scope", "victim", "package.json")), "the scoped one is back in place");
   assert.ok(fs.existsSync(path.join(modulesDir, "flat-victim", "package.json")), "the unscoped one is back in place");
 
   // 幂等：再跑一次什么都不该动。
-  assert.deepEqual(restoreParkedPackages(base, snapshot), [], "a second pass is a no-op");
+  const second = restoreParkedPackages(base, snapshot);
+  assert.deepEqual(second.restored, [], "a second pass is a no-op");
+  assert.deepEqual(second.failed, [], "and still reports nothing failed");
 
   fs.rmSync(base, { recursive: true, force: true });
 });
