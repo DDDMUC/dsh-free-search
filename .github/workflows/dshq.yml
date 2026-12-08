@@ -1,0 +1,90 @@
+name: dshq
+
+# 第三方静态评估（#198）。它不跑插件的任何代码，只看文件。
+# 徽章不进仓库：这一支每次生成后推到 gh-pages，README 引用那一份，
+# 分数掉下来的时候徽章会跟着掉，而不是永远停在提交时的数字。
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # npm 不允许覆盖已发布版本，但把字节钉死仍然更硬：换了内容，下面那步直接红。
+  DSHQ_VERSION: 0.1.5
+  DSHQ_SHA512: b997651978722f6feb8f4c1f521bb64db61c1b76fbdc44cbeb528ca04f0cfdcbbb41873725ff899c59265450b77514c93f1d22f9fbb10a93b452789602555f88
+
+jobs:
+  scan:
+    name: static scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch the pinned scanner
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/dshq.tgz" \
+            "https://registry.npmjs.org/@dshq/cli/-/${DSHQ_VERSION}.tgz"
+          echo "${DSHQ_SHA512}  $RUNNER_TEMP/dshq.tgz" | sha512sum --check --strict
+          mkdir -p "$RUNNER_TEMP/dshq"
+          cd "$RUNNER_TEMP/dshq"
+          npm init -y > /dev/null
+          # --ignore-scripts：扫描器是只读分析，不需要任何安装期钩子。
+          npm install --no-save --ignore-scripts "$RUNNER_TEMP/dshq.tgz" > /dev/null
+
+      - name: Run it
+        run: |
+          node "$RUNNER_TEMP/dshq/node_modules/@dshq/cli/dist/index.js" \
+            doctor --plugin . --no-runtime --allow-untested --json --out dshq-report.json
+
+      # warn 不拦。别人的评分规则不该成为我们的红灯，只有 broken 当作硬失败。
+      - name: Fail on broken
+        run: |
+          node -e "const r=require('./dshq-report.json');console.log('dshq', r.score, r.badge);if(r.badge==='broken')process.exit(1)"
+
+      - name: Render the badge
+        run: node tools/dshq-badge.mjs dshq-report.json "$RUNNER_TEMP/badge/dshq.svg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dshq-badge
+          path: ${{ runner.temp }}/badge/dshq.svg
+
+  publish-badge:
+    needs: scan
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dshq-badge
+          path: badge
+
+      # gh-pages 只放这一枚徽章，所以每次重建单提交分支，不攒历史。
+      - name: Push to gh-pages
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/gh-pages"
+          mkdir -p "$work"
+          cd "$work"
+          git init -q
+          git checkout -q -b gh-pages
+          cp "$GITHUB_WORKSPACE/badge/dshq.svg" dshq.svg
+          git add dshq.svg
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "chore: update the dshq badge"
+          git push -q --force \
+            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
