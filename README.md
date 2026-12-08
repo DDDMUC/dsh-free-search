@@ -676,7 +676,7 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 | `assert-prompt-contract.mjs` | 系统提示词契约：**检索≠抓取**、不可信边界、模型内置搜索只在显式选中时运行 | `node tools/assert-prompt-contract.mjs`（9） |
 | `assert-research-degradation.mjs` | research 无 key 全降级、`node:sqlite` no-op、90s 预算隔离、缓存目录可配置、`budget.exhausted` 契约名 | `node tools/assert-research-degradation.mjs`（19） |
 | `assert-research-call-wrappers.mjs` | research 四个 `call*` 包装层的替身/底层透传（#75 回归） | `node tools/assert-research-call-wrappers.mjs`（23） |
-| `assert-fetch-chain.mjs` | `fs-quality-fetch` 四层链序、任一层命中即停、exa 失败静默降级 firecrawl、全层失败聚合报错、http 目标进到 tier 链而不是被入口断言拒绝 | `node tools/assert-fetch-chain.mjs`（9） |
+| `assert-fetch-chain.mjs` | `fs-quality-fetch` 四层链序、任一层命中即停、exa 失败静默降级 firecrawl、全层失败聚合报错（含本次实际代理、不带凭据）、http 目标进到 tier 链而不是被入口断言拒绝、`socks5` 抓取代理不可用时把原因写进报错 | `node tools/assert-fetch-chain.mjs`（16） |
 | `assert-deepseek-fetch.mjs` | #124 自定义 DeepSeek 兼容抓取端点：base/完整 URL 归一化、作为第一档命中即停、失败回落、未配置不出现、短内容被拒、明文 http 请求形状与鉴权、401/429/空正文的错误分类、配置/MCP/设置页接线 | `node tools/assert-deepseek-fetch.mjs`（8） |
 | `assert-engine-label.mjs` | 设置页「全局启用的搜索引擎」标题计数：中英文模板、0/总数、缺失标题只显示计数、负数/NaN 归零、浮点取整 | `node tools/assert-engine-label.mjs`（8） |
 | `assert-fallback-order.mjs` | 回退链可编辑：空白顺序仍取默认链、已保存顺序保持删除结果、默认链不混入 HTML 家族、HTML 与按次计费引擎都能显式加入、`hasCustomFallbackOrder` 只认真实编辑、`enabledEngines` 不把白名单引擎追加进自定义链、Auto 只在链内路由、设置页默认链与增删控件接线 | `node tools/assert-fallback-order.mjs`（11） |
@@ -770,7 +770,8 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 | `assert-firecrawl-keyless.mjs` | Firecrawl keyless 出口判定：403 + VPN/proxy 文案才算拒绝、普通 403 与 401/429/500 不算、冷却初始未触发 | `node tools/assert-firecrawl-keyless.mjs`（5） |
 | `assert-fetch-charset.mjs` | 抓取编码（#88）：`charset=gbk` / `gb2312` 按声明解码、无声明时嗅探 `<meta charset>` 与 http-equiv 形式、默认 UTF-8、未知 label 兜底 UTF-8 不抛错 | `node tools/assert-fetch-charset.mjs`（6） |
 | `assert-fetch-abort.mjs` | 抓取中断（#87）：压缩响应中途断连必须 reject（不再永久 pending）、明文断连同样 reject、abort 能打断停滞的 gzip 流、complete 响应与重定向仍正常 | `node tools/assert-fetch-abort.mjs`（6） |
-| `assert-fetch-proxy.mjs` | 抓取层代理：`http_proxy` / `https_proxy` / `all_proxy` / `no_proxy` 解析（大小写与小写优先、空值视为未设置）、`NO_PROXY` 的域名 / `host:port` / `*` 匹配、loopback 恒直连、`socks5://` 忽略、`CONNECT` 隧道握手与 `Proxy-Authorization`、代理拒绝与提前断连不挂起、有 agent 时重定向每一跳仍过 SSRF 校验、浏览器 tier 的 `--proxy-server` | `node tools/assert-fetch-proxy.mjs`（12） |
+| `assert-fetch-proxy.mjs` | 抓取层代理：`http_proxy` / `https_proxy` / `all_proxy` / `no_proxy` 解析（大小写与小写优先、空值视为未设置）、`NO_PROXY` 的域名 / `host:port` / `*` 匹配、loopback 恒直连、环境里的 `socks5://` 忽略、设置页代理优先于环境变量且清空后回退、`socks5` 设置值被判为不可用而不是静默直连、诊断串给出实际代理并给凭据打码、`CONNECT` 隧道握手与 `Proxy-Authorization`、代理拒绝与提前断连不挂起、有 agent 时重定向每一跳仍过 SSRF 校验、浏览器 tier 的 `--proxy-server`、报错里带 `proxy:` | `node tools/assert-fetch-proxy.mjs`（17） |
+| `assert-fetch-proxy-config.mjs` | 抓取代理的接线（#197）：`fetchProxy` / `fetchUsesSearchProxy` 两个键存在且沿用开关默认关、优先序是显式值 > 沿用 `searchProxy` > 环境变量、三个入口都写活动值、设置卡片双向读写两个控件、文案说明 socks5 会被拒绝 | `node tools/assert-fetch-proxy-config.mjs`（8） |
 | `assert-bridge-access.mjs` | 桥接 Host 围栏（#84）：loopback 放行、remote peer 打 loopback Host 拒绝、`--trusted-host`（无端口匹配任意端口 / 带端口精确匹配）、`--public-url`、绑定地址、跨站与异源拒绝、connection 鉴权委托与 fail-closed、设置客户端按 `document.baseURI` 解析子路径 | `node tools/assert-bridge-access.mjs`（14） |
 | `assert-provider-takeover.mjs` | provider 接管：旧属性 API 与 rc.2 的 `config.*` ref 两套兼容、`settings.mutate(web)` 单批写入、显式指定的 provider 不被抢占、`fetchProviderTakeover: false` 时保留显式 `http`、`fetchProviderForce` 抢回 `deepseek-fetch-api` 且不动搜索、开关打开时保存设置即补接管（关闭时不动 web）、describe 噪声不误报、嵌套 config 变化与 web 重建分别成行、关闭 DSH 搜索开关后重新接管（`deepseek-search-api` / `deepseek-official` 均视为官方默认）、apply 重入/重复注册不再中断、重复日志去重 | `node tools/assert-provider-takeover.mjs`（25） |
 
@@ -780,12 +781,20 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 
 ### 代理说明（国内用户）
 
-本插件有两条独立的出网路径，代理对两条都要配：
+本插件有两条独立的出网路径，代理由两处设置分别控制：
 
-1. **搜索**（`web_search` / `multi_search` / `advanced_search` / `platform_search` / `video_search` 等）走 `globalThis.fetch`（undici），是否代理由 undici 的全局 dispatcher 决定。
-2. **抓取正文**（`web_fetch` 与 `research` 的 T1 直连、T1.5 无头浏览器，以及 exa / firecrawl / crawl4ai 的云端调用）历史上直接用 `node:https` 与子进程，**既不读代理环境变量，也不受 undici dispatcher 影响**。所以会出现「搜索能通、抓取一直超时」——设置里的代理插件对第二层无效。现在这一层自己读代理环境变量，并为每一跳建立 HTTP `CONNECT` 隧道（浏览器 tier 则传 `--proxy-server`）。
+1. **搜索**（`web_search` / `multi_search` / `advanced_search` / `platform_search` / `video_search` 等）走 `globalThis.fetch`（undici），是否代理由 undici 的全局 dispatcher 决定 → 设置页 **搜索代理**（`searchProxy`），支持 `http` / `https` / `socks5`。
+2. **抓取正文**（`web_fetch` 与 `research` 的 T1 直连、T1.5 无头浏览器，以及 exa / firecrawl / crawl4ai 的云端调用）用 `node:https` 与子进程，走 HTTP `CONNECT` 隧道 → 设置页 **抓取代理**（`fetchProxy`）。**这一层看不到 `searchProxy`** —— 两边是两套传输，undici 的 dispatcher 管不到 `node:https`（#197）。
 
-配置方式（`http_proxy` / `https_proxy` / `all_proxy` / `no_proxy`，大小写均可，小写优先，空值视为未设置）：
+抓取层按这个顺序取代理：
+
+1. `fetchProxy` 有值 → 用它
+2. 否则勾选了「抓取层沿用搜索代理」→ 用 `searchProxy`
+3. 否则 → 代理环境变量（`http_proxy` / `https_proxy` / `all_proxy` / `no_proxy`）
+
+「沿用」默认**关**：搜索走代理、抓取直连是一种合理部署，插件不替你改。容器里不导出全局代理、只想在设置页配一处时，填 `fetchProxy` 或把这个开关打开即可，不需要再 `export`。
+
+环境变量方式（上面两步都留空时生效）：
 
 ```sh
 export HTTPS_PROXY=http://127.0.0.1:7897   # 你的代理地址
@@ -793,11 +802,12 @@ export HTTP_PROXY=http://127.0.0.1:7897
 export NO_PROXY=localhost,127.0.0.1,::1    # 可选
 ```
 
-- 只支持 `http://` / `https://` 代理（可带 Basic 认证）；`socks5://` 会被忽略并直连。
+- 抓取层只支持 `http://` / `https://` 代理（可带 Basic 认证）。它的隧道没有 SOCKS 客户端，所以 `socks5://` 在抓取层**会明确报错并说明原因**，不会静默降级成直连（这正是 #197 里最难查的那种情况）。
 - `http://` 目标同样走代理：隧道建立后直接用明文 socket，不会对不支持 TLS 的站点叠一层 TLS 握手。
-- loopback 地址（`localhost`、`127.0.0.1`、`::1`、`127.0.0.0/8`）恒直连。
+- loopback 地址（`localhost`、`127.0.0.1`、`::1`、`127.0.0.0/8`）恒直连；`no_proxy` 对设置页填的代理同样生效。
 - `NO_PROXY` 支持逗号分隔的域名、`host:port` 与 `*`。
 - 走代理时域名由代理端解析，`lookup` 钩子失效；因此重定向的每一跳都会先显式过一遍 SSRF 校验，`allowFakeIpCidrs` 等设置继续生效。
+- 抓取全挂时的报错会带上本次实际用的代理：`proxy: none` 是没走代理，`proxy: 127.0.0.1:7897` 是走了，凭据一律打码。
 - 代理不可达时按原有逻辑降级到云端 tier，错误信息里会带 `proxy <host> refused CONNECT ...` 之类的具体原因。
 - 不依赖 Node 24 的 `NODE_USE_ENV_PROXY`，Node ≥ 22 即可；该变量只影响 undici 那条路径。
 
@@ -1479,7 +1489,7 @@ Restart `dsh web` after switching to apply changes.
 | `assert-prompt-contract.mjs` | system-prompt contract: **search ≠ fetch**, untrusted-data boundary, model engines only when explicitly selected | `node tools/assert-prompt-contract.mjs` (9) |
 | `assert-research-degradation.mjs` | research degrades fully without keys, `node:sqlite` no-op, 90s budget isolation, configurable cache dir, `budget.exhausted` contract names | `node tools/assert-research-degradation.mjs` (19) |
 | `assert-research-call-wrappers.mjs` | the four research `call*` wrappers proxy to stubs / the real layer (#75 regression) | `node tools/assert-research-call-wrappers.mjs` (23) |
-| `assert-fetch-chain.mjs` | `fs-quality-fetch` tier ordering, stop-on-first-success, silent firecrawl degradation, aggregated all-tiers failure | `node tools/assert-fetch-chain.mjs` (8) |
+| `assert-fetch-chain.mjs` | `fs-quality-fetch` tier ordering, stop-on-first-success, silent firecrawl degradation, aggregated all-tiers failure (naming the proxy in use, credentials redacted), and a socks5 fetch proxy whose reason reaches the error | `node tools/assert-fetch-chain.mjs` (16) |
 | `assert-fetch-ssrf.mjs` | Fetch SSRF guard: public/private/reserved address classification, DNS resolving to a private address rejected, localhost and IP literals rejected, `http://` accepted while other schemes and credential URLs are refused, an http host resolving to a private address rejected, fake-ip ranges blocked by default and allowed only when configured, IPv6 ULA allowed only when listed, loopback/IPv4-private/link-local still blocked after opt-in, provider wiring and settings | `node tools/assert-fetch-ssrf.mjs` (10) |
 | `assert-fetch-http.mjs` | Plain-http targets (#143): the direct tier picks its transport per protocol, http redirects are followed, the provider no longer refuses http up front and lets the tier chain run, an all-tiers failure reports the direct error instead of an https-only assertion, other schemes still refused, `agentForUrl` hands http targets a plain tunnel agent, and an http page is fetched through a `CONNECT` tunnel | `node tools/assert-fetch-http.mjs` (7) |
 | `assert-baidu.mjs` | Baidu Qianfan: key required, web_search first, 403 or results.code quota fallback to chat/completions (stream:false), no fallback on 401, combined error when both fail | `node tools/assert-baidu.mjs` (6) |
@@ -1522,7 +1532,8 @@ Restart `dsh web` after switching to apply changes.
 | `assert-firecrawl-keyless.mjs` | Firecrawl keyless egress refusal: only a 403 with the VPN/proxy wording counts, plain 403 and 401/429/500 do not, and the cooldown starts inactive | `node tools/assert-firecrawl-keyless.mjs` (5) |
 | `assert-fetch-charset.mjs` | fetch encoding (#88): `charset=gbk` / `gb2312` decoded as declared, `<meta charset>` and the http-equiv form sniffed when the header omits it, UTF-8 by default, and an unknown label falls back to UTF-8 instead of throwing | `node tools/assert-fetch-charset.mjs` (6) |
 | `assert-fetch-abort.mjs` | fetch interruption (#87): a compressed response cut mid-body rejects instead of hanging forever, identity truncation rejects too, abort breaks a stalled gzip stream, and complete responses plus redirects still work | `node tools/assert-fetch-abort.mjs` (6) |
-| `assert-fetch-proxy.mjs` | proxy support for the fetch tiers: `http_proxy` / `https_proxy` / `all_proxy` / `no_proxy` parsing (either case, lowercase wins, empty means unset), `NO_PROXY` domain / `host:port` / `*` matching, loopback always direct, `socks5://` ignored, the `CONNECT` tunnel handshake and `Proxy-Authorization`, a refusing proxy and an early disconnect never hanging, the SSRF guard still applied to every redirect hop when an agent is in use, and `--proxy-server` for the browser tier | `node tools/assert-fetch-proxy.mjs` (12) |
+| `assert-fetch-proxy.mjs` | proxy support for the fetch tiers: `http_proxy` / `https_proxy` / `all_proxy` / `no_proxy` parsing (either case, lowercase wins, empty means unset), `NO_PROXY` domain / `host:port` / `*` matching, loopback always direct, `socks5://` from the env ignored, the settings-page proxy taking precedence over the env (and the env coming back when cleared), a socks5 setting reported instead of silently going direct, the diagnostic naming the proxy with credentials redacted, the `CONNECT` tunnel handshake and `Proxy-Authorization`, a refusing proxy and an early disconnect never hanging, the SSRF guard still applied to every redirect hop when an agent is in use, `--proxy-server` for the browser tier, and `proxy:` in every error | `node tools/assert-fetch-proxy.mjs` (17) |
+| `assert-fetch-proxy-config.mjs` | fetch-proxy wiring (#197): both keys exist with the reuse switch off by default, the order is explicit `fetchProxy` > inherited `searchProxy` > env, all three entry points write the active value, the settings card round-trips both controls, and the copy says socks5 is refused | `node tools/assert-fetch-proxy-config.mjs` (8) |
 | `assert-bridge-access.mjs` | bridge Host fence (#84): loopback allowed, a remote peer behind a loopback Host refused, `--trusted-host` (port-less matches any port, explicit port matches exactly), `--public-url`, the bind address, cross-site and foreign-Origin refused, connection-auth delegation, fail-closed behavior, and settings-client subpath resolution via `document.baseURI` | `node tools/assert-bridge-access.mjs` (14) |
 | `assert-provider-takeover.mjs` | provider takeover: both the legacy property API and the rc.2 `config.*` refs, a single batched `settings.mutate(web)`, explicit foreign providers left untouched, an explicit `http` kept when `fetchProviderTakeover` is off, `fetchProviderForce` taking `deepseek-fetch-api` back without touching search, saving the plugin settings re-taking fetch right away (and leaving web alone when off), describe()-triggered events ignored when nothing changed, nested config changes and web rebuilds reported separately, re-takeover after DSH's search switch is turned off (both `deepseek-search-api` and `deepseek-official` count as the factory default), apply re-entry / duplicate registrations tolerated, and repeated logs deduplicated | `node tools/assert-provider-takeover.mjs` (25) |
 
@@ -1532,12 +1543,20 @@ Any failure exits non-zero with the failing items listed. Passing the path of an
 
 ### Proxy Note (for Users in Mainland China)
 
-This plugin has two independent outbound paths, and both need the proxy configured:
+This plugin has two independent outbound paths, and each has its own setting:
 
-1. **Search** (`web_search` / `multi_search` / `advanced_search` / `platform_search` / `video_search`, …) goes through `globalThis.fetch` (undici), so whether it is proxied depends on undici's global dispatcher.
-2. **Body fetching** (`web_fetch`, plus the T1 direct fetch and T1.5 headless-browser tiers of `research`, and the exa / firecrawl / crawl4ai cloud calls) used plain `node:https` and child processes. That layer **never read the proxy environment variables and never saw the undici dispatcher**, which is why search works while fetching keeps timing out — a proxy plugin installed for undici cannot reach it. It now reads the proxy environment itself and opens an HTTP `CONNECT` tunnel per hop (the browser tier gets `--proxy-server` instead).
+1. **Search** (`web_search` / `multi_search` / `advanced_search` / `platform_search` / `video_search`, …) goes through `globalThis.fetch` (undici), so whether it is proxied depends on undici's global dispatcher → the **Search proxy** setting (`searchProxy`), which accepts `http` / `https` / `socks5`.
+2. **Body fetching** (`web_fetch`, plus the T1 direct fetch and T1.5 headless-browser tiers of `research`, and the exa / firecrawl / crawl4ai cloud calls) uses `node:https` and child processes with an HTTP `CONNECT` tunnel → the **Fetch proxy** setting (`fetchProxy`). This layer **never sees `searchProxy`**: two different transports, and the undici dispatcher cannot reach `node:https` (#197).
 
-Configure (`http_proxy` / `https_proxy` / `all_proxy` / `no_proxy`, either case, lowercase wins, empty means unset):
+The fetch layer picks its proxy in this order:
+
+1. `fetchProxy`, when set
+2. otherwise, if "Reuse the search proxy for fetching" is on, `searchProxy`
+3. otherwise, the proxy env vars (`http_proxy` / `https_proxy` / `all_proxy` / `no_proxy`)
+
+The reuse switch is **off by default**: searching through a proxy while fetching direct is a legitimate deployment, and the plugin does not change it behind your back. In a container with no exported proxy, set `fetchProxy` or turn that switch on — no `export` needed.
+
+Environment variables (used when both settings are empty):
 
 ```sh
 export HTTPS_PROXY=http://127.0.0.1:7897   # Your proxy address
@@ -1545,10 +1564,11 @@ export HTTP_PROXY=http://127.0.0.1:7897
 export NO_PROXY=localhost,127.0.0.1,::1    # Optional
 ```
 
-- Only `http://` / `https://` proxies are supported (Basic auth allowed); `socks5://` is ignored and the request goes direct.
-- Loopback addresses (`localhost`, `127.0.0.1`, `::1`, `127.0.0.0/8`) always go direct.
+- The fetch layer only supports `http://` / `https://` proxies (Basic auth allowed). Its tunnel has no SOCKS client, so a `socks5://` value **fails with a stated reason** instead of quietly going direct — that silent fallback is what made #197 hard to diagnose.
+- Loopback addresses (`localhost`, `127.0.0.1`, `::1`, `127.0.0.0/8`) always go direct, and `no_proxy` applies to the configured proxy too.
 - `NO_PROXY` accepts comma-separated domains, `host:port`, and `*`.
 - When proxied, the proxy resolves the hostname so the `lookup` hook no longer applies; every redirect hop is therefore re-checked by the SSRF guard explicitly, and settings such as `allowFakeIpCidrs` keep working.
+- When every tier fails, the error names the proxy actually used: `proxy: none` means nothing was proxied, `proxy: 127.0.0.1:7897` means it was. Credentials are redacted.
 - If the proxy is unreachable the usual degradation to the cloud tiers still happens, and the error message names the reason (`proxy <host> refused CONNECT ...`).
 - This does not depend on Node 24's `NODE_USE_ENV_PROXY`; Node ≥ 22 is enough. That variable only affects the undici path.
 

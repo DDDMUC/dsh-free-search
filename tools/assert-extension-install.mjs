@@ -322,10 +322,15 @@ setTimeout(() => {}, 60000);
   assert.equal(result.ok, false);
   assert.equal(result.code, "install-timeout", `unexpected code ${result.code}`);
 
-  // 等 close 处理器跑完（killTree → close → restore）
-  await new Promise((r) => setTimeout(r, 2500));
+  // 等 close 处理器跑完（killTree → close → restore）。定时轮询而不是死等：
+  // 机器忙的时候 2.5 秒不够，测试会假失败（这次发版就撞上一次）。
+  const deadline = Date.now() + 15000;
+  let status = installStatus("dsh-free-search-engine-timeout-probe");
+  while (status.restored === undefined && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 100));
+    status = installStatus("dsh-free-search-engine-timeout-probe");
+  }
 
-  const status = installStatus("dsh-free-search-engine-timeout-probe");
   assert.equal(status.running, false, "the job must not stay running");
   assert.ok(Array.isArray(status.restored), "the settle-after-close path must record what was restored");
   assert.deepEqual(status.restoreFailed, [], "nothing should fail to restore here");

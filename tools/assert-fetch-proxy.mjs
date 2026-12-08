@@ -86,6 +86,62 @@ await checkAsync("agentForUrl reuses one agent per proxy and none without a prox
   assert.equal(agentForUrl("https://a.com/", { settings: { ...settings, https: "" }, cache: new Map() }), null);
 });
 
+// ---------- the settings-page proxy (#197) ----------
+const { setConfiguredFetchProxy, fetchProxyProblem, readFetchProxy, describeFetchProxy } = await import(
+  "../lib/proxy.js"
+);
+
+await checkAsync("the configured fetch proxy wins over the environment", async () => {
+  const env = { https_proxy: "http://env:9", http_proxy: "http://env:8" };
+  setConfiguredFetchProxy("http://settings:7");
+  const s = readFetchProxy(env);
+  assert.equal(s.https, "http://settings:7");
+  assert.equal(s.http, "http://settings:7");
+  assert.equal(fetchProxyProblem(), "");
+  // 每一跳都走设置项，而不是环境变量
+  assert.match(proxyForTarget("https://a.com/", s), /^http:\/\/settings:7/);
+  setConfiguredFetchProxy("");
+});
+
+await checkAsync("clearing it falls back to the environment, not to nothing", async () => {
+  setConfiguredFetchProxy("");
+  const s = readFetchProxy({ https_proxy: "http://env:9", http_proxy: "http://env:8" });
+  assert.equal(s.https, "http://env:9");
+  assert.equal(s.http, "http://env:8");
+  assert.equal(proxyForTarget("https://a.com/", s), "http://env:9/");
+});
+
+await checkAsync("a socks5 fetch proxy is reported, not silently direct", async () => {
+  // 抓取层只有 CONNECT 隧道，没有 SOCKS 客户端。静默直连正是 #197 最难查的地方。
+  setConfiguredFetchProxy("socks5://user:secret@127.0.0.1:1080");
+  assert.match(fetchProxyProblem(), /socks5/);
+  const s = readFetchProxy({});
+  assert.equal(s.https, "", "an unusable value must not be used as a proxy");
+  assert.equal(proxyForTarget("https://a.com/", s), "", "and it does not pretend to be proxied");
+  // 兜底提示里不能漏出凭据
+  assert.ok(!describeFetchProxy("https://a.com/", {}).includes("secret"));
+  setConfiguredFetchProxy("");
+  assert.equal(fetchProxyProblem(), "");
+});
+
+await checkAsync("an unparsable fetch proxy is reported too", async () => {
+  setConfiguredFetchProxy("http://");
+  assert.match(fetchProxyProblem(), /not a valid URL/);
+  setConfiguredFetchProxy("");
+});
+
+await checkAsync("the diagnostic names the proxy it would use, with credentials redacted", async () => {
+  setConfiguredFetchProxy("http://user:secret@127.0.0.1:7890");
+  const note = describeFetchProxy("https://example.com/", {});
+  assert.equal(note, "http://***@127.0.0.1:7890");
+  assert.ok(!note.includes("secret"));
+  // no_proxy 和回环目标如实显示为直连
+  assert.equal(describeFetchProxy("https://localhost/", {}), "none (loopback)");
+  assert.equal(describeFetchProxy("https://example.com/", { no_proxy: "example.com" }), "none (no_proxy)");
+  setConfiguredFetchProxy("");
+  assert.equal(describeFetchProxy("https://example.com/", {}), "none");
+});
+
 // ---------- the tunnel itself ----------
 const withProxy = async (handler, run) => {
   const seen = [];
@@ -121,6 +177,10 @@ await checkAsync("the tunnel sends CONNECT <host>:<port> to the proxy", async ()
       assert.equal(seen[0].auth, `Basic ${Buffer.from("user:pass").toString("base64")}`);
       const provider = fs.readFileSync(new URL("../lib/fetch_provider.js", import.meta.url), "utf8");
       assert.match(provider, /--proxy-server=\$\{proxy\}/);
+      // #197：浏览器层的「没输出」要带上本次代理，否则会读成「浏览器没装」。
+      assert.match(provider, /browser: no output \(proxy: \$\{proxyNote\}/);
+      // 聚合错误同样带上代理和目标；缺了它，用户只剩一句「全挂」。
+      assert.match(provider, /could not fetch \$\{url\} \(proxy: \$\{proxyNote\}/);
     }
   );
 });
