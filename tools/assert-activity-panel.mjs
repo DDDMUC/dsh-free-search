@@ -178,8 +178,9 @@ check("tool dispatch carries the session so the chain can attribute a search", (
   // The host's Agent exposes `id` (a SessionId), not `sessionId`; both are accepted.
   assert.match(indexSrc, /exec\?\.agent/);
   assert.match(indexSrc, /agent\.id/);
-  // The hook now carries session + turn through the tool scope.
-  assert.match(indexSrc, /activityWithToolScope\(\{ sessionId, turn \}/);
+  // The hook now carries session + turn + callId through the tool scope.
+  // callId is what ties a record to the exact text the tool handed back.
+  assert.match(indexSrc, /activityWithToolScope\(\{ sessionId, turn, callId: exec\?\.callId \}/);
 });
 
 check("the panel polls only while mounted and stops on unmount", () => {
