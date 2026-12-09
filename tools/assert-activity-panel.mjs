@@ -37,8 +37,9 @@ check("the activity module persists history, bounded and versioned", () => {
   assert.match(activitySrc, /writeFileSync|writeFile/, "history is written to disk");
   assert.match(activitySrc, /const HISTORY_VERSION = \d+/, "the file declares a version");
   // 声明还不够：读回时必须真的比对这个值，否则改结构后旧文件会被当成新格式。
-  assert.match(activitySrc, /parsed\?\.version !== HISTORY_VERSION/, "the reader rejects other versions");
-  assert.match(activitySrc, /let history = readHistoryFile\(\)/, "startup reads the file back");
+  assert.match(activitySrc, /parsed\.version !== HISTORY_VERSION/, "the reader rejects other versions");
+  assert.match(activitySrc, /const loaded = readStore\(\)/, "startup reads the file back");
+  assert.match(activitySrc, /let history = trimHistoryByBytes\(trimHistory\(loaded\.entries\)\)/, "and trims it before use");
   assert.match(activitySrc, /function trimHistory/, "records are trimmed per session");
   // 定义了不等于调用了。
   assert.match(activitySrc, /history = trimHistory\(history\)/, "finish actually trims through it");
@@ -398,6 +399,24 @@ check("clearing the history asks first", () => {
   // 两种语言都要有，否则另一种语言下弹窗是 undefined。
   assert.match(clientSrc, /clear: "清空", clearConfirm: "清空这个会话/, "zh copy exists");
   assert.match(clientSrc, /clear: "Clear", clearConfirm: "Clear every search record/, "en copy exists");
+});
+
+check("a zero-result engine is empty, not failed", () => {
+  // 引擎正常应答但没搜到，跟超时/限流是两回事：说成「失败」会把人引去查网络。
+  activity.resetForTests();
+  const run = activity.begin({ query: "zero", mode: "provider" });
+  activity.engineStart(run, "bing");
+  activity.engineEnd(run, "bing", { count: 0 });
+  activity.engineStart(run, "exa");
+  activity.engineEnd(run, "exa", { error: new Error("timeout after 3s") });
+  activity.finish(run, { result: { sources: [] } });
+  const record = activity.snapshot("").history[0];
+  assert.equal(record.engines[0].status, "empty");
+  assert.equal(record.engines[1].status, "failed");
+  // 面板照着这个值渲染文案，两种语言都要有。
+  for (const copy of ["无结果", "no results"]) {
+    assert.ok(clientSrc.includes(`noResults: "${copy}"`), `copy: ${copy}`);
+  }
 });
 
 check("the package declares the new sources", () => {
