@@ -116,7 +116,8 @@ await check("history survives a restart through a JSON file", async () => {
     a.engineStart(run, "bing");
     a.engineEnd(run, "bing", { count: 2 });
     a.finish(run, { result: { sources: [{ title: "t", url: "https://a.example" }] } });
-    await new Promise((r) => setTimeout(r, 60));
+    // 写盘现在是异步 + 250ms 合并窗口（#200），要显式 flush 才能断言。
+    await a.flush();
 
     assert.ok(fsm.existsSync(file), "the file is written");
     const disk = JSON.parse(fsm.readFileSync(file, "utf8"));
@@ -150,9 +151,9 @@ await check("history survives a restart through a JSON file", async () => {
     const c = await fresh();
     const run2 = c.begin({ query: "q2", engine: "bing" });
     c.finish(run2, { result: { sources: [] } });
-    await new Promise((r) => setTimeout(r, 60));
+    await c.flush();
     c.clear("");
-    await new Promise((r) => setTimeout(r, 60));
+    await c.flush();
     assert.equal(JSON.parse(fsm.readFileSync(file, "utf8")).entries.length, 0, "clear empties the file");
   } finally {
     if (prevHome === undefined) delete process.env.DSH_HOME;

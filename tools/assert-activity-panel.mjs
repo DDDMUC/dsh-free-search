@@ -3,8 +3,9 @@
 // Two guarantees matter here:
 //   1. the panel is opt-in and degrades to nothing on hosts without the right
 //      sidebar services (0.2.1-rc.x has no `sidebarRightTabs`), and
-//   2. the data face is session-scoped, capped and in-memory only - a search
-//      query is user content, so it is never written to disk.
+//   2. the data face is session-scoped and capped. It *is* written to disk
+//      (opt-out, #200) - a search query is user content, so the file has a
+//      byte/entry/age ceiling and stops entirely when the panel is off.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
@@ -33,7 +34,7 @@ check("the activity module persists history, bounded and versioned", () => {
   //   2) 文件带版本号，读到不认识的版本当空历史
   //   3) 读坏文件不抛错
   // 内容本身不比会话历史更多（会话里本来就存着搜索词和完整 sources）。
-  assert.match(activitySrc, /writeFileSync/, "history is written to disk");
+  assert.match(activitySrc, /writeFileSync|writeFile/, "history is written to disk");
   assert.match(activitySrc, /const HISTORY_VERSION = \d+/, "the file declares a version");
   // 声明还不够：读回时必须真的比对这个值，否则改结构后旧文件会被当成新格式。
   assert.match(activitySrc, /parsed\?\.version !== HISTORY_VERSION/, "the reader rejects other versions");
@@ -48,14 +49,16 @@ check("the activity module persists history, bounded and versioned", () => {
   );
 });
 
-check("history keeps 500 per session, with no global ceiling", () => {
-  const { HISTORY_PER_SESSION_MAX } = activity.ACTIVITY_LIMITS;
+check("history keeps 500 per session and is capped globally (#200)", () => {
+  const { HISTORY_PER_SESSION_MAX, HISTORY_TOTAL_MAX, HISTORY_BYTES_MAX, HISTORY_RETENTION_DAYS } = activity.ACTIVITY_LIMITS;
   assert.equal(HISTORY_PER_SESSION_MAX, 500);
   // 来源与引擎不再设上限：截断会把「12 条结果」显示成「8 个来源」，看着像丢数据。
   assert.equal("SOURCES_MAX" in activity.ACTIVITY_LIMITS, false, "sources are not capped");
   assert.equal("ENGINES_MAX" in activity.ACTIVITY_LIMITS, false, "engines are not capped");
-  // 不设全局天花板：总量随会话数增长，靠「清空」或删会话时的清理来收敛。
-  assert.equal("HISTORY_MAX" in activity.ACTIVITY_LIMITS, false, "no global cap is exported");
+  // 全局天花板：以前只有每会话 500，会话一多就无限长（#200）。
+  assert.equal(HISTORY_TOTAL_MAX, 2000, "a global entry cap exists");
+  assert.equal(HISTORY_BYTES_MAX, 2 * 1024 * 1024, "and a byte cap, which is what actually costs time");
+  assert.equal(HISTORY_RETENTION_DAYS, 30, "old records expire");
 
   activity.resetForTests();
   // 一个会话写 600 条：只留最近 500。
