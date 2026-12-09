@@ -120,10 +120,13 @@ await check("history survives a restart through a JSON file", async () => {
     await a.flush();
 
     assert.ok(fsm.existsSync(file), "the file is written");
-    const disk = JSON.parse(fsm.readFileSync(file, "utf8"));
-    assert.equal(disk.version, 1, "the file carries a version");
+    // 存储是 NDJSON：一行一条，追加写入不重写整份。
+    const disk = a.peekStore();
+    assert.equal(disk.legacy, false, "written in the append-friendly format");
     assert.equal(disk.entries.length, 1, "one record on disk");
     assert.equal(disk.entries[0].query, "落盘测试");
+    const firstLine = fsm.readFileSync(file, "utf8").split("\n")[0];
+    assert.equal(JSON.parse(firstLine).op, "put", "the line names its operation");
 
     // 模拟重启。
     const b = await fresh();
@@ -154,7 +157,7 @@ await check("history survives a restart through a JSON file", async () => {
     await c.flush();
     c.clear("");
     await c.flush();
-    assert.equal(JSON.parse(fsm.readFileSync(file, "utf8")).entries.length, 0, "clear empties the file");
+    assert.equal(c.peekStore().entries.length, 0, "clear empties the file");
   } finally {
     if (prevHome === undefined) delete process.env.DSH_HOME;
     else process.env.DSH_HOME = prevHome;

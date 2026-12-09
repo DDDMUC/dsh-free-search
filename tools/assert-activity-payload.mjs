@@ -86,8 +86,10 @@ check("a tool that never created a record is not stored", () => {
   assert.equal(activity.payload("call-not-a-search"), null);
 });
 
-check("every record of one call shares the same text", () => {
+check("every record of one call shares the same summary", () => {
   // research 在一次工具调用里跑多次内部搜索：几条记录、同一个 callId。
+  // 「几条进了文本」按整次调用算 —— 拿单条记录去比合并后的文本，会得到
+  // 一个没意义的比例（实测 10/29 被算成 4/10）。
   activity.resetForTests();
   activity.withToolScope({ sessionId: "s1", turn: 3, callId: "call-research" }, () => {
     for (const sources of [[{ url: "https://a.example/one", title: "A" }], [{ url: "https://z.example/9", title: "Z" }]]) {
@@ -97,9 +99,9 @@ check("every record of one call shares the same text", () => {
   });
   activity.attachResult("call-research", "- [A](https://a.example/one) — alpha");
   const [second, first] = activity.snapshot("s1").history;
-  assert.equal(first.text.matched, 1, "the record whose source is in the text");
-  assert.equal(second.text.matched, 0, "the record whose source is not");
-  assert.equal(first.text.total, 1);
+  assert.equal(first.text.total, 2, "the denominator is the union of the call's sources");
+  assert.equal(first.text.matched, 1, "one of the two appears in the text");
+  assert.deepEqual(second.text, first.text, "both records report the same call-level number");
 });
 
 check("a huge payload is truncated, but its real length is kept", () => {
