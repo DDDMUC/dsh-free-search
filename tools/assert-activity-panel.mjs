@@ -287,6 +287,9 @@ check("the two counts say what they count", () => {
     clientSrc.indexOf('onClick: () => setView("history")') + 400,
   );
   assert.match(histButton, /t\.searchesN\.replace\("\{n\}", String\(history\.length\)\)/, "the history button counts searches with a unit");
+  // #202 之后：有记录时也要带着「历史」两个字和箭头，否则那一行看起来像计数。
+  assert.match(histButton, /t\.hist \+ " · " \+ t\.searchesN/, "the entry keeps the word history next to the count");
+  assert.match(histButton, /dsfs-act-ghostGo/, "and carries a chevron so it reads as a button");
   assert.equal(clientSrc.includes("{n} 次搜索"), true, "the zh copy states the unit");
   assert.equal(clientSrc.includes("{n} searches"), true, "the en copy states the unit");
   // `from`（"个来源"）已无人使用，不该留一个悬空标签。

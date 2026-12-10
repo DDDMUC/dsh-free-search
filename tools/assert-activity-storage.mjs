@@ -263,6 +263,38 @@ await check("loading a file never writes by itself", async () => {
   });
 });
 
+await check("payloads obey the same switch, but stay in memory", async () => {
+  // #202：activityPersist: false 之后正文还在写。两个文件必须共用同一个开关。
+  await withTempHome(async (tmp) => {
+    const a = await freshActivity();
+    const payloads = await import(new URL("lib/payload_store.js", root).href);
+    payloads.reset();
+
+    a.setPersistEnabled(false);
+    assert.ok(payloads.remember("call-x", "模型收到的正文"), "still kept in memory for the open panel");
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(fs.existsSync(path.join(tmp, "free-search-payloads.json")), false, "nothing written while off");
+
+    a.setPersistEnabled(true);
+    payloads.remember("call-x", "再来一次");
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(fs.existsSync(path.join(tmp, "free-search-payloads.json")), true, "writes again when on");
+    payloads.reset();
+  });
+});
+
+await check("the switch is applied when the plugin loads, not on the first search", () => {
+  // 以前只在搜索入口里设。启动后第一次是 domain_search 时，标志还是默认的 true，
+  // 记录会先落盘一次（#202）。
+  const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
+  assert.match(index, /activitySetPersistEnabled\(effectiveActivityPersist\(config\)\)/, "applied in apply()");
+  assert.match(index, /sctx\.on\("settings\/document-updated"[\s\S]{0,1500}activitySetPersistEnabled\(effectiveActivityPersist\(current\(\)\)\)/, "and again on settings changes");
+
+  const store = fs.readFileSync(new URL("lib/payload_store.js", root), "utf8");
+  assert.match(store, /import \{ isPersistEnabled \} from "\.\/persist_flag\.js"/);
+  assert.doesNotMatch(store, /DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST/, "the env check lives in one place now");
+});
+
 await check("the settings card exposes the switch and says where the file is", () => {
   const client = fs.readFileSync(new URL("lib/client.js", root), "utf8").replace(/\r\n/g, "\n");
   assert.match(client, /const \[activityPersist, setActivityPersist\] = react\.useState\(true\)/);

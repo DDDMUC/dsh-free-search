@@ -136,6 +136,13 @@ check("the panel shows the entry only when a payload summary exists", () => {
   assert.match(client, /record && record\.text/, "entry is gated on the summary");
   assert.match(client, /record\.text\.matched \+ " \/ " \+ record\.text\.total/, "and shows matched / total");
   assert.match(client, /bridgeActivityPayload\(callId\)/, "fetched on demand");
+  // 入口在页脚、和「历史」同一排（#202 之后）。挂在记录卡里读起来像卡片的一部分。
+  const entryAt = client.indexOf("title: t.payloadTitle");
+  assert.ok(entryAt > 0, "the payload entry exists");
+  const entryBlock = client.slice(Math.max(0, entryAt - 300), entryAt + 700);
+  assert.match(entryBlock, /setView\("payload"\)/, "and opens the payload page");
+  assert.match(entryBlock, /dsfs-act-ghostNav/, "styled like the history entry, not like a card row");
+  assert.doesNotMatch(client, /dsfs-act-entryGo/, "the old in-card entry styles are gone");
   // 少翻一种语言，界面上就会出现 undefined。
   for (const key of ["modelSaw", "payloadTitle", "payloadEmpty", "payloadMissing", "truncatedNote", "tokensTab", "rawTab", "notInLine", "lineNote", "charsUnit"]) {
     const found = (client.match(new RegExp("\\b" + key + ': "', "g")) ?? []).length;
