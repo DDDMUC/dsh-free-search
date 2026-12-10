@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, "..", "lib", "fetch_provider.js"), "utf8");
+const src = readFileSync(join(here, "..", "lib", "browser_dump.js"), "utf8");
 
 let pass = 0;
 const failures = [];
@@ -43,7 +43,7 @@ const extracted = src.match(/const killTree = \(\) => \{[\s\S]*?\n    \};/);
 if (!extracted) {
   process.removeAllListeners("uncaughtException");
   for (const h of prevHandlers) process.on("uncaughtException", h);
-  console.error("FAIL: 无法从 lib/fetch_provider.js 抠出 killTree 源码（函数形状被重构改坏；请同步更新本文件的正则）");
+  console.error("FAIL: 无法从 lib/browser_dump.js 抠出 killTree 源码（函数形状被重构改坏；请同步更新本文件的正则）");
   process.exit(1);
 }
 

@@ -2,7 +2,7 @@
 // 产生 uncaughtException（那会直接带走 dsh 宿主），且必须真的把整组杀掉。
 // 运行：node tools/assert-killtree-portable.mjs
 //
-// 做法：把 lib/fetch_provider.js 的 killTree 形状原样搬进来（该函数未导出），用真实的
+// 做法：把 lib/browser_dump.js 的 killTree 形状原样搬进来（该函数未导出），用真实的
 // detached 子进程组当替身；再静态校验线上文件里平台判断与 on("error") 监听确实存在，
 // 防止将来重构时把修复悄悄改回去。
 
@@ -20,7 +20,7 @@ const assert = (cond, name) => {
 const section = (t) => console.log("\n== " + t + " ==");
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, "..", "lib", "fetch_provider.js"), "utf8");
+const src = readFileSync(join(here, "..", "lib", "browser_dump.js"), "utf8");
 
 section("A. 线上代码：平台判断 + 异步错误监听");
 assert(/process\.platform\s*!==\s*"win32"[\s\S]{0,400}process\.kill\(-child\.pid/.test(src),
@@ -66,7 +66,7 @@ if (process.platform !== "win32") {
   } catch { /* ps -g 不可用则只校验主进程 */ }
   assert(group.length >= 1, `起出可观测的进程组（成员 ${group.length} 个）`);
 
-  killer(); // 这就是 lib/fetch_provider.js 里的 killTree()
+  killer(); // 这就是 lib/browser_dump.js 里的 killTree()
   await new Promise((r) => setTimeout(r, 400));
 
   assert(uncaught.length === 0,

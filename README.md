@@ -749,6 +749,7 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 | `assert-weather-contract.mjs` | `weather` 工具输出 schema 契约（缺字段裁剪、英文输出、空 geocode 抛错） | `node tools/assert-weather-contract.mjs`（11） |
 | `assert-killtree-win32.mjs` | Windows 子进程树终止（#74）：不再依赖 `taskkill` | `node tools/assert-killtree-win32.mjs`（8） |
 | `assert-killtree-portable.mjs` | 跨平台 `killTree` 便携版契约 | `node tools/assert-killtree-portable.mjs`（5） |
+| `assert-browser-guard.mjs` | T1.5 浏览器防护：全部请求经本地代理、CDP 逐条拒绝、重定向失败时不返回正文、地址只解析一次、非 HTTP(S) 与回环目标拒绝、Fake-IP 仅在配置时放行 | `node tools/assert-browser-guard.mjs`（22） |
 | `assert-parallel-mcp.mjs` | Parallel MCP 引擎：25 s 超时/调用方取消覆盖**响应体读取**、共享 SSE 解析器（通知/多行帧）、6 类错误路径、REST 精确时间过滤 | `node tools/assert-parallel-mcp.mjs`（15） |
 | `assert-output-language.mjs` | 语言分支（#92）：`searchLanguage` 支持 zh/en/ja/ru/de/es/fr/ko 其余回退 en、`outputLanguage` 只输出 zh/en、天气文案 zh/en/ja（其它回退英文，含 WMO 描述与正文）、置信度说明随语言、失败备注随语言 | `node tools/assert-output-language.mjs`（10） |
 | `assert-uncertainty.mjs` | 输出契约：0/1 源为 low、2 源与同站为 medium、3 个不同域为 high、时间过滤无日期、失败备注、聚合站提示 | `node tools/assert-uncertainty.mjs`（8） |
@@ -812,6 +813,7 @@ export NO_PROXY=localhost,127.0.0.1,::1    # 可选
 - **无头浏览器（T1.5）有它自己的第四种代理来源**：不传参数时 Chromium 会读桌面 / 系统代理 —— KDE 的 `~/.config/kioslaverc`、GNOME 的 GSettings、Windows 的系统代理、macOS 的网络设置。这跟上面的抓取代理是两回事，所以设置页单独给了一项「浏览器层的代理」：**跟随系统**（默认，保持原行为）/ **强制直连** / **跟随抓取代理**（没配就直连）。容器和 CI 上没有桌面代理，默认档就是直连，行为会跟桌面机不一样 —— 需要一致时选后两档（#201）。
 - 浏览器的 `--proxy-server` **不遵守 `no_proxy`**：这一层从来就没有按域名绕过，只有 T1 直连和云端 tier 会看那套规则。
 - `http://` 目标同样走代理：隧道建立后直接用明文 socket，不会对不支持 TLS 的站点叠一层 TLS 握手。
+- **无头浏览器的出口在启动前就定死**：T1.5 不是把 URL 交给 `--dump-dom` 自行解析，而是先起一个只监听 `127.0.0.1` 的临时 HTTP 代理，用 `--proxy-server=<该代理>` + `--proxy-bypass-list=<-loopback>` 把浏览器的 HTTP(S) 流量全部圈进去。每一跳（含重定向与子资源）先解析、校验地址，再连到校验过的那个 IP，不会二次解析域名；回环 / 私网 / 链路本地 / 组播一律拒绝，即使写进「额外允许的网段」也一样；`data:` / `blob:` 子资源和 `about:blank` 放行，非 HTTP(S) 的文档导航直接失败。任何一次检查出错都按失败关闭处理，浏览器这一层不会「未检查就返回正文」（`tools/assert-browser-guard.mjs`）。
 - loopback 地址（`localhost`、`127.0.0.1`、`::1`、`127.0.0.0/8`）恒直连；`no_proxy` 对设置页填的代理同样生效。
 - `NO_PROXY` 支持逗号分隔的域名、`host:port` 与 `*`。
 - 走代理时域名由代理端解析，`lookup` 钩子失效；因此重定向的每一跳都会先显式过一遍 SSRF 校验，`allowFakeIpCidrs` 等设置继续生效。
@@ -1528,6 +1530,7 @@ Restart `dsh web` after switching to apply changes.
 | `assert-weather-contract.mjs` | `weather` output schema contract (field pruning, English output, empty geocode throws) | `node tools/assert-weather-contract.mjs` (11) |
 | `assert-killtree-win32.mjs` | Windows process-tree termination (#74): no longer relies on `taskkill` | `node tools/assert-killtree-win32.mjs` (8) |
 | `assert-killtree-portable.mjs` | portable `killTree` contract | `node tools/assert-killtree-portable.mjs` (5) |
+| `assert-browser-guard.mjs` | T1.5 browser guard: every request through the local proxy, CDP rejection per request, no DOM after a blocked redirect, single address resolution, non-HTTP(S) and loopback targets refused, Fake-IP only when configured | `node tools/assert-browser-guard.mjs` (22) |
 | `assert-parallel-mcp.mjs` | Parallel MCP engine: the 25 s timeout / caller abort covers the **body read**, shared SSE parser (notifications, multiline frames), six error paths, REST precise time filtering | `node tools/assert-parallel-mcp.mjs` (15) |
 | `assert-output-language.mjs` | language branches (#92): `searchLanguage` passes zh/en/ja/ru/de/es/fr/ko through and falls back to en, `outputLanguage` only returns zh/en, weather text has zh/en/ja (WMO descriptions and body; others fall back to English), and both confidence and failure notes follow the language | `node tools/assert-output-language.mjs` (10) |
 | `assert-uncertainty.mjs` | output contract: 0/1 source is low, two sources or a single site is medium, three distinct domains is high, time filter without dates, failure notes, aggregator caveat | `node tools/assert-uncertainty.mjs` (8) |
