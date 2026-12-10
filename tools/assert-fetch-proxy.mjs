@@ -176,9 +176,9 @@ await checkAsync("the tunnel sends CONNECT <host>:<port> to the proxy", async ()
       assert.deepEqual(seen.map((entry) => entry.url), ["example.com:443"]);
       assert.equal(seen[0].auth, `Basic ${Buffer.from("user:pass").toString("base64")}`);
       const provider = fs.readFileSync(new URL("../lib/fetch_provider.js", import.meta.url), "utf8");
-      assert.match(provider, /--proxy-server=\$\{proxy\}/);
+      assert.match(provider, /browserProxyArgs\(proxyMode, proxy\)/);
       // #197：浏览器层的「没输出」要带上本次代理，否则会读成「浏览器没装」。
-      assert.match(provider, /browser: no output \(proxy: \$\{proxyNote\}/);
+      assert.match(provider, /browser: no output \(fetch proxy: \$\{proxyNote\}; browser egress: \$\{egress\}/);
       // 聚合错误同样带上代理和目标；缺了它，用户只剩一句「全挂」。
       assert.match(provider, /could not fetch \$\{url\} \(proxy: \$\{proxyNote\}/);
     }
@@ -214,6 +214,41 @@ await checkAsync("a proxied request never hands the SSRF lookup to the transport
   assert.ok(sawOptions, "transport.request must have been called");
   assert.equal(sawOptions.lookup, undefined, "the transport must resolve through the tunnel");
   assert.deepEqual(sawOptions.agent, {});
+});
+
+await checkAsync("the browser tier's proxy arguments follow the mode (#201)", async () => {
+  const { browserProxyArgs } = await import("../lib/fetch_provider.js");
+
+  // system = 不传参数，交给 Chromium 读桌面 / 系统代理（默认行为，保持不变）
+  assert.deepEqual(browserProxyArgs("system", "http://p:1"), []);
+  assert.deepEqual(browserProxyArgs(undefined, "http://p:1"), [], "unknown mode falls back to system");
+
+  // direct = 强制直连
+  assert.deepEqual(browserProxyArgs("direct", "http://p:1"), ["--no-proxy-server"]);
+
+  // follow = 跟随抓取代理；没有代理就直连
+  assert.deepEqual(browserProxyArgs("follow", "http://p:1/"), ["--proxy-server=http://p:1/"]);
+  assert.deepEqual(browserProxyArgs("follow", ""), ["--no-proxy-server"]);
+
+  // 两个参数同时出现会强制直连，把配置的代理吞掉。
+  for (const mode of ["system", "direct", "follow"]) {
+    for (const proxy of ["", "http://p:1"]) {
+      const args = browserProxyArgs(mode, proxy);
+      assert.ok(args.length <= 1, `at most one argument (${mode}, ${proxy || "none"})`);
+      assert.ok(!(args.includes("--no-proxy-server") && args.some((a) => a.startsWith("--proxy-server="))));
+    }
+  }
+});
+
+await checkAsync("a browser failure says which egress it used", async () => {
+  const provider = fs.readFileSync(new URL("../lib/fetch_provider.js", import.meta.url), "utf8");
+  // proxyNote 只描述抓取层，system 档的浏览器出口必须单独写出来，否则
+  // 「proxy: none」会和「浏览器经桌面代理」同时为真。
+  assert.match(provider, /browser egress: \$\{egress\}/);
+  assert.match(provider, /const egress = browserProxy\(\) === "direct"/);
+  const index = fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
+  assert.match(index, /browserProxy: z\.string\(\)\.default\("system"\)/, "the setting exists");
+  assert.match(index, /browserProxy: \(\) => current\(\)\.browserProxy/, "and reaches the provider");
 });
 
 console.log(`OK: ${checks}`);
