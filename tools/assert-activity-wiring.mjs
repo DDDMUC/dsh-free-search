@@ -303,6 +303,28 @@ await check("provider.search reuses the run it was called inside", () => {
   );
 });
 
+await check("a plain tool scope is never mistaken for a run by the helpers", async () => {
+  // #196：作用域对象没有 engines / startedAt。以前 engineStart 直接 push 会抛
+  // TypeError，finish 会把作用域当成记录写出去。四个 helper 现在先判定再动手。
+  const activity = await import(new URL("lib/activity.js", root));
+  activity.resetForTests();
+  const scope = { sessionId: "s", turn: 2 };
+  assert.doesNotThrow(() => {
+    activity.engineStart(scope, "bing");
+    activity.engineEnd(scope, "bing", { count: 3 });
+    activity.noteCacheHit(scope, "bing", 3);
+    activity.finish(scope, { result: { sources: [] } });
+  });
+  assert.equal(activity.snapshot("").history.length, 0, "nothing was recorded");
+  // 真正的 run 仍然照常工作。
+  const run = activity.begin({ query: "q" });
+  activity.engineStart(run, "bing");
+  activity.engineEnd(run, "bing", { count: 2 });
+  activity.finish(run, { result: { sources: [{ url: "https://a.example" }] } });
+  const record = activity.snapshot("").history[0];
+  assert.equal(record?.engines?.[0]?.count, 2);
+});
+
 await check("the multi engine fan-out reports each engine to the panel", () => {
   const src = fs.readFileSync(new URL("lib/index.js", root), "utf8");
   // 并发扇出里每个引擎都要 start/end，否则面板只剩「引擎 暂无」。
