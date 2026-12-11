@@ -143,10 +143,17 @@ check("the panel shows the entry only when a payload summary exists", () => {
   assert.match(entryBlock, /setView\("payload"\)/, "and opens the payload page");
   assert.match(entryBlock, /dsfs-act-ghostNav/, "styled like the history entry, not like a card row");
   assert.doesNotMatch(client, /dsfs-act-entryGo/, "the old in-card entry styles are gone");
-  // 少翻一种语言，界面上就会出现 undefined。
+  // 少翻一种语言，界面上就会出现 undefined。语言列表从 ACTIVITY_LABELS 的成员里取，
+  // 以后再加语言不用改这个数字。
+  const blockStart = client.indexOf("const ACTIVITY_LABELS = ");
+  const blockEnd = blockStart < 0 ? -1 : client.indexOf("\n    };", blockStart);
+  assert.ok(blockStart > 0 && blockEnd > blockStart, "ACTIVITY_LABELS block not found");
+  const block = client.slice(blockStart, blockEnd);
+  const locales = [...block.matchAll(/^ {6}([a-z]{2}): \{/gm)].map((m) => m[1]);
+  assert.ok(locales.length >= 2, `unexpected locale list: ${locales.join(", ")}`);
   for (const key of ["modelSaw", "payloadTitle", "payloadEmpty", "payloadMissing", "truncatedNote", "tokensTab", "rawTab", "notInLine", "lineNote", "charsUnit"]) {
-    const found = (client.match(new RegExp("\\b" + key + ': "', "g")) ?? []).length;
-    assert.equal(found, 2, `${key} must be defined in both locales`);
+    const found = (client.match(new RegExp("\\b" + key + ": ", "g")) ?? []).length;
+    assert.equal(found, locales.length, `${key} must be defined in ${locales.join("/")}`);
   }
 });
 

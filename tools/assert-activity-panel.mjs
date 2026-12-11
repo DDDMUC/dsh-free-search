@@ -279,21 +279,58 @@ check("the two counts say what they count", () => {
   // 搜出 12 条时它会一直显示 8，看着像丢了 4 条。上限已去掉，这里只在条数
   // 确实对不上时（例如结果里有无 url 的条目被丢掉）补一句。
   assert.match(clientSrc, /record\.sources\.length !== record\.totalResults/, "the truncation note is conditional");
-  assert.match(clientSrc, /t\.savedFrom\.replace\("\{n\}"/, "the note names how many were kept");
+  assert.match(
+    clientSrc,
+    /countText\(t\.savedFrom, record\.sources\.length\)/,
+    "the note names how many were kept",
+  );
 
   // 底部的历史计数是「搜索次数」，不是来源数。带单位才不会被当成来源数。
   const histButton = clientSrc.slice(
     clientSrc.indexOf('onClick: () => setView("history")'),
     clientSrc.indexOf('onClick: () => setView("history")') + 400,
   );
-  assert.match(histButton, /t\.searchesN\.replace\("\{n\}", String\(history\.length\)\)/, "the history button counts searches with a unit");
+  // 计数走 countText：模板字符串（en/zh）和俄语的三种复数形式（函数）共用一条渲染路径。
+  assert.match(
+    histButton,
+    /countText\(t\.searchesN, history\.length\)/,
+    "the history button counts searches with a unit",
+  );
   // #202 之后：有记录时也要带着「历史」两个字和箭头，否则那一行看起来像计数。
-  assert.match(histButton, /t\.hist \+ " · " \+ t\.searchesN/, "the entry keeps the word history next to the count");
+  assert.match(histButton, /t\.hist \+ " · " \+ countText\(t\.searchesN, history\.length\)/, "the entry keeps the word history next to the count");
   assert.match(histButton, /dsfs-act-ghostGo/, "and carries a chevron so it reads as a button");
   assert.equal(clientSrc.includes("{n} 次搜索"), true, "the zh copy states the unit");
   assert.equal(clientSrc.includes("{n} searches"), true, "the en copy states the unit");
   // `from`（"个来源"）已无人使用，不该留一个悬空标签。
   assert.equal(/from:\s*"/.test(clientSrc), false, "the unused from label is gone");
+});
+
+check("countText resolves string templates and Russian plural functions", () => {
+  // en/zh keep plain "{n} …" templates; ru turns the same labels into functions so it
+  // can pick 1 / 2–4 / 5+. Both shapes go through countText, so both are asserted here:
+  // a regression in either direction would silently print "undefined" or "[object Object]".
+  const start = clientSrc.indexOf("const pluralRu");
+  assert.ok(start > 0, "the plural helper is in the client");
+  const countAt = clientSrc.indexOf("const countText", start);
+  assert.ok(countAt > start, "countText follows the plural helper");
+  const end = clientSrc.indexOf("\n", countAt);
+  const source = clientSrc.slice(start, end === -1 ? undefined : end);
+  const { countText, pluralRu } = new Function(`${source}\nreturn { countText, pluralRu };`)();
+  assert.equal(countText("{n} searches", 3), "3 searches", "a string template still interpolates");
+  assert.equal(countText("{n} 次搜索", 1), "1 次搜索", "zh keeps its template");
+  assert.equal(countText((n) => `${n} поисков`, 5), "5 поисков", "a function label is called");
+  assert.equal(countText("results", 0), "results", "a label without {n} survives untouched");
+  assert.deepEqual([0, 1, 2, 4, 5, 11, 21, 22, 25].map((n) => pluralRu(n, "поиск", "поиска", "поисков")), [
+    "поисков",
+    "поиск",
+    "поиска",
+    "поиска",
+    "поисков",
+    "поисков",
+    "поиск",
+    "поиска",
+    "поисков",
+  ]);
 });
 
 check("sources are not truncated anywhere", () => {

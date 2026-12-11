@@ -101,10 +101,10 @@ check("the input only appears while T1.5 is enabled", () => {
 
 check("the hint explains the no-fallback rule", () => {
   const zh = client.match(/browserPathHint: "([^"]+)"/)?.[1] ?? "";
-  const en = client.match(/browserPathHint: "([^"]+)"/g) ?? [];
+  const hints = (client.match(/browserPathHint: "([^"]+)"/g) ?? []).map((line) => line.slice(line.indexOf('"') + 1, line.lastIndexOf('"')));
   assert.ok(zh.includes("不再自动探测"), "the Chinese hint must say auto-detection stops");
   assert.ok(zh.includes("不会改用其它浏览器"), "the Chinese hint must say it will not switch browsers");
-  const english = en[en.length - 1] ?? "";
+  const english = hints.find((text) => /[A-Za-z]/.test(text) && !/[\u4e00-\u9fff]/.test(text)) ?? "";
   assert.ok(english.includes("only this executable"), "the English hint must say only this executable is used");
 });
 
