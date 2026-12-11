@@ -83,8 +83,8 @@ try {
   assert(/\bbrave: \[braveKey, setBraveKey\]/.test(clientSrc), "the settings page has a brave key input");
   const hints = clientSrc.split("\n").filter((line) => line.includes("keyStorageCredHint: (c) =>"));
   assert(
-    hints.length === 2 && hints.every((line) => line.includes('"brave"')),
-    "both credential hints list brave",
+    hints.length >= 2 && hints.every((line) => line.includes('"brave"')),
+    "every credential hint lists brave",
   );
 
   section("B. request shape");

@@ -44,9 +44,9 @@ check("工具段摘要与运行时文案同源", () => {
 
 check("客户端预览与服务端同一规则", () => {
   const block = client.slice(client.indexOf("const uiLangNow = resolveUiLocale(uiLang, hostLanguage);"), client.indexOf("const promptSegments = ["));
-  assert.match(block, /const toolsLang = promptToolsLang === "zh" \|\| promptToolsLang === "en"/);
+  assert.match(block, /const toolsLang = \["zh", "en", "ru"\]\.includes\(promptToolsLang\)/);
   assert.ok(
-    block.includes('localeId(uiLangNow) === "zh" ? "zh" : "en")'),
+    block.includes('["zh", "en", "ru"].includes(uiId) ? uiId : "en"'),
     "falls back to the visible UI language",
   );
 });
