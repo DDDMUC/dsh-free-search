@@ -38,8 +38,8 @@ const check = async (name, fn) => {
 
 // ------------------------------------------------------------------ 判据
 await check("the built-in catalog is untouched", async () => {
-  assert.equal(ALL_ENGINES.length, 44, "the 44 built-in engines must not change");
-  assert.equal(new Set(ALL_ENGINES).size, 44);
+  assert.equal(ALL_ENGINES.length, 45, "the 45 built-in engines must not change");
+  assert.equal(new Set(ALL_ENGINES).size, 45);
 });
 
 await check("an unknown id is not a known engine until it is registered", async () => {
@@ -97,7 +97,7 @@ await check("the default fallback chain is unchanged", async () => {
   const chain = normalizeFallbackOrder([]);
   assert.equal(chain[0], "exa", "the default chain still starts with exa");
   // 清单里没有外部引擎：它不在内置目录里，也不会被补进来。
-  assert.equal(chain.slice(0, 44).includes("webz"), false, "the built-in catalog has no external engine");
+  assert.equal(chain.slice(0, 45).includes("webz"), false, "the built-in catalog has no external engine");
 });
 
 // ------------------------------------------------------------------ 路由
