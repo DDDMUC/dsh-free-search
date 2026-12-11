@@ -112,7 +112,7 @@
 
 ### 注入的系统提示词分四段
 
-设置页第七段「提示词」管理本插件注册的系统提示词，分成四段：状态、工具、约束、结果展示。每段都有自己的翻页器，页 1 是内置英文、页 2 是内置中文，都按当前配置实时生成，不入盘，不能删也不能改；页 3 起是你自己加的页。发送时每段取你当前停的那一页，拼起来就是注入内容；四段都空则整段不注入。
+设置页第七段「提示词」管理本插件注册的系统提示词，分成四段：状态、工具、约束、结果展示。每段都有自己的翻页器，页 1 是内置英文、页 2 是内置中文、页 3 是内置俄语，都按当前配置实时生成，不入盘，不能删也不能改；页 4 起是你自己加的页。发送时每段取你当前停的那一页，拼起来就是注入内容；四段都空则整段不注入。
 
 alt="提示词四段：状态 / 工具 / 约束 / 结果展示"
 ▲ 提示词四段：状态 / 工具 / 约束 / 结果展示；页 2 是内置中文页，工具行只读
@@ -409,15 +409,15 @@ lang: zh                    # 搜索语言池/本地化（zh / en / ru …，不
 #   web_fetch（fs-quality-fetch）的 Accept-Language 同样跟随 lang，不再固定中文（#92）。
 uiLang: ""                  # 界面语言（zh / en）；未设置、空字符串或 auto 跟随 DSH 界面语言
 promptLanguage: en          # 注入给模型的系统提示词与工具描述语言（en / zh）；只翻叙述文字，工具名/参数/枚举保持英文
-# 提示词分四段：状态 / 工具 / 约束 / 结果展示。每段页 1 是内置英文、页 2 是内置中文（都不入盘），页 3 起是你写的。
+# 提示词分四段：状态 / 工具 / 约束 / 结果展示。每段页 1 是内置英文、页 2 是内置中文、页 3 是内置俄语（都不入盘），页 4 起是你写的。
 promptStatePages: []
 promptStateIndex: 0
 promptToolsPages: []
 promptToolsIndex: 0
 promptConstraintsPages: []
 promptConstraintsIndex: 0
-promptDisplayPages: []       # 第四段「结果展示」的用户页；页 1/2 是内置英文/中文
-promptDisplayIndex: 0        # 当前注入第几页（0 = 内置英文，1 = 内置中文，2+ = 你的页）
+promptDisplayPages: []       # 第四段「结果展示」的用户页；页 1/2/3 是内置英文/中文/俄语
+promptDisplayIndex: 0        # 当前注入第几页（0 = 内置英文，1 = 内置中文，2 = 内置俄语，3+ = 你的页）
 promptToolsLang: ""          # the language of the tool lines, zh or en; empty follows promptLanguage
 promptToolsLang: ""          # 工具段那句话的语言，zh 或 en；留空跟随 promptLanguage
 disabledTools: []           # 关掉的工具不再注册（例如 [domain_search]），schema 一并从上下文消失
@@ -959,7 +959,7 @@ This plugin solves exactly that: multiple free engines plus automatic fallback, 
 
 ### The prompt has three segments
 
-The seventh section is split into state, tools and constraints. Each has its own pager: page 1 is the built-in English page and page 2 the built-in Chinese one, both generated from the current config, never stored, and neither deletable nor editable; page 3 onwards is yours. What gets sent is the current page of each segment, joined; when all three are empty nothing is injected.
+The seventh section is split into state, tools and constraints. Each has its own pager: pages 1–3 are the built-in English, Chinese and Russian pages, all generated from the current config, never stored, and none of them deletable or editable; page 4 onwards is yours. What gets sent is the current page of each segment, joined; when all three are empty nothing is injected.
 
 <img src="https://raw.githubusercontent.com/DDDMUC/dsh-free-search/master/assets/ui-prompt.png" alt="Prompt segments: state, tools and constraints" width="100%" />
 <sub>▲ Three prompt segments: state / tools / constraints; page 2 is the built-in Chinese page, tool lines are read only</sub>
@@ -1260,8 +1260,8 @@ lang: zh                    # search language pools / localization (zh / en / ru
 uiLang: ""                  # UI language (zh / en); missing, empty or auto = follow DSH locale
 promptLanguage: en          # language of the system prompt section and tool descriptions (en / zh); prose only - tool names, params and enums stay English
 # The prompt has three segments: state, tools, constraints. In each one page 1 is the
-# built-in English page and page 2 the built-in Chinese one (neither is stored);
-# page 3 onwards is yours.
+# built-in English page, page 2 the built-in Chinese one and page 3 the built-in Russian
+# one (none is stored); page 4 onwards is yours.
 promptStatePages: []
 promptStateIndex: 0
 promptToolsPages: []

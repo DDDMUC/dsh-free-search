@@ -35,8 +35,8 @@ check("工具段没有这句话（它没有内置页）", () => {
 });
 
 check("文案本身没变", () => {
-  assert.match(client, /promptHint: "第 1 页和第 2 页无法编辑和删除，其余页可自由编辑。"/);
-  assert.match(client, /promptHint: "Pages 1 and 2 cannot be edited or deleted; the rest are yours to edit."/);
+  assert.match(client, /promptHint: "内置语言页无法编辑和删除，其余页可自由编辑。"/);
+  assert.match(client, /promptHint: "The built-in language pages cannot be edited or deleted; the rest are yours to edit."/);
 });
 
 console.log(`OK: ${checks} segment hint checks passed`);
