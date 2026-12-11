@@ -388,6 +388,64 @@ await check("slash options use UI locale and selecting an engine only writes pro
   await r.close();
 });
 
+await check("a save writes only the fields that changed", async () => {
+  const allowed = ["bing", "brave", "wikipedia"];
+  const f = fixture({
+    value: {
+      provider: "auto",
+      allowedEngines: allowed,
+      zhPool: ["bing", "wikipedia"],
+      enPool: ["brave"],
+      multiMaxEngines: 6,
+      multiMinSources: 2,
+      multiMaxResults: 40,
+      platforms: ["github", "reddit"],
+    },
+  });
+  const r = await render(f);
+  await act(async () => selectLanguage(r.card).props.onChange({ target: { value: "zh" } }));
+  await act(async () => saveButton(r.card).props.onClick());
+  const mutation = f.mutations[f.mutations.length - 1];
+  assert.ok(mutation, "the save must reach the bridge");
+  const paths = mutation.ops.map((op) => op.path[0]);
+  assert.ok(paths.includes("uiLang"), "the field the user changed is written");
+  for (const path of ["provider", "allowedEngines", "zhPool", "enPool", "multiMaxEngines", "multiMinSources", "multiMaxResults", "platforms"]) {
+    assert.ok(!paths.includes(path), `${path} must not be rewritten when it did not change`);
+  }
+  assert.deepEqual(f.config.allowedEngines, allowed);
+  assert.equal(f.config.provider, "auto");
+  assert.deepEqual(f.config.zhPool, ["bing", "wikipedia"]);
+  assert.equal(f.config.multiMaxEngines, 6);
+  // A second save with no edits must not rewrite the document at all.
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const count = f.mutations.length;
+  await act(async () => saveButton(r.card).props.onClick());
+  assert.equal(f.mutations.length, count, "a save without edits must not rewrite the document");
+  await r.close();
+});
+
+await check("a stale settings page does not overwrite external edits", async () => {
+  const f = fixture({ value: { provider: "auto", allowedEngines: ["bing", "brave"], zhPool: ["bing"], multiMaxEngines: 6 } });
+  const r = await render(f);
+  // Simulate a profile patch edited while the settings page stayed open.
+  f.config.allowedEngines = ["exa", "tavily"];
+  f.config.zhPool = ["exa"];
+  f.config.multiMaxEngines = 3;
+  f.config.provider = "multi";
+  await act(async () => selectLanguage(r.card).props.onChange({ target: { value: "zh" } }));
+  await act(async () => saveButton(r.card).props.onClick());
+  const paths = f.mutations[f.mutations.length - 1].ops.map((op) => op.path[0]);
+  assert.ok(paths.includes("uiLang"), "the real edit is still written");
+  for (const path of ["allowedEngines", "zhPool", "multiMaxEngines", "provider"]) {
+    assert.ok(!paths.includes(path), `${path} came from the stale page and must not be written`);
+  }
+  assert.deepEqual(f.config.allowedEngines, ["exa", "tavily"], "the external allowlist survives");
+  assert.deepEqual(f.config.zhPool, ["exa"], "the external pool survives");
+  assert.equal(f.config.multiMaxEngines, 3, "the external ceiling survives");
+  assert.equal(f.config.provider, "multi", "the external provider survives");
+  await r.close();
+});
+
 await check("missing service falls back safely and late injection/disposal stays reactive", async () => {
   const f = fixture({ locale: false, browser: "zh-TW" });
   const r = await render(f);
@@ -578,11 +636,10 @@ for (const active of ["en", "zh"]) {
       assert.equal(fallbackField().findAllByProps({ className: "dshfs-hint dshfs-filterEmpty" }).length, 1, "an empty filtered list must say it is empty");
       await act(async () => boxIn(fallbackField()).props.onChange({ target: { value: "" } }));
 
-      // The filter must not leak into what gets saved. The chain saves the whole
-      // catalog, so compare its head: filtering must not reorder anything.
+      // The filter must not leak into what gets saved: the chain is a draft-only
+      // view, and a save with no edits writes nothing back.
       await act(async () => saveButton(r.card).props.onClick());
-      assert.deepEqual(Array.from(f.config.fallbackOrder).slice(0, initial.length), initial, "filtering did not reorder the chain");
-      assert.equal(f.config.fallbackOrder.length, 44, "the chain always saves every engine");
+      assert.deepEqual(Array.from(f.config.fallbackOrder), initial, "filtering does not rewrite the chain");
       for (const key of ["zhPool", "enPool"]) assert.deepEqual(Array.from(f.config[key]), initial);
     } finally { await r.close(); }
   });
