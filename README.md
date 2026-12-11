@@ -97,6 +97,7 @@
 - **网页设置页** —— 引擎切换 + API key 配置（UI 中 key 脱敏显示「已配置」）+ 中英文切换；入口在左侧「插件」页的组件行配置（`plugins.row.config`，DSH 0.2.1-rc.2+）。远程访问（VPS / 反向代理 / 自定义域名）下也能用：桥接接口沿用宿主的 Host 围栏，`--trusted-host` 与 `--public-url` 声明的地址会放行（#84）。
 - **侧栏入口可关闭** —— 默认在左侧栏显示「免费搜索」；设置页关闭后写入配置并持久化，重启仍隐藏；隐藏时可用 `/free-search` 命令或插件页打开。
 - **斜杠命令可关闭** —— 默认注册 `/free-search-engine` 和 `/free-search`；设置页关闭 `slashCommands` 后两个命令都不再注册，设置仍在插件页，提示词也改为让模型参考插件设置。适合只想给 agent 用搜索工具的场景。
+- **搜索强度（#69 第一步）** —— 设置页新增「搜索强度」四档：跟随现有设置（默认）· Fast 单引擎 · Balanced 单引擎（暂同 Fast）· Deep 多引擎。它只决定走单引擎还是多引擎，不改变 multi 内部细节；点名了具体引擎时档位不生效。Deep 的并发上限沿用下面「Multi 执行档位」的数字，没填时默认 6。默认档位下行为与升级前完全一致。
 - **优先使用免 key 档（可选）** —— 默认配了 key 的引擎一律用 key。设置页打开 `keylessFirst` 后，Exa / Tavily / Keenable / Firecrawl / Parallel / AnySearch / You.com 先走免 key 档，只有它限流、额度用尽、要求鉴权或网络失败时才改用 key（同一次请求内重试一次）；免 key 档失败后会休息一段时间（上限 45 分钟），期间直接用 key。适合 key 按量计费、想把它留作后备的场景。
 - **搜索动态面板 · 模型收到的** —— 右侧栏「搜索动态」记录每次搜索的引擎、耗时和来源；记录卡上的「模型收到的 10 / 37」点进去，能逐字节看到这次调用真正交给模型的文本。这个数字很关键：一次 `web_search` 合并多个查询时，面板列出的来源里通常只有一部分进了上下文，其余被引擎预算、跨引擎去重或渲染上限丢掉了。来源逐条可展开，进了的显示模型读到的那一行（标题 + 链接 + 摘要），没进的标灰并说明原因。文本按调用单独存（单条上限 8000 字符、全局 2.5MB），只有插件自己记录过的搜索才存，`read` / `write` / `pwsh` 之类的结果一律不落。
 - **记录可以关，也有天花板** —— 搜索记录写在 `~/.dsh/free-search-activity.json`，「模型收到的」正文写在 `~/.dsh/free-search-payloads.json`（两个文件同一个开关），重启后还能回看；设置页可以关掉（面板关掉时也自动停，因为那份文件唯一的读者就是面板）。上限是每会话 500 条、全局 2000 条 / 2MB，超过 30 天的自动清理。存储是 NDJSON：**一条记录追加一行**，写盘代价跟历史总量无关；攒到一定行数或体积才压缩一次。写入异步、250ms 合并，不会卡住搜索本身。
@@ -655,7 +656,7 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 | `assert-serp-engines.mjs` | HTML 搜索页家族：注册表不变式、时间过滤声明、默认不进 auto 与回退链、显式入池才生效、四个解析器的内联 fixture、反爬识别与文本清洗 | `node tools/assert-serp-engines.mjs`（32） |
 | `assert-engines.mjs` | 引擎清单 / 免费引擎口径 / 语言分池路由 / 池配置字段 / 知乎 URL 剥 utm / `deepseek-tools` 接线与 snippetCap 放宽 / `outcrawl` 与 `specstream` 显式专用注册点 | `node tools/assert-engines.mjs`（89） |
 | `assert-blocked-domains.mjs` | 域名黑名单：解析、匹配、收口，且前后端清洗同口径 | `node tools/assert-blocked-domains.mjs`（69） |
-| `assert-multi-policy.mjs` | multi 执行策略：并发上限是天花板 / 目标成功源非硬下限 / 凭据资格在上限之前分流 / **Fast·Balanced·Deep 档位** | `node tools/assert-multi-policy.mjs`（146） |
+| `assert-multi-policy.mjs` | multi 执行策略：并发上限是天花板 / 目标成功源非硬下限 / 凭据资格在上限之前分流 / **Multi 的 Fast·Balanced·Deep 预设** / **搜索强度档位**（off·fast·balanced·deep，只有 deep 走多引擎、点名引擎不被覆盖、生效上限进缓存 key） | `node tools/assert-multi-policy.mjs`（201） |
 | `assert-multi-limit.mjs` | multi 结果上限（#109）：默认 20 / 硬上限 100 / 配置归一化、单次 maxResults 受上限约束、工具参数与本段提示词写明生效上限、设置页字段与保存 | `node tools/assert-multi-limit.mjs`（6） |
 | `assert-maintenance.mjs` | 维护面：CI 在 Node 22/24 跑全部断言并过打包闸门、发布脚本会 bump / 校验 / 打 tag / 可发布、恢复官方 provider 的桥接与设置页按钮 | `node tools/assert-maintenance.mjs`（4） |
 | `assert-engine-modules.mjs` | 引擎分层：实现文件存在且被 index 引用、引擎函数已迁出 index、设置页引擎 id 与服务端清单一致、清单覆盖 44 个引擎且免费/按次标记正确、index 不引用引擎私有名 | `node tools/assert-engine-modules.mjs`（6） |
