@@ -112,6 +112,31 @@ await check("custom endpoint works without API key and sends configured model", 
   );
 });
 
+await check("the attribution header is sent to Perplexity but never to a custom gateway", async () => {
+  const reply = () => new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+
+  // 官方域名才带归因头（#207）。第三方网关是别人的服务，不该看到插件名。
+  let official = null;
+  await withFetch(
+    async (_url, init) => {
+      official = init.headers;
+      return reply();
+    },
+    () => searchPerplexity("q", 3, "pplx-test"),
+  );
+  assert.equal(official["x-pplx-integration"], "dsh-free-search");
+
+  let custom = null;
+  await withFetch(
+    async (_url, init) => {
+      custom = init.headers;
+      return reply();
+    },
+    () => searchPerplexity("q", 3, "", { baseUrl: "http://127.0.0.1:8787/v1" }),
+  );
+  assert.equal(custom["x-pplx-integration"], undefined);
+});
+
 await check("extractPerplexitySources merges structured citations, annotations, grounding chunks, and content links without duplicates", () => {
   const sources = extractPerplexitySources({
     citations: ["https://example.org/one?utm_medium=referral", { url: "https://example.org/two", title: "Two" }],
