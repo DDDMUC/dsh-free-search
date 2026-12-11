@@ -99,7 +99,7 @@
 - **斜杠命令可关闭** —— 默认注册 `/free-search-engine` 和 `/free-search`；设置页关闭 `slashCommands` 后两个命令都不再注册，设置仍在插件页，提示词也改为让模型参考插件设置。适合只想给 agent 用搜索工具的场景。
 - **优先使用免 key 档（可选）** —— 默认配了 key 的引擎一律用 key。设置页打开 `keylessFirst` 后，Exa / Tavily / Keenable / Firecrawl / Parallel / AnySearch / You.com 先走免 key 档，只有它限流、额度用尽、要求鉴权或网络失败时才改用 key（同一次请求内重试一次）；免 key 档失败后会休息一段时间（上限 45 分钟），期间直接用 key。适合 key 按量计费、想把它留作后备的场景。
 - **搜索动态面板 · 模型收到的** —— 右侧栏「搜索动态」记录每次搜索的引擎、耗时和来源；记录卡上的「模型收到的 10 / 37」点进去，能逐字节看到这次调用真正交给模型的文本。这个数字很关键：一次 `web_search` 合并多个查询时，面板列出的来源里通常只有一部分进了上下文，其余被引擎预算、跨引擎去重或渲染上限丢掉了。来源逐条可展开，进了的显示模型读到的那一行（标题 + 链接 + 摘要），没进的标灰并说明原因。文本按调用单独存（单条上限 8000 字符、全局 2.5MB），只有插件自己记录过的搜索才存，`read` / `write` / `pwsh` 之类的结果一律不落。
-- **记录可以关，也有天花板** —— 搜索记录写在 `~/.dsh/free-search-activity.json`，重启后还能回看；设置页可以关掉（面板关掉时也自动停，因为那份文件唯一的读者就是面板）。上限是每会话 500 条、全局 2000 条 / 2MB，超过 30 天的自动清理。存储是 NDJSON：**一条记录追加一行**，写盘代价跟历史总量无关；攒到一定行数或体积才压缩一次。写入异步、250ms 合并，不会卡住搜索本身。
+- **记录可以关，也有天花板** —— 搜索记录写在 `~/.dsh/free-search-activity.json`，「模型收到的」正文写在 `~/.dsh/free-search-payloads.json`（两个文件同一个开关），重启后还能回看；设置页可以关掉（面板关掉时也自动停，因为那份文件唯一的读者就是面板）。上限是每会话 500 条、全局 2000 条 / 2MB，超过 30 天的自动清理。存储是 NDJSON：**一条记录追加一行**，写盘代价跟历史总量无关；攒到一定行数或体积才压缩一次。写入异步、250ms 合并，不会卡住搜索本身。
 
 <img src="https://raw.githubusercontent.com/DDDMUC/dsh-free-search/master/assets/ui-apikeys.png" alt="全局回退优先级与每引擎 API key" width="100%" />
 <sub>▲ 全局回退优先级：每行一个引擎，右侧填该引擎的 API key（已配置会脱敏显示）</sub>
@@ -715,6 +715,7 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 | `assert-proxy-wiring.mjs` | 搜索代理的接线回归（#155）：绕过 `searchOnce` 的入口（`runEngineTest` / `runMultiSearch` / 设置页测试 bridge）自己写活动值、统一出口挂「现读配置」的兜底 resolver、活动值优先于 resolver、配置为空仍直连、resolver 抛错时降级为直连而不是崩溃、`proxyFetch` 在没人写过活动值时不忽略配置的代理 | `node tools/assert-proxy-wiring.mjs`（7） |
 | `assert-fetch-alpn.mjs` | #162：https 每一跳都声明 `ALPNProtocols: ["http/1.1"]`（只此一个，不带 h2——响应按 HTTP/1.1 解析）、http 目标不声明、按重定向目标的协议逐跳判断、browser 层被跳过时 errors 里写明原因、两个 HTML 返回点都经过瘦身 | `node tools/assert-fetch-alpn.mjs`（7） |
 | `assert-fetch-html-slim.mjs` | #161：`slimHtml()` 去掉 style/script/noscript/template/注释、只清超长 base64 `data:`（短图标保留）、普通页面逐字节不变、幂等、大小写与跨行标签、构造一个 260 KB 内联 CSS 的页面后同样 200,000 字符预算下正文确实在 | `node tools/assert-fetch-html-slim.mjs`（9） |
+| `assert-extract-main.mjs` | 可选正文抽取（#204）：嵌套导航删干净且不留残标签、class 命中噪声但装着正文的容器不误删、article / main / body 的回退顺序、短页面返回 null、代码块与表格保留、未闭合标签不抛、注释与 doctype 丢弃、`conversation` 不被当成 `nav`、默认 `off` 且 T1 与 T1.5 共用同一开关、设置卡片往返 | `node tools/assert-extract-main.mjs`（11） |
 | `assert-browser-path.mjs` | T1.5 浏览器路径（#160）：留空仍走内置候选表、纯空格等同空值、自定义路径原样使用、路径不存在时不回落到其它浏览器、探测缓存随配置失效、provider 收到的是配置值而非硬编码、配置项默认空、设置页能完整读写、输入框只在 T1.5 开启时出现、中英文提示都写明不回落规则 | `node tools/assert-browser-path.mjs`（9） |
 | `assert-control-chrome.mjs` | 字段标题与复选框外观：标题字号/字重要高于正文、复选框由样式绘制（`appearance:none` + CSS 勾）、不确定态有独立横线、聚焦有描边、深浅色都覆盖、分组自动换行、全选不拉满整行、工具行复选框不再固定 150px | `node tools/assert-control-chrome.mjs`（9） |
 | `assert-checkbox-labels.mjs` | 复选框不再重复标签：左侧栏入口 / 斜杠命令 / 免 key 优先三项各只出现一次标签、标签位于复选框同一行、其它输入类字段仍保留独立标题 | `node tools/assert-checkbox-labels.mjs`（5） |
@@ -749,7 +750,7 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 | `assert-weather-contract.mjs` | `weather` 工具输出 schema 契约（缺字段裁剪、英文输出、空 geocode 抛错） | `node tools/assert-weather-contract.mjs`（11） |
 | `assert-killtree-win32.mjs` | Windows 子进程树终止（#74）：不再依赖 `taskkill` | `node tools/assert-killtree-win32.mjs`（8） |
 | `assert-killtree-portable.mjs` | 跨平台 `killTree` 便携版契约 | `node tools/assert-killtree-portable.mjs`（5） |
-| `assert-browser-guard.mjs` | T1.5 浏览器防护：全部请求经本地代理、CDP 逐条拒绝、重定向失败时不返回正文、地址只解析一次、非 HTTP(S) 与回环目标拒绝、Fake-IP 仅在配置时放行 | `node tools/assert-browser-guard.mjs`（22） |
+| `assert-browser-guard.mjs` | T1.5 浏览器防护：全部请求经本地代理、CDP 逐条拒绝、重定向失败时不返回正文、地址只解析一次、非 HTTP(S) 与回环目标拒绝、Fake-IP 仅在配置时放行 | `node tools/assert-browser-guard.mjs`（Linux 38） |
 | `assert-parallel-mcp.mjs` | Parallel MCP 引擎：25 s 超时/调用方取消覆盖**响应体读取**、共享 SSE 解析器（通知/多行帧）、6 类错误路径、REST 精确时间过滤 | `node tools/assert-parallel-mcp.mjs`（15） |
 | `assert-output-language.mjs` | 语言分支（#92）：`searchLanguage` 支持 zh/en/ja/ru/de/es/fr/ko 其余回退 en、`outputLanguage` 只输出 zh/en、天气文案 zh/en/ja（其它回退英文，含 WMO 描述与正文）、置信度说明随语言、失败备注随语言 | `node tools/assert-output-language.mjs`（10） |
 | `assert-uncertainty.mjs` | 输出契约：0/1 源为 low、2 源与同站为 medium、3 个不同域为 high、时间过滤无日期、失败备注、聚合站提示 | `node tools/assert-uncertainty.mjs`（8） |
@@ -777,7 +778,7 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 | `assert-firecrawl-keyless.mjs` | Firecrawl keyless 出口判定：403 + VPN/proxy 文案才算拒绝、普通 403 与 401/429/500 不算、冷却初始未触发 | `node tools/assert-firecrawl-keyless.mjs`（5） |
 | `assert-fetch-charset.mjs` | 抓取编码（#88）：`charset=gbk` / `gb2312` 按声明解码、无声明时嗅探 `<meta charset>` 与 http-equiv 形式、默认 UTF-8、未知 label 兜底 UTF-8 不抛错 | `node tools/assert-fetch-charset.mjs`（6） |
 | `assert-fetch-abort.mjs` | 抓取中断（#87）：压缩响应中途断连必须 reject（不再永久 pending）、明文断连同样 reject、abort 能打断停滞的 gzip 流、complete 响应与重定向仍正常 | `node tools/assert-fetch-abort.mjs`（6） |
-| `assert-fetch-proxy.mjs` | 抓取层代理：`http_proxy` / `https_proxy` / `all_proxy` / `no_proxy` 解析（大小写与小写优先、空值视为未设置）、`NO_PROXY` 的域名 / `host:port` / `*` 匹配、loopback 恒直连、环境里的 `socks5://` 忽略、设置页代理优先于环境变量且清空后回退、`socks5` 设置值被判为不可用而不是静默直连、诊断串给出实际代理并给凭据打码、`CONNECT` 隧道握手与 `Proxy-Authorization`、代理拒绝与提前断连不挂起、有 agent 时重定向每一跳仍过 SSRF 校验、浏览器 tier 的 `--proxy-server`、`browserProxy` 三档（system / direct / follow）各自生成的参数、`--no-proxy-server` 不与 `--proxy-server` 同时出现、报错分开写抓取代理与浏览器出口 | `node tools/assert-fetch-proxy.mjs`（19） |
+| `assert-fetch-proxy.mjs` | 抓取层代理：`http_proxy` / `https_proxy` / `all_proxy` / `no_proxy` 解析（大小写与小写优先、空值视为未设置）、`NO_PROXY` 的域名 / `host:port` / `*` 匹配、loopback 恒直连、环境里的 `socks5://` 忽略、设置页代理优先于环境变量且清空后回退、`socks5` 设置值被判为不可用而不是静默直连、诊断串给出实际代理并给凭据打码、`CONNECT` 隧道握手与 `Proxy-Authorization`、代理拒绝与提前断连不挂起、有 agent 时重定向每一跳仍过 SSRF 校验、浏览器 tier 的 `--proxy-server`、`browserProxy` 三档（system / direct / follow）各自生成的参数、`--no-proxy-server` 不与 `--proxy-server` 同时出现、报错分开写抓取代理与浏览器出口 | `node tools/assert-fetch-proxy.mjs`（20） |
 | `assert-fetch-proxy-config.mjs` | 抓取代理的接线（#197）：`fetchProxy` / `fetchUsesSearchProxy` 两个键存在且沿用开关默认关、优先序是显式值 > 沿用 `searchProxy` > 环境变量、三个入口都写活动值、设置卡片双向读写两个控件、文案说明 socks5 会被拒绝 | `node tools/assert-fetch-proxy-config.mjs`（8） |
 | `assert-bridge-access.mjs` | 桥接 Host 围栏（#84）：loopback 放行、remote peer 打 loopback Host 拒绝、`--trusted-host`（无端口匹配任意端口 / 带端口精确匹配）、`--public-url`、绑定地址、跨站与异源拒绝、connection 鉴权委托与 fail-closed、设置客户端按 `document.baseURI` 解析子路径 | `node tools/assert-bridge-access.mjs`（14） |
 | `assert-provider-takeover.mjs` | provider 接管：旧属性 API 与 rc.2 的 `config.*` ref 两套兼容、`settings.mutate(web)` 单批写入、显式指定的 provider 不被抢占、`fetchProviderTakeover: false` 时保留显式 `http`、`fetchProviderForce` 抢回 `deepseek-fetch-api` 且不动搜索、开关打开时保存设置即补接管（关闭时不动 web）、describe 噪声不误报、嵌套 config 变化与 web 重建分别成行、关闭 DSH 搜索开关后重新接管（`deepseek-search-api` / `deepseek-official` 均视为官方默认）、apply 重入/重复注册不再中断、重复日志去重 | `node tools/assert-provider-takeover.mjs`（25） |
@@ -786,8 +787,20 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 
 > 配置卡片挂在左侧「插件」页的 `plugins.row.config` 行配置插槽（dsh 自带），配置读写走插件自建 bridge，**不依赖 dsh-web-ui**，插件可独立使用。
 
-### 代理说明（国内用户）
+### 抓取正文抽取（可选）
 
+`web_fetch` / `research` 的 T1 直连与 T1.5 浏览器拿到的是整页 HTML：导航、侧栏、页脚、评论区都会一起交给宿主转 Markdown，既占 token，也可能把正文尾部挤出截断预算。
+
+设置页打开 **「抓取时提取正文」**（`extract: "simple"`）后，`slimHtml()` 之后会再做一次正文识别：
+
+- 优先 `<article>` / `<main>`，没有就退回 `<body>`；剔除导航、侧栏、页脚、评论、推荐位
+- 解析器是栈式的，不是在 HTML 字符串上跑正则 —— 嵌套容器不会漏删，也不会留下残标签
+- 抽出来不足 300 字符、结构异常或抛错 → 原样返回未抽取的内容，最坏等于没开
+- **默认关闭**。论坛、多栏布局、需要完整结构的页面建议保持关闭
+
+这一层是零依赖的手写实现（`lib/html_extract.js`），不引入 readability 之类的外部包。
+
+### 代理说明（国内用户）
 本插件有两条独立的出网路径，代理由两处设置分别控制：
 
 1. **搜索**（`web_search` / `multi_search` / `advanced_search` / `platform_search` / `video_search` 等）走 `globalThis.fetch`（undici），是否代理由 undici 的全局 dispatcher 决定 → 设置页 **搜索代理**（`searchProxy`），支持 `http` / `https` / `socks5`。
@@ -810,14 +823,13 @@ export NO_PROXY=localhost,127.0.0.1,::1    # 可选
 ```
 
 - 抓取层只支持 `http://` / `https://` 代理（可带 Basic 认证）。它的隧道没有 SOCKS 客户端，所以 `socks5://` 在抓取层**会明确报错并说明原因**，不会静默降级成直连（这正是 #197 里最难查的那种情况）。
-- **无头浏览器（T1.5）有它自己的第四种代理来源**：不传参数时 Chromium 会读桌面 / 系统代理 —— KDE 的 `~/.config/kioslaverc`、GNOME 的 GSettings、Windows 的系统代理、macOS 的网络设置。这跟上面的抓取代理是两回事，所以设置页单独给了一项「浏览器层的代理」：**跟随系统**（默认，保持原行为）/ **强制直连** / **跟随抓取代理**（没配就直连）。容器和 CI 上没有桌面代理，默认档就是直连，行为会跟桌面机不一样 —— 需要一致时选后两档（#201）。
-- 浏览器的 `--proxy-server` **不遵守 `no_proxy`**：这一层从来就没有按域名绕过，只有 T1 直连和云端 tier 会看那套规则。
+- **无头浏览器（T1.5）的出口**：**跟随代理环境变量**（默认，沿用配置值 `system`）/ **强制直连** / **跟随抓取代理**（优先用设置页地址，再读环境变量）。原来的桌面代理与 PAC 不再交给浏览器直接读取；如果只在系统界面配置了代理，请改在抓取代理中填写并选择「跟随抓取代理」。两个非强制直连的设置都由本地代理按每一跳应用 `NO_PROXY`。
 - `http://` 目标同样走代理：隧道建立后直接用明文 socket，不会对不支持 TLS 的站点叠一层 TLS 握手。
-- **无头浏览器的出口在启动前就定死**：T1.5 不是把 URL 交给 `--dump-dom` 自行解析，而是先起一个只监听 `127.0.0.1` 的临时 HTTP 代理，用 `--proxy-server=<该代理>` + `--proxy-bypass-list=<-loopback>` 把浏览器的 HTTP(S) 流量全部圈进去。每一跳（含重定向与子资源）先解析、校验地址，再连到校验过的那个 IP，不会二次解析域名；回环 / 私网 / 链路本地 / 组播一律拒绝，即使写进「额外允许的网段」也一样；`data:` / `blob:` 子资源和 `about:blank` 放行，非 HTTP(S) 的文档导航直接失败。任何一次检查出错都按失败关闭处理，浏览器这一层不会「未检查就返回正文」（`tools/assert-browser-guard.mjs`）。
+- **无头浏览器的出口在启动前就定死**：T1.5 不是把 URL 交给 `--dump-dom` 自行解析，而是先起一个只监听 `127.0.0.1` 的临时 HTTP 代理，用 `--proxy-server=<该代理>` + `--proxy-bypass-list=<-loopback>` 把浏览器的 HTTP(S) 流量全部圈进去。每一跳（含重定向与子资源）由代理解析、校验地址，再连到校验过的那个 IP，建连不重新解析域名；回环 / 私网 / 链路本地 / 组播一律拒绝，即使写进「额外允许的网段」也一样；`data:` / `blob:` 子资源和 `about:blank` 放行，非 HTTP(S) 的文档导航直接失败。任何一次检查出错都按失败关闭处理，浏览器这一层不会「未检查就返回正文」。DevTools 只通过进程管道连接，浏览器沙箱不可用就跳过这一层（`tools/assert-browser-guard.mjs`）。
 - loopback 地址（`localhost`、`127.0.0.1`、`::1`、`127.0.0.0/8`）恒直连；`no_proxy` 对设置页填的代理同样生效。
 - `NO_PROXY` 支持逗号分隔的域名、`host:port` 与 `*`。
 - 走代理时域名由代理端解析，`lookup` 钩子失效；因此重定向的每一跳都会先显式过一遍 SSRF 校验，`allowFakeIpCidrs` 等设置继续生效。
-- 抓取全挂时的报错会把两层分开写：`fetch proxy: none` 是抓取层没走代理，`browser egress: system` 表示浏览器层交给了系统 / 桌面代理，`direct (forced)` 则是被设置强制直连。凭据一律打码。
+- 抓取全挂时的报错会把两层分开写：`fetch proxy: none` 是抓取层没走代理，`browser egress: environment proxy` 表示浏览器层选择了环境变量里的代理，`direct (forced)` 则是被设置强制直连。凭据一律打码。
 - 代理不可达时按原有逻辑降级到云端 tier，错误信息里会带 `proxy <host> refused CONNECT ...` 之类的具体原因。
 - 不依赖 Node 24 的 `NODE_USE_ENV_PROXY`，Node ≥ 22 即可；该变量只影响 undici 那条路径。
 
@@ -1482,6 +1494,8 @@ The `tools/` directory includes a lightweight, zero-dependency switcher:
 
 Restart `dsh web` after switching to apply changes.
 
+> T1.5 starts Chromium with a guarded local proxy and a private DevTools pipe. The stored `system` mode now reads proxy environment variables, not desktop proxy settings or PAC; `follow` uses the configured fetch proxy first. The browser sandbox remains enabled; rendering falls through if the browser cannot start safely.
+
 #### Offline self-check assertions (`tools/`)
 
 **One hundred and twenty-three** zero-dependency assertion scripts ship with the repo (**1525 assertions** total)
@@ -1530,7 +1544,7 @@ Restart `dsh web` after switching to apply changes.
 | `assert-weather-contract.mjs` | `weather` output schema contract (field pruning, English output, empty geocode throws) | `node tools/assert-weather-contract.mjs` (11) |
 | `assert-killtree-win32.mjs` | Windows process-tree termination (#74): no longer relies on `taskkill` | `node tools/assert-killtree-win32.mjs` (8) |
 | `assert-killtree-portable.mjs` | portable `killTree` contract | `node tools/assert-killtree-portable.mjs` (5) |
-| `assert-browser-guard.mjs` | T1.5 browser guard: every request through the local proxy, CDP rejection per request, no DOM after a blocked redirect, single address resolution, non-HTTP(S) and loopback targets refused, Fake-IP only when configured | `node tools/assert-browser-guard.mjs` (22) |
+| `assert-browser-guard.mjs` | T1.5 browser guard: every request through the local proxy, CDP rejection per request, no DOM after a blocked redirect, single address resolution, non-HTTP(S) and loopback targets refused, Fake-IP only when configured | `node tools/assert-browser-guard.mjs` (38 on Linux) |
 | `assert-parallel-mcp.mjs` | Parallel MCP engine: the 25 s timeout / caller abort covers the **body read**, shared SSE parser (notifications, multiline frames), six error paths, REST precise time filtering | `node tools/assert-parallel-mcp.mjs` (15) |
 | `assert-output-language.mjs` | language branches (#92): `searchLanguage` passes zh/en/ja/ru/de/es/fr/ko through and falls back to en, `outputLanguage` only returns zh/en, weather text has zh/en/ja (WMO descriptions and body; others fall back to English), and both confidence and failure notes follow the language | `node tools/assert-output-language.mjs` (10) |
 | `assert-uncertainty.mjs` | output contract: 0/1 source is low, two sources or a single site is medium, three distinct domains is high, time filter without dates, failure notes, aggregator caveat | `node tools/assert-uncertainty.mjs` (8) |

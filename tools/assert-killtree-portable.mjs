@@ -37,7 +37,7 @@ const prevHandler = process.listeners("uncaughtException");
 process.removeAllListeners("uncaughtException");
 process.on("uncaughtException", (e) => { uncaught.push(e); });
 
-const lib = src.match(/const killTree = \(\) => \{[\s\S]*?\n    \};/);
+const lib = src.match(/^([ \t]+)const killTree = \(\) => \{[\s\S]*?^\1\};/m);
 assert(!!lib, "能从线上文件里抠出 killTree（形状未变）");
 
 // 用真实 detached 子进程组当替身：组内含两个 sleep，模拟浏览器 + 渲染子进程

@@ -79,9 +79,14 @@ await check("a skipped browser tier still explains itself", async () => {
 
 await check("both HTML return points slim the body before the host truncates it", async () => {
   // #161 与这里共用同一次改动：HTML 结果必须先瘦身。
-  // 直接点击与浏览器层都必须调用 slimHtml（或复用已算好的 slim 变量）。
-  assert.match(source, /content: stripLoneSurrogates\(slimHtml\(r\.text\)\)/, "the direct tier slims before returning");
-  assert.match(source, /content: stripLoneSurrogates\(slimHtml\(html\)\)/, "the browser tier slims too");
+  // #204 之后瘦身结果先落到 slim 变量，再（可选）过正文抽取，最后统一 strip。
+  assert.match(source, /const slim = slimHtml\(r\.text\)/, "the direct tier slims before returning");
+  assert.match(source, /const slim = slimHtml\(html\)/, "the browser tier slims too");
+  assert.equal(
+    (source.match(/content: stripLoneSurrogates\(body\)/g) ?? []).length,
+    2,
+    "both return points hand the slimmed body to the host",
+  );
   // 层的走留仍按原始长度：瘦身后的长度不是"这一层有没有拿到页面"的判据。
   assert.match(source, /r\.text\.length >= T1_MIN_CHARS/, "the tier gate keeps using the raw length");
 });

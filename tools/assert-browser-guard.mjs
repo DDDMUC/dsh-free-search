@@ -9,7 +9,10 @@
 // Run: node tools/assert-browser-guard.mjs
 import assert from "node:assert/strict";
 import http from "node:http";
-import { readFileSync } from "node:fs";
+import { PassThrough } from "node:stream";
+import { browserDumpDom, createCdpPipe } from "../lib/browser_dump.js";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSafeBrowserProxy } from "../lib/browser_proxy.js";
@@ -75,6 +78,99 @@ try {
 } finally {
   await guarded?.close().catch(() => {});
   await new Promise((resolve) => server.close(resolve));
+}
+
+// Exercise the real pipe transport without network access or a real browser.
+assert.match(dump, /--remote-debugging-pipe/);
+assert.doesNotMatch(dump, /--remote-debugging-port|--remote-allow-origins|--no-sandbox/);
+checks += 2;
+{
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const controller = new AbortController();
+  const cdp = createCdpPipe(input, output, controller.signal);
+  const sent = [];
+  const events = [];
+  input.on("data", (chunk) => sent.push(JSON.parse(chunk.toString().slice(0, -1))));
+  cdp.on("Page.loadEventFired", (params, sessionId) => events.push({ params, sessionId }));
+  const first = cdp.send("Runtime.evaluate", { expression: "1" }, "tab");
+  const second = cdp.send("Page.enable");
+  assert.deepEqual(sent.map(({ method, sessionId }) => [method, sessionId]), [
+    ["Runtime.evaluate", "tab"], ["Page.enable", undefined],
+  ]);
+  const reply = Buffer.from(JSON.stringify({ id: sent[1].id, result: { text: "页面" } }) + "\0"
+    + JSON.stringify({ method: "Page.loadEventFired", sessionId: "tab", params: { ready: true } }) + "\0"
+    + JSON.stringify({ id: sent[0].id, result: { value: 1 } }) + "\0");
+  const split = reply.indexOf(Buffer.from("页")) + 1; // UTF-8 may cross stream chunks.
+  output.write(reply.subarray(0, split));
+  output.write(reply.subarray(split));
+  assert.deepEqual(await second, { text: "页面" });
+  assert.deepEqual(await first, { value: 1 });
+  assert.deepEqual(events, [{ params: { ready: true }, sessionId: "tab" }]);
+  const pending = cdp.send("Page.enable");
+  controller.abort(new Error("fixture canceled"));
+  await assert.rejects(pending, /fixture canceled/);
+  await assert.rejects(cdp.send("Page.enable"), /fixture canceled/);
+  assert.equal(cdp.closed, true);
+  assert.equal(input.destroyed && output.destroyed, true);
+  cdp.close();
+  checks += 8;
+}
+{
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const cdp = createCdpPipe(input, output);
+  const pending = cdp.send("Page.enable");
+  output.write("not valid JSON\0");
+  await assert.rejects(pending, SyntaxError);
+  assert.equal(cdp.closed, true);
+  checks += 2;
+}
+
+// Exercise launch, a successful snapshot, failure and cleanup over real stdio.
+if (process.platform !== "win32" && !/\s/u.test(process.execPath)) {
+  const dir = mkdtempSync(join(tmpdir(), "dsh-browser-fixture-"));
+  try {
+    for (const mode of ["ok", "navigation-error"]) {
+      const browser = join(dir, mode);
+      const launched = join(dir, `${mode}.profile`);
+      writeFileSync(browser, `#!${process.execPath}
+const fs = require("node:fs");
+const stdout = fs.createWriteStream(null, { fd: 4 });
+const stdin = fs.createReadStream(null, { fd: 3 });
+const args = process.argv.slice(2);
+if (!args.includes("--remote-debugging-pipe") || args.includes("--no-sandbox")) process.exit(1);
+fs.writeFileSync(${JSON.stringify(launched)}, args.find(a => a.startsWith("--user-data-dir=")).slice(16));
+let buffer = "";
+const send = (m) => stdout.write(JSON.stringify(m) + String.fromCharCode(0));
+stdin.setEncoding("utf8");
+stdin.on("data", (chunk) => {
+  buffer += chunk;
+  while (buffer.includes(String.fromCharCode(0))) {
+    const end = buffer.indexOf(String.fromCharCode(0));
+    const { id, method } = JSON.parse(buffer.slice(0, end));
+    buffer = buffer.slice(end + 1);
+    let result = {};
+    if (method === "Target.createTarget") {
+      result = { targetId: "tab" };
+      send({ method: "Target.attachedToTarget", params: { sessionId: "session", targetInfo: { targetId: "tab" } } });
+    } else if (method === "Page.navigate" && ${JSON.stringify(mode)} === "navigation-error") {
+      result = { errorText: "synthetic navigation failure" };
+    } else if (method === "Runtime.evaluate") {
+      result = { result: { value: { html: "<html>fixture</html>" } } };
+    }
+    send({ id, result });
+  }
+});
+`, { mode: 0o700 });
+      const rendered = await browserDumpDom(browser, "https://example.test/", { timeoutMs: 5000, proxyMode: "direct" });
+      assert.equal(rendered, mode === "ok" ? "<html>fixture</html>" : null);
+      assert.equal(existsSync(readFileSync(launched, "utf8")), false, "profile removed after browser exit");
+      checks += 2;
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 console.log(`OK: ${checks} browser-guard checks passed`);

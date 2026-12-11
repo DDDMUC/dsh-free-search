@@ -38,8 +38,8 @@ const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { r
 // 这条「能抠出 killTree」portable 版已经断言过（它的 B1），这里不重复计数；
 // 但抠不到必须硬失败退出——否则本文件会一条不跑还打印 "OK: 0 assertions passed"，
 // 那是假绿（LESSONS 第 3 条：断言必须能红，不能空转）。
-// 与 portable 版同一条正则：killTree 结束于 4 空格缩进的 `};`
-const extracted = src.match(/const killTree = \(\) => \{[\s\S]*?\n    \};/);
+// 与 portable 版同一条正则：killTree 结束于与声明同缩进的 `};`
+const extracted = src.match(/^([ \t]+)const killTree = \(\) => \{[\s\S]*?^\1\};/m);
 if (!extracted) {
   process.removeAllListeners("uncaughtException");
   for (const h of prevHandlers) process.on("uncaughtException", h);

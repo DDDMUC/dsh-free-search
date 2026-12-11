@@ -177,7 +177,7 @@ await checkAsync("the tunnel sends CONNECT <host>:<port> to the proxy", async ()
       assert.equal(seen[0].auth, `Basic ${Buffer.from("user:pass").toString("base64")}`);
       const provider = fs.readFileSync(new URL("../lib/fetch_provider.js", import.meta.url), "utf8");
       // 守卫驱动接管浏览器后，出口档位由 browser_proxy 执行；抓取层把 browserProxy() 透传下去。
-      assert.match(provider, /proxyMode: browserProxy\(\)/);
+      assert.match(provider, /const proxyMode = browserProxy\(\)/);
       const guarded = fs.readFileSync(new URL("../lib/browser_proxy.js", import.meta.url), "utf8");
       assert.match(guarded, /proxyMode === "direct" \? "" : proxyForTarget/);
       // #197：浏览器层的「没输出」要带上本次代理，否则会读成「浏览器没装」。
@@ -243,12 +243,41 @@ await checkAsync("the browser tier's proxy arguments follow the mode (#201)", as
   }
 });
 
+await checkAsync("the guarded browser uses the effective fetch proxy only in follow mode", async () => {
+  const { browserFetchEgress } = await import("../lib/fetch_provider.js");
+  const url = "https://example.test/";
+  const keys = ["https_proxy", "no_proxy"];
+  const oldEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  process.env.https_proxy = "http://127.0.0.1:8100";
+  process.env.no_proxy = "excluded.test";
+  setConfiguredFetchProxy("http://127.0.0.1:8200");
+  try {
+    const follow = browserFetchEgress("follow", url);
+    const system = browserFetchEgress("system", url);
+    const direct = browserFetchEgress("direct", url);
+    assert.equal(proxyForTarget(url, follow.settings), "http://127.0.0.1:8200/");
+    assert.equal(follow.egress, "fetch proxy");
+    assert.equal(proxyForTarget(url, system.settings), "http://127.0.0.1:8100/");
+    assert.equal(system.egress, "environment proxy");
+    assert.equal(proxyForTarget(url, direct.settings), "");
+    assert.equal(direct.egress, "direct (forced)");
+    assert.equal(browserFetchEgress("follow", "https://excluded.test/").egress, "direct (no fetch proxy)");
+    setConfiguredFetchProxy("");
+    assert.equal(proxyForTarget(url, browserFetchEgress("follow", url).settings), "http://127.0.0.1:8100/");
+  } finally {
+    setConfiguredFetchProxy("");
+    for (const key of keys) {
+      if (oldEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = oldEnv[key];
+    }
+  }
+});
+
 await checkAsync("a browser failure says which egress it used", async () => {
   const provider = fs.readFileSync(new URL("../lib/fetch_provider.js", import.meta.url), "utf8");
-  // proxyNote 只描述抓取层，system 档的浏览器出口必须单独写出来，否则
-  // 「proxy: none」会和「浏览器经桌面代理」同时为真。
+  // The diagnostic distinguishes the fetch layer from the guarded browser's egress.
   assert.match(provider, /browser egress: \$\{egress\}/);
-  assert.match(provider, /const egress = browserProxy\(\) === "direct"/);
+  assert.match(provider, /browserFetchEgress\(proxyMode, url\)/);
   const index = fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
   assert.match(index, /browserProxy: z\.string\(\)\.default\("system"\)/, "the setting exists");
   assert.match(index, /browserProxy: \(\) => current\(\)\.browserProxy/, "and reaches the provider");
