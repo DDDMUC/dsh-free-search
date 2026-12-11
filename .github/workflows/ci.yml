@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  assertions:
+    name: assertions (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 不测 Node 20：pnpm 11 需要 Node >= 22.13（用到 node:sqlite），
+        # 20 上装不了依赖。DSH 桌面端自己跑 Node 24，20 从来不是真实环境。
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      # 不写 version：action-setup 会读 package.json 的 packageManager 字段。
+      # 两处都写会被判定为版本冲突（Error: Multiple versions of pnpm specified）。
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      # --frozen-lockfile：锁文件和工作区不一致时直接失败，而不是悄悄改锁文件。
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run offline assertions
+        run: pnpm test
+      # 打包门禁仍然走 npm pack：它是 npm 发布前的实际打包器，
+      # pnpm pack 的产出清单与 files 字段的匹配需要额外验证，不在这次改动范围。
+      - name: Packaging gate
+        run: npm pack --dry-run
