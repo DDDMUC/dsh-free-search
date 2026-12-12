@@ -1,0 +1,64 @@
+// Wiring checks for the optional research extension point. The discovery and
+// provider contract are asserted elsewhere; this pins the part that lives in
+// index.js (discover, register, rescan, extensions bridge) and the settings UI.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const root = new URL("..", import.meta.url);
+const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
+const client = fs.readFileSync(new URL("lib/client.js", root), "utf8");
+
+let checks = 0;
+const check = (name, fn) => {
+  fn();
+  checks += 1;
+  console.log(`  ok  ${name}`);
+};
+
+check("research discovery runs alongside engine discovery", () => {
+  assert.match(index, /import \{ INSTALLABLE_RESEARCH, discoverResearchProviders, installableResearch \}/);
+  assert.match(index, /const researchState = \{ providers: \[\], failures: \[\] \}/);
+  assert.match(index, /discoverResearchProviders\(\{ profileDir, logger \}\)/);
+  assert.match(index, /void discoverResearchExtensions\(\);/);
+  assert.match(index, /refreshDeepResearch\(\);/);
+});
+
+check("the deep research tool is registered and refreshed after discovery", () => {
+  assert.match(index, /import \{ registerDeepResearchTool \} from "\.\/deep_research\.js"/);
+  assert.match(index, /registerDeepResearchTool\(ctx, \{/);
+  assert.match(index, /getProviders: \(\) => researchState\.providers/);
+  assert.match(index, /refreshDeepResearch = deepResearch\.refresh;/);
+});
+
+check("install/remove accept both engine and research packages", () => {
+  assert.match(index, /installableEngine\(packageName\) \?\? installableResearch\(packageName\)/);
+  assert.match(index, /researchInstalled\.some\(\(provider\) => provider\.packageName === packageName\)/);
+  assert.match(index, /researchInstalled: \(\) => researchState\.providers/);
+});
+
+check("a rescan refreshes engines and research extensions", () => {
+  const at = index.indexOf("rescan: async () => {");
+  assert.ok(at > 0, "the rescan hook is missing");
+  const block = index.slice(at, at + 300);
+  assert.match(block, /await discover\(\)/);
+  assert.match(block, /await discoverResearchExtensions\(\)/);
+});
+
+check("the extensions payload separates engines from research", () => {
+  assert.match(index, /researchInstalled,/);
+  assert.match(index, /researchFailures,/);
+  assert.match(index, /kind: "engine"/);
+  assert.match(index, /\.\.\.INSTALLABLE_RESEARCH\.filter\(/);
+});
+
+check("the settings client renders research rows and their three settings", () => {
+  assert.match(client, /const researchInstalled = Array\.isArray\(extensions\.researchInstalled\)/);
+  assert.match(client, /researchInstalled\.map\(\(provider\) =>/);
+  assert.match(client, /installableResearch\.map\(\(entry\) =>/);
+  assert.match(client, /deepResearchTimeoutSec/);
+  assert.match(client, /deepResearchSubagents/);
+  assert.match(client, /deepResearchReportDir/);
+  assert.match(client, /removeExtension\(provider\.packageName, true\)/);
+});
+
+console.log(`OK: ${checks} research wiring checks passed`);

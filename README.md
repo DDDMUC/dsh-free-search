@@ -67,6 +67,13 @@
 <img src="https://raw.githubusercontent.com/DDDMUC/dsh-free-search/master/assets/ui-pools.png" alt="语言池" width="100%" />
 <sub>▲ 语言池：中文 / 英文各一组，拖拽排序、添加或删除引擎</sub>
 
+#### 可选：深度研究扩展
+
+- **按需安装** —— 设置页「扩展」区可以安装 `dsh-free-search-research-deepresearch`；装好后多一个 `deep_research` 工具，卸载后工具立刻消失。搜索引擎包与 research 包共用同一套安装 / 卸载 / 进度流程。
+- **用宿主自己的 agent 跑研究** —— 扩展在独立的 DSH 会话里拆题、检索、读原文、派子代理并行查、交叉核对，最后写一份带引用的 Markdown 报告；不接外部研究 API，也不接外部模型。
+- **报告落盘** —— 完整报告写到 `~/.dsh/free-search-reports/`（可改），工具只返回摘要、路径和来源清单。单次调用默认 1 小时上限，可配置；超时会停掉研究会话和它派出的子代理。
+- **默认值** —— 4 个并行子代理（0-8，0 = 不派）；研究轮数由 `deep_research` 的 `rounds` 参数控制（默认 2）。
+
 #### 搜索行为
 
 - **结果缓存** —— 相同查询（含引擎/时间过滤参数）5 分钟内命中缓存（LRU 50 条），防免费引擎限流、省付费额度；时长可在设置页 0-5 分钟自由配置（0 关闭）。
@@ -916,6 +923,13 @@ This plugin solves exactly that: multiple free engines plus automatic fallback, 
 
 <img src="https://raw.githubusercontent.com/DDDMUC/dsh-free-search/master/assets/ui-pools.png" alt="Language pools" width="100%" />
 <sub>▲ Language pools: separate Chinese / English lists, drag to reorder, add or remove engines</sub>
+
+#### Optional: deep research extension
+
+- **Install on demand** — the settings Extensions area can install `dsh-free-search-research-deepresearch`; it adds a `deep_research` tool and removing the package removes the tool immediately. Engine packages and research packages share the same install / remove / progress flow.
+- **The host's own agent does the research** — the extension opens a separate DSH session, plans sub-questions, searches, reads pages, dispatches subagents in parallel and cross-checks claims before writing one cited Markdown report. No external research API or model is involved.
+- **Reports land on disk** — the full report goes to `~/.dsh/free-search-reports/` (configurable); the tool returns only a summary, the path and the source list. One call has a 1-hour ceiling by default and can be configured; on timeout the research session and its subagents are stopped.
+- **Defaults** — 4 parallel subagents (0–8, 0 = none); research rounds come from the `rounds` argument (default 2).
 
 #### Search behaviour
 

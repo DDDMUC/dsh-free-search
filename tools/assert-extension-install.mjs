@@ -55,7 +55,11 @@ await check("the install handler checks the allowlist, not the client input", as
   const at = index.indexOf("async extensionsInstall(request)");
   assert.ok(at > 0, "the install handler is missing");
   const block = index.slice(at, at + 2000);
-  assert.match(block, /const entry = installableEngine\(packageName\);/, "the allowlist must be consulted");
+  assert.match(
+    block,
+    /const entry = installableEngine\(packageName\) \?\? installableResearch\(packageName\);/,
+    "the allowlist must be consulted for both kinds",
+  );
   assert.match(block, /if \(entry === undefined\)/, "an unknown package must be refused");
   assert.match(block, /code: "not-installable"/);
   // The name that reaches pnpm is the one from the request, but only after the
@@ -352,9 +356,11 @@ await check("the extensions section is the last nav entry and the last section",
 
 await check("the client never builds a package name of its own", async () => {
   // The list comes from the server; the client only echoes packageName back.
-  assert.match(client, /extensions\.installable\.map\(\(entry\) =>/);
+  assert.match(client, /installableEngines\.map\(\(entry\) =>/);
+  assert.match(client, /installableResearch\.map\(\(entry\) =>/);
   assert.match(client, /installExtension\(entry\.packageName\)/);
   assert.equal(/INSTALLABLE_ENGINES/.test(client), false, "the allowlist must live on the server only");
+  assert.equal(/INSTALLABLE_RESEARCH/.test(client), false, "the research allowlist must live on the server only");
 });
 
 await check("installing goes through the bridge, never through the registry directly", async () => {
@@ -368,9 +374,12 @@ await check("installing goes through the bridge, never through the registry dire
 await check("an installed package disappears from the available list", async () => {
   const at = index.indexOf("async extensions()");
   assert.ok(at > 0, "the list handler is missing");
-  const block = index.slice(at, at + 2600);
-  assert.match(block, /installable: INSTALLABLE_ENGINES\.filter\(/, "the server filters installed ones out");
+  const block = index.slice(at, at + 4200);
+  assert.match(block, /installable: \[/, "the server builds the combined list");
+  assert.match(block, /\.\.\.INSTALLABLE_ENGINES\.map\(\(entry\) => \(\{ \.\.\.entry, kind: "engine" \}\)\)\.filter\(/);
   assert.match(block, /!installed\.some\(\(engine\) => engine\.packageName === entry\.packageName\)/);
+  assert.match(block, /\.\.\.INSTALLABLE_RESEARCH\.filter\(/);
+  assert.match(block, /!researchInstalled\.some\(\(provider\) => provider\.packageName === entry\.packageName\)/);
 });
 
 await check("an installable entry is one bordered line with a hover card", async () => {
@@ -454,8 +463,13 @@ await check("an installed engine has a Remove button", async () => {
 });
 
 await check("removing asks for confirmation first", async () => {
-  assert.match(client, /window\.confirm\(t\.extRemoveConfirm\(packageName\)\)/, "a destructive action needs a confirm step");
+  assert.match(
+    client,
+    /window\.confirm\(research \? t\.extRemoveConfirmResearch\(packageName\) : t\.extRemoveConfirm\(packageName\)\)/,
+    "a destructive action needs a confirm step",
+  );
   assert.match(client, /if \(typeof window === "undefined" \|\| !window\.confirm/, "no window means no removal");
+  assert.match(client, /removeExtension\(provider\.packageName, true\)/, "research rows use the research wording");
 });
 
 await check("the remove route exists and is guarded", async () => {
@@ -576,7 +590,7 @@ console.log(JSON.stringify(out));
 // "Installed - reloading engines..." on the row that had just come back - the
 // engine was gone, and the page said it had been installed.
 await check("a finished removal does not leave an install-shaped job behind", async () => {
-  const at = client.indexOf("const removeExtension = async (packageName) => {");
+  const at = client.indexOf("const removeExtension = async (packageName, research = false) => {");
   assert.ok(at > 0, "removeExtension is missing");
   const block = client.slice(at, at + 1800);
 
@@ -602,7 +616,7 @@ await check("a finished install or removal clears its job, so the other row cann
   assert.match(instBlock, /delete next\[packageName\]/, "a successful install must clear its job");
   assert.equal(/stage: "done", imported: result\.value/.test(instBlock), false, "no leftover done stage on install");
 
-  const rem = client.indexOf("const removeExtension = async (packageName) => {");
+  const rem = client.indexOf("const removeExtension = async (packageName, research = false) => {");
   const remBlock = client.slice(rem, rem + 1800);
   assert.match(remBlock, /delete next\[packageName\]/, "a successful removal must clear its job");
 
