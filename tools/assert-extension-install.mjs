@@ -437,20 +437,21 @@ await check("the extensions section has no enable checkbox of its own", async ()
   assert.match(block, /requiresKey/, "the credential rows must still be here");
 });
 
-await check("the whitelist is the only place an external engine can be enabled", async () => {
-  // 白名单现在是一个独立的渲染函数：内置按成本分组、外部单独一段。
+await check("the whitelist merges external engines into the credential groups", async () => {
+  // 白名单按凭据档位分组，不再按内置/外部分段；外部引擎也在同一份目录里。
   const fnAt = client.lastIndexOf("const renderEngineWhitelist = () => {");
   assert.ok(fnAt > 0, "the whitelist renderer is missing");
   const fn = client.slice(fnAt, client.indexOf("const renderListFilter", fnAt));
 
-  // 内置与外部各有一个 checkbox 模板。
-  assert.equal((fn.match(/type: "checkbox"/g) ?? []).length, 2, "one checkbox template per section");
-  assert.match(fn, /externalEngines\.map/, "the external section is inside the whitelist");
-  assert.match(fn, /toggleEngineEnabled/, "both sections go through the same toggle");
-  assert.match(fn, /setAllowedEngines|toggleEngineEnabled/, "the whitelist is what writes the allowlist");
-
-  // 外部段为空时整段不渲染。
-  assert.match(fn, /externalEngines\.length > 0/, "the external section is conditional");
+  assert.equal((fn.match(/type: "checkbox"/g) ?? []).length, 1, "one checkbox template for every engine");
+  assert.equal(/externalEngines\.map/.test(fn), false, "external engines do not get a separate section");
+  assert.match(fn, /engineCatalog\(\)/, "the groups read the full catalog, including external engines");
+  assert.match(fn, /allWhitelistIds\.filter\(\(id\) => group\.match\(id\)\)/, "external ids are assigned to a credential group");
+  assert.match(fn, /toggleEngineEnabled/, "both built-in and external engines go through the same toggle");
+  assert.match(fn, /isExternalEngine\(id\)/, "the EXT badge is decided by the same predicate");
+  assert.match(fn, /dshfs-pillExt/, "external engines keep a visible EXT badge");
+  assert.match(client, /isExternalEngine\(id\)\) return \(catalogEngine\(id\)\?\.requiresKey\?\.length \?\? 0\) > 0/, "a keyed external engine joins the keyed group");
+  assert.match(client, /isExternalEngine\(id\)\) return \(catalogEngine\(id\)\?\.requiresKey\?\.length \?\? 0\) === 0/, "a keyless external engine joins the free group");
 });
 
 await check("an installed engine has a Remove button", async () => {
