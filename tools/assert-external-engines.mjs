@@ -64,6 +64,18 @@ await check("a package with the marker is found, without it is ignored", async (
   assert.deepEqual(engines[0].requiresKey, ["FAKE_TOKEN"]);
 });
 
+await check("a directory without package.json is skipped, not reported as a failure", async () => {
+  // #211: an Electron runtime leftover lives at node_modules/electron with no
+  // manifest; it must not show up as a broken engine in the settings page.
+  const bare = path.join(nodeModules, "electron");
+  fs.mkdirSync(path.join(bare, "dist", "resources"), { recursive: true });
+  fs.writeFileSync(path.join(bare, "dist", "resources", "default_app.asar"), "");
+  const { engines, failures } = await discoverExternalEngines({ profileDir: profile, builtinIds: ["bing"] });
+  assert.equal(failures.some((item) => item.packageName === "electron"), false, "a bare directory is not a failed engine");
+  assert.equal(engines.some((item) => item.packageName === "electron"), false);
+  assert.ok(engines.some((item) => item.id === "fake"), "the real engine is still discovered");
+});
+
 await check("scoped packages are found, hidden folders and .pnpm are not", async () => {
   fs.mkdirSync(path.join(nodeModules, "@scope", "eng"), { recursive: true });
   fs.writeFileSync(
