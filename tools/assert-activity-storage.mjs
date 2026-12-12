@@ -307,4 +307,33 @@ await check("the settings card exposes the switch and says where the file is", (
   assert.match(client, /free-search-activity\.json/);
 });
 
+await check("engineEnd keeps the access tier in the finished record", async () => {
+  await withTempHome(async () => {
+    const a = await freshActivity();
+    const run = a.begin({ query: "tier-anon", engine: "exa" });
+    a.engineStart(run, "exa");
+    a.engineEnd(run, "exa", { count: 2, accessMode: "anonymous" });
+    a.finish(run, { result: { sources: [] } });
+    assert.equal(a.snapshot("").latest.engines[0].accessMode, "anonymous", "an anonymous run is tagged");
+
+    const run2 = a.begin({ query: "tier-key", engine: "exa" });
+    a.engineStart(run2, "exa");
+    a.engineEnd(run2, "exa", { count: 1, accessMode: "authenticated" });
+    a.finish(run2, { result: { sources: [] } });
+    assert.equal(a.snapshot("").latest.engines[0].accessMode, "authenticated", "a keyed run is tagged");
+
+    const run3 = a.begin({ query: "tier-fail", engine: "exa" });
+    a.engineStart(run3, "exa");
+    a.engineEnd(run3, "exa", { error: Object.assign(new Error("HTTP 429"), { accessMode: "anonymous" }) });
+    a.finish(run3, { error: new Error("HTTP 429") });
+    assert.equal(a.snapshot("").latest.engines[0].accessMode, "anonymous", "the tier survives a failed attempt");
+
+    const run4 = a.begin({ query: "untagged", engine: "bing" });
+    a.engineStart(run4, "bing");
+    a.engineEnd(run4, "bing", { count: 3 });
+    a.finish(run4, { result: { sources: [] } });
+    assert.equal(a.snapshot("").latest.engines[0].accessMode, undefined, "an engine without tiers stays untagged");
+  });
+});
+
 console.log(`OK: ${checks} activity storage checks passed`);
