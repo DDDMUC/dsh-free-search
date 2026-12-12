@@ -237,6 +237,62 @@ await check("the host-level signal also cancels a run", async () => {
   host.close();
 });
 
+await check("a host without sessionController uses agents.createSession", async () => {
+  const handlers = new Set();
+  const requests = [];
+  const agent = {
+    id: "s-agent",
+    followup(message) {
+      requests.push(message);
+      setTimeout(() => {
+        for (const handler of handlers) {
+          handler({ session: { header: { id: "s-agent" } } }, { type: "turn/start" });
+          handler(
+            { session: { header: { id: "s-agent" } } },
+            {
+              type: "assistant/message",
+              data: { message: { content: [{ type: "text", text: "native report" }] } },
+            },
+          );
+          handler({ session: { header: { id: "s-agent" } } }, { type: "turn/end" });
+        }
+      }, 5);
+    },
+    cancel() {},
+  };
+  const ctx = {
+    get(name) {
+      if (name === "agents") {
+        return {
+          async createSession(request) {
+            requests.push(request);
+            return { agent };
+          },
+        };
+      }
+      return null;
+    },
+    on(_event, handler) {
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    },
+  };
+  const host = createResearchHost({
+    ctx,
+    workspacePath: path.join(tmpRoot, "ws-agent"),
+    timeoutMs: 5000,
+    quietMs: 5,
+    serviceWaitMs: 10,
+    sleep: async () => {},
+  });
+  const result = await host.run({ prompt: "native" });
+  assert.equal(result.text, "native report");
+  assert.equal(result.sessionId, "s-agent");
+  assert.equal(requests[0].cwd, path.join(tmpRoot, "ws-agent"));
+  assert.equal(requests[1].role, "user");
+  host.close();
+});
+
 await check("a missing sessionController produces a clear failure", async () => {
   const broken = {
     get() {
@@ -253,8 +309,60 @@ await check("a missing sessionController produces a clear failure", async () => 
     serviceWaitMs: 10,
     sleep: async () => {},
   });
-  await assert.rejects(() => brokenHost.run({ prompt: "x" }), /"workspaceRegistry" is not available/);
+  await assert.rejects(() => brokenHost.run({ prompt: "x" }), /"agents" is not available/);
   brokenHost.close();
+});
+
+await check("a host without workspaceRegistry falls back to a cwd session", async () => {
+  const handlers = new Set();
+  const requests = [];
+  const ctx = {
+    get(name) {
+      if (name === "sessionController") {
+        return {
+          async create(request) {
+            requests.push(request);
+            return { sessionId: "s-cwd" };
+          },
+          async rename() {},
+          async prompt(request) {
+            requests.push(request);
+            setTimeout(() => {
+              for (const handler of handlers) {
+                handler({ session: { header: { id: "s-cwd" } } }, { type: "turn/start" });
+                handler(
+                  { session: { header: { id: "s-cwd" } } },
+                  {
+                    type: "assistant/message",
+                    data: { message: { content: [{ type: "text", text: "cwd report" }] } },
+                  },
+                );
+                handler({ session: { header: { id: "s-cwd" } } }, { type: "turn/end" });
+              }
+            }, 5);
+          },
+        };
+      }
+      return null;
+    },
+    on(_event, handler) {
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    },
+  };
+  const host = createResearchHost({
+    ctx,
+    workspacePath: path.join(tmpRoot, "ws-cwd"),
+    timeoutMs: 5000,
+    quietMs: 5,
+    serviceWaitMs: 10,
+    sleep: async () => {},
+  });
+  const result = await host.run({ prompt: "cwd" });
+  assert.equal(result.text, "cwd report");
+  assert.equal(result.sessionId, "s-cwd");
+  assert.deepEqual(requests[0], { cwd: path.join(tmpRoot, "ws-cwd") });
+  host.close();
 });
 
 console.log(`OK: ${checks} research host checks passed`);
