@@ -23,9 +23,9 @@ const check = (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
-const BILLED = ["openai", "gemini", "claude", "metaso", "yandex", "yuanbao", "specstream", "tapline"];
+const BILLED = ["openai", "gemini", "claude", "metaso", "yandex", "yuanbao", "specstream", "tapline", "searchapi"];
 
-check("all eight billed engines are covered", () => {
+check("all nine billed engines are covered", () => {
   assert.deepEqual([...EXPLICIT_ONLY_ENGINES].sort(), [...BILLED].sort());
 });
 
