@@ -145,6 +145,25 @@ try {
     assert.deepEqual(calls, ["key api.exa.ai"]);
   });
 
+  // #213: the keyless MCP endpoint has no date parameter; dated results outside
+  // the requested window are dropped before they reach the model.
+  const today = new Date().toISOString().slice(0, 10);
+  const mixedMcp = `data: ${JSON.stringify({ result: { content: [{ type: "text", text:
+    "Title: Old\nURL: https://example.com/old\nPublished: 2019-01-01\nHighlights:\nold\n" +
+    `Title: Fresh\nURL: https://example.com/fresh\nPublished: ${today}\nHighlights:\nfresh` }] } })}\n`;
+
+  stub({ key: reply(200, exaRestBody), keyless: reply(200, mixedMcp) });
+  result = await only("exa").search({ ...request, timeRange: "12h" });
+  check("exa: keyless MCP drops dated results outside an explicit time window", () => {
+    assert.deepEqual(urls(result), ["https://example.com/fresh"]);
+  });
+
+  stub({ key: reply(200, exaRestBody), keyless: reply(200, mixedMcp) });
+  result = await only("exa").search(request);
+  check("exa: without a time window every dated result is kept", () => {
+    assert.deepEqual(urls(result), ["https://example.com/old", "https://example.com/fresh"]);
+  });
+
   check("the setting defaults off and the settings page loads, saves and renders it", () => {
     const client = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
     const index = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
