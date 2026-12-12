@@ -148,6 +148,44 @@ try {
     assert.equal(result.accessMode, "authenticated", "the keyed tier is recorded as authenticated");
   });
 
+  // #210: per-engine access policy overrides.
+  stub({ key: reply(200, exaRestBody), keyless: reply(200, exaMcpBody) });
+  result = await only("exa", { exaApiKey: "exa-test", engineAccessPolicy: { exa: "keylessOnly" } }).search(request);
+  check("keylessOnly never uses the configured key", () => {
+    assert.deepEqual(calls, ["keyless mcp.exa.ai"]);
+    assert.equal(result.accessMode, "anonymous");
+  });
+
+  stub({ key: reply(200, exaRestBody), keyless: reply(200, exaMcpBody) });
+  result = await only("exa", { exaApiKey: "exa-test", engineAccessPolicy: { exa: "authOnly" } }).search(request);
+  check("authOnly uses the key and records authenticated", () => {
+    assert.deepEqual(calls, ["key api.exa.ai"]);
+    assert.equal(result.accessMode, "authenticated");
+  });
+
+  stub({ key: reply(200, exaRestBody), keyless: reply(200, exaMcpBody) });
+  await assert.rejects(only("exa", { engineAccessPolicy: { exa: "authOnly" } }).search(request), /authOnly/);
+  check("authOnly without a key skips instead of going anonymous", () => {
+    assert.deepEqual(calls, []);
+  });
+
+  stub({ key: reply(401, ""), keyless: reply(200, exaMcpBody) });
+  result = await only("exa", { exaApiKey: "exa-test", engineAccessPolicy: { exa: "authFirst" } }).search(request);
+  check("authFirst: a rejected key falls back to keyless", () => {
+    assert.deepEqual(calls, ["key api.exa.ai", "keyless mcp.exa.ai"]);
+    assert.deepEqual(urls(result), ["https://example.com/b"]);
+    assert.equal(result.accessMode, "anonymous");
+  });
+
+  stub({ key: reply(402, ""), keyless: reply(200, exaMcpBody) });
+  await assert.rejects(
+    only("exa", { exaApiKey: "exa-test", engineAccessPolicy: { exa: "authFirst" } }).search(request),
+    /HTTP 402/,
+  );
+  check("authFirst: a quota failure does not switch identity", () => {
+    assert.deepEqual(calls, ["key api.exa.ai"]);
+  });
+
   // #213: the keyless MCP endpoint has no date parameter; dated results outside
   // the requested window are dropped before they reach the model.
   const today = new Date().toISOString().slice(0, 10);

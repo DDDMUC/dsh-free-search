@@ -108,6 +108,7 @@ check("the built-in prompt lists only allowed engines and an empty fallback", ()
 check("the schema keeps an empty default as the legacy migration signal", () => {
   assert.deepEqual(Config({}).allowedEngines.get(), []);
   assert.deepEqual(Config({ allowedEngines: ["exa"] }).allowedEngines.get(), ["exa"]);
+  assert.deepEqual(Config({ engineAccessPolicy: { exa: "authOnly" } }).engineAccessPolicy.get(), { exa: "authOnly" });
 });
 
 // 诊断（doctor）要回答「哪些引擎现在是活的」，不是「插件认识哪些引擎」。
