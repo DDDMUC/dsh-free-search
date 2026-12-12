@@ -1,5 +1,6 @@
 // SearchApi engine assertions: explicit-only catalog/credential wiring, request shape,
-// time_period mapping, response parsing (zero-hit 200s, redirect links, dates) and error classification.
+// time_period mapping, response parsing (zero-hit 200s, Google link_token resolution,
+// dates) and error classification.
 // Mocked fetch: no key, no network, no test framework.
 // Run: node tools/assert-searchapi.mjs
 import fs from "node:fs";
@@ -126,6 +127,7 @@ try {
       ]),
     "organic_results map to sources: google.com/goto links kept, dates normalised, duplicates and empty links dropped",
   );
+  assert(calls.length === 1, "a redirect without a link_token does not trigger a resolve request");
 
   const many = Array.from({ length: 10 }, (_, i) => ({ title: `t${i}`, link: `https://c.example/${i}` }));
   const capped = await capture(okFetch({ organic_results: many }), () => searchSearchApi("q", 5, "k", { lang: "zh" }));
@@ -137,6 +139,55 @@ try {
   const missingKey = await errorOf(() => searchSearchApi("q", 1, ""));
   assert(/requires SEARCHAPI_API_KEY/.test(missingKey?.message ?? ""), "a missing key fails fast with an actionable message");
   assert(classifyFailure(missingKey).class === "auth", "a missing key classifies as auth");
+
+  section("B2. Google redirect tokens");
+  let resolveRequest = null;
+  const resolveRoutes = async (url, init) => {
+    if (String(url).includes("engine=google_resolve")) {
+      resolveRequest = JSON.parse(init.body);
+      return new Response(JSON.stringify({
+        results: [
+          { id: "0", link: "https://dest.example/page" },
+          { id: "1", link_token: "TOKEN_B", error: "Google did not return a destination for this link." },
+        ],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({
+      organic_results: [
+        { title: "Wrapped", link: "https://www.google.com/goto?url=CAESabc", link_token: "TOKEN_A", snippet: "via goto" },
+        { title: "Will not resolve", link: "https://www.google.com/goto?url=CAESdef", link_token: "TOKEN_B", snippet: "pending" },
+        { title: "Direct", link: "https://direct.example/1" },
+      ],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const redirected = await capture(resolveRoutes, () => searchSearchApi("q", 5, "k", { lang: "en" }));
+  assert(calls.length === 2, "one search request plus one resolve request");
+  assert(new URL(calls[1].url).searchParams.get("engine") === "google_resolve", "the resolve endpoint is used");
+  assert(resolveRequest?.engine === "google_resolve" && resolveRequest.results.length === 2, "only rows with a token are sent");
+  assert(resolveRequest.results[0].link_token === "TOKEN_A" && resolveRequest.results[0].id === "0", "the token and its row id are sent");
+  assert(redirected.sources[0].url === "https://dest.example/page", "a resolved redirect becomes the destination URL");
+  assert(redirected.sources[1].url === "https://www.google.com/goto?url=CAESdef", "a row that cannot resolve keeps the original link");
+  assert(redirected.sources[2].url === "https://direct.example/1", "a direct link is untouched");
+
+  const failedResolve = await capture(async (url) => {
+    if (String(url).includes("engine=google_resolve")) return new Response("nope", { status: 500 });
+    return new Response(JSON.stringify({
+      organic_results: [{ title: "Wrapped", link: "https://www.google.com/goto?url=CAESx", link_token: "TOKEN_X" }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }, () => searchSearchApi("q", 5, "k"));
+  assert(failedResolve.sources[0].url === "https://www.google.com/goto?url=CAESx", "a failed resolve falls back to the original link");
+
+  const abortController = new AbortController();
+  const abortedResolve = await errorOf(() => capture(async (url) => {
+    if (String(url).includes("engine=google_resolve")) {
+      abortController.abort();
+      throw new DOMException("aborted", "AbortError");
+    }
+    return new Response(JSON.stringify({
+      organic_results: [{ title: "Wrapped", link: "https://www.google.com/goto?url=CAESa", link_token: "TOKEN_A" }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }, () => searchSearchApi("q", 5, "k", {}, undefined, abortController.signal)));
+  assert(abortedResolve?.name === "AbortError", "a cancelled resolve propagates cancellation instead of returning wrappers");
 
   section("C. zero-hit and error payloads on HTTP 200");
   const none = await capture(
