@@ -446,6 +446,18 @@ await check("a stale settings page does not overwrite external edits", async () 
   await r.close();
 });
 
+await check("per-engine access policy saves as a dict", async () => {
+  const f = fixture();
+  const r = await render(f);
+  const policy = dropdowns(r.card).find((node) => String(node.props["aria-label"] ?? "").includes(" · exa"));
+  assert.ok(policy, "the exa policy dropdown is rendered");
+  await act(async () => policy.props.onChange({ target: { value: "authOnly" } }));
+  assert.match(cardText(r.card), /No key configured/, "authOnly without a key warns in the UI");
+  await act(async () => saveButton(r.card).props.onClick());
+  assert.deepEqual(f.config.engineAccessPolicy, { exa: "authOnly" });
+  await r.close();
+});
+
 await check("missing service falls back safely and late injection/disposal stays reactive", async () => {
   const f = fixture({ locale: false, browser: "zh-TW" });
   const r = await render(f);

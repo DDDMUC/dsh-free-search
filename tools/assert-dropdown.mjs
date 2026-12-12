@@ -23,8 +23,9 @@ check("every dropdown goes through the custom component", () => {
   const uses = (client.match(/jsx[s]?\(Dropdown,/g) || []).length;
   // 回退链不能增删成员，「添加引擎」下拉已删除，所以少一个；
   // #201 加了「浏览器层的代理」三档，多一个；
-  // #69 加了「搜索强度」四档，再多一个。
-  assert.equal(uses, 11, `expected 11 Dropdown usages, found ${uses}`);
+  // #69 加了「搜索强度」四档，再多一个；
+  // #210 的按引擎访问策略在 map 里复用同一个 Dropdown（源码只有一处，运行时 7 个）。
+  assert.equal(uses, 12, `expected 12 Dropdown usages, found ${uses}`);
 });
 
 check("the component keeps the select contract", () => {
