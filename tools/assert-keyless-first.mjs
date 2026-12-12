@@ -129,6 +129,7 @@ try {
   check("exa: keylessFirst uses the keyless MCP endpoint and leaves the REST key alone", () => {
     assert.deepEqual(calls, ["keyless mcp.exa.ai"]);
     assert.deepEqual(urls(result), ["https://example.com/b"]);
+    assert.equal(result.accessMode, "anonymous", "the keyless tier is recorded as anonymous");
     assert.equal(new URL(EXA_MCP_URL).hostname, "mcp.exa.ai");
   });
 
@@ -137,12 +138,14 @@ try {
   check("exa: HTTP 429 from the keyless MCP endpoint switches to the REST key", () => {
     assert.deepEqual(calls, ["keyless mcp.exa.ai", "key api.exa.ai"]);
     assert.deepEqual(urls(result), ["https://example.com/c"]);
+    assert.equal(result.accessMode, "authenticated", "the retry with the key is recorded as authenticated");
   });
 
   stub({ key: reply(200, exaRestBody), keyless: reply(200, exaMcpBody) });
   await only("exa", { exaApiKey: "exa-test" }).search(request);
   check("exa: without keylessFirst the key is used as before", () => {
     assert.deepEqual(calls, ["key api.exa.ai"]);
+    assert.equal(result.accessMode, "authenticated", "the keyed tier is recorded as authenticated");
   });
 
   // #213: the keyless MCP endpoint has no date parameter; dated results outside
@@ -162,6 +165,7 @@ try {
   result = await only("exa").search(request);
   check("exa: without a time window every dated result is kept", () => {
     assert.deepEqual(urls(result), ["https://example.com/old", "https://example.com/fresh"]);
+    assert.equal(result.accessMode, "anonymous", "no key means the keyless tier");
   });
 
   check("the setting defaults off and the settings page loads, saves and renders it", () => {

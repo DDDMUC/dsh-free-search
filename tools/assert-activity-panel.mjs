@@ -463,4 +463,12 @@ check("the package declares the new sources", () => {
   assert.ok(pkg.files.includes("lib/"), "lib/ ships as a directory");
 });
 
+check("the chip shows which tier served a dual-tier engine", () => {
+  assert.match(clientSrc, /engine\.accessMode === "anonymous"[\s\S]{0,300}t\.accessAnon/);
+  assert.match(clientSrc, /engine\.accessMode === "authenticated"[\s\S]{0,300}t\.accessKey/);
+  for (const copy of ['accessAnon: "免 Key"', 'accessAnon: "keyless"', 'accessAnon: "без ключа"']) {
+    assert.ok(clientSrc.includes(copy), `copy: ${copy}`);
+  }
+});
+
 console.log(`OK: ${checks} activity panel checks passed`);
