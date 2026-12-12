@@ -1,0 +1,35 @@
+{
+  "name": "dsh-free-search-research-deepresearch",
+  "version": "0.1.0",
+  "description": "Deep Research provider for dsh-free-search: a host-agent research loop with cited Markdown reports.",
+  "type": "module",
+  "main": "lib/provider.js",
+  "exports": {
+    ".": "./lib/provider.js"
+  },
+  "files": [
+    "lib",
+    "methods.md",
+    "README.md"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DDDMUC/dsh-free-search.git",
+    "directory": "packages/deepresearch"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-free-search",
+    "deep-research",
+    "research",
+    "agent"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "dsh": {
+    "freeResearch": "./lib/provider.js"
+  }
+}

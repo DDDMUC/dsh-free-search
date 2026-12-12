@@ -20,7 +20,7 @@ const check = (name, fn) => {
 const extensionsHandler = () => {
   const at = index.indexOf("async extensions()");
   assert.ok(at > 0, "the extensions handler is missing");
-  return index.slice(at, at + 2200);
+  return index.slice(at, at + 4200);
 };
 
 check("the server reports which declared keys are configured", () => {
