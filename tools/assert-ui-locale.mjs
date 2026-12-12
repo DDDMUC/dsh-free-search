@@ -9,11 +9,9 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { ALL_ENGINES } from "../lib/engine_meta.js";
 
-// Built-in engines are every engine shipped with the plugin - the HTML SERP
-// family included; only external engine packages are counted separately.
-// Derived rather than hard-coded: PR #193 added Tapline and a literal 43 went
-// stale without anyone noticing.
-const BUILTIN_TOTAL = ALL_ENGINES.length;
+// The whitelist groups every engine by credential tier. The engine ids come from
+// the same catalog as the rest of the settings page; external packages are
+// merged into those groups rather than rendered as a separate section.
 
 const require = createRequire(import.meta.url);
 const root = new URL("../", import.meta.url);
@@ -657,39 +655,35 @@ for (const active of ["en", "zh"]) {
   });
 }
 
-// The whitelist is two groups, not one flat wall of 45 checkboxes: built-in
-// engines and installed external ones are counted separately, and the external
-// group (with its title) disappears entirely when nothing external is installed.
-await check("the whitelist splits into built-in and external groups", async () => {
+// The whitelist no longer splits built-in and external engines into separate
+// sections: every engine is grouped by credential tier, and an installed
+// extension keeps only its EXT badge as the provenance marker.
+await check("the whitelist groups every engine by credential tier", async () => {
   const f = fixture({ value: { allowedEngines: ["bing", "exa"] } });
   const r = await render(f);
   try {
-    const titles = () => r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-sectionName").map((n) => nodeText(n));
-    const shown = titles();
-    assert.equal(shown.length, 1, "only the built-in group when nothing is installed");
-    assert.equal(shown[0], "Built-in", "only the built-in section is there");
-    assert.equal(shown.some((t) => /External/.test(t)), false, "the external section is hidden when empty");
+    const sectionTitles = r.card.root
+      .findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-sectionName")
+      .map((n) => nodeText(n));
+    assert.equal(sectionTitles.length, 0, "no built-in/external section headers");
+    const groups = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-costGroup");
+    assert.ok(groups.length >= 5, "the credential groups are still rendered");
+    assert.equal(groups.some((group) => /External/.test(nodeText(group))), false, "there is no external group");
   } finally { await r.close(); }
 });
 
-await check("an installed external engine gets its own counted group", async () => {
+await check("an installed external engine joins the keyed group with an EXT badge", async () => {
   // The harness' extensions endpoint is stubbed to return one installed engine.
   const f = fixture({ value: { allowedEngines: ["bing", "exa", "webz"] }, extensions: [{ id: "webz", label: { zh: "Webz.io 新闻", en: "Webz.io News" }, requiresKey: ["WEBZ_API_TOKEN"], packageName: "dsh-free-search-engine-webz" }] });
   const r = await render(f);
   try {
     await act(async () => { await new Promise((res) => setTimeout(res, 150)); });
-    const shown = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-sectionName").map((n) => nodeText(n));
-    assert.equal(shown.length, 2, "both groups appear");
-    assert.equal(shown[0], "Built-in", "built-in has its own section");
-    assert.equal(shown[1], "External", "external has its own section");
-
-    // 计数在 sectionHead 里，跟着标题走。
-    const counts = r.card.root
-      .findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-sectionCount")
-      .map((n) => nodeText(n));
-    assert.equal(counts.length, 2, "one count per section");
-    assert.match(counts[0], new RegExp(`2\\s*/\\s*${BUILTIN_TOTAL}`), "built-in counts only built-in engines");
-    assert.match(counts[1], /1\s*\/\s*1/, "external counts only installed engines");
+    const groups = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-costGroup");
+    const keyed = groups.find((group) => /Needs a key|需 KEY/.test(nodeText(group)));
+    assert.ok(keyed, "the keyed group is present");
+    assert.match(nodeText(keyed), /Webz\.io News/, "the extension pill is inside the keyed group");
+    assert.match(nodeText(keyed), /EXT/, "the extension pill keeps its EXT badge");
+    assert.match(nodeText(keyed), /1\s*\/\s*24/, "the keyed count includes the installed extension");
   } finally { await r.close(); }
 });
 // The fallback trigger conditions belong to the fallback chain: they decide when
