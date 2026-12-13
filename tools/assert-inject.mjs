@@ -30,6 +30,7 @@ check("optional services are read through ctx.get instead of property access", (
   assert.equal(/sctx\.webStartup\b/.test(index), false, "sctx.webStartup is read as a property");
   assert.match(index, /sctx\.get\("webServer"\)/);
   assert.match(index, /sctx\.get\("webStartup"\)/);
+  assert.match(index, /sctx\.get\("webApp"\)/);
 });
 
 check("every property read on an inject callback context is declared statically", () => {
@@ -47,7 +48,7 @@ check("dynamic inject dependency lists only name real services", () => {
   assert.equal(deps.length >= 8, true, "expected the known inject blocks");
   for (const list of deps) {
     for (const name of [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1])) {
-      assert.match(name, /^(webServer|settings|tools|systemPrompt|webStartup|sessionProjections|connection\.authentication)$/, `unexpected inject dependency ${name}`);
+      assert.match(name, /^(webServer|settings|tools|systemPrompt|webStartup|webApp|sessionProjections|connection\.authentication)$/, `unexpected inject dependency ${name}`);
     }
   }
 });
