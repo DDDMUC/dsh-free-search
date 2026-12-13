@@ -53,12 +53,12 @@ check("the extensions payload separates engines from research", () => {
 
 check("the settings client renders research rows and their three settings", () => {
   assert.match(client, /const researchInstalled = Array\.isArray\(extensions\.researchInstalled\)/);
-  assert.match(client, /researchInstalled\.map\(\(provider\) =>/);
-  assert.match(client, /installableResearch\.map\(\(entry\) =>/);
+  assert.match(client, /researchInstalled\.forEach\(\(entry\) => addExtensionRow\(entry, "research", true\)\)/);
+  assert.match(client, /installableResearch\.forEach\(\(entry\) => addExtensionRow\(entry, "research", false\)\)/);
   assert.match(client, /deepResearchTimeoutSec/);
   assert.match(client, /deepResearchSubagents/);
   assert.match(client, /deepResearchReportDir/);
-  assert.match(client, /removeExtension\(provider\.packageName, true\)/);
+  assert.match(client, /removeExtension\(entry\.packageName, entry\.kind === "research"\)/);
 });
 
 console.log(`OK: ${checks} research wiring checks passed`);

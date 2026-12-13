@@ -63,7 +63,7 @@ check("the list response says where it would install", () => {
 });
 
 check("the install button is gated on canInstall, not on link mode", () => {
-  assert.match(client, /disabled: !ready \|\| saving \|\| running \|\| !extensions\.canInstall/);
+  assert.match(client, /disabled: !ready \|\| saving \|\| running \|\| \(!installed && !extensions\.canInstall\)/);
   assert.equal(/extensions\.linkMode/.test(client), false, "the old flag must not gate anything");
 });
 
