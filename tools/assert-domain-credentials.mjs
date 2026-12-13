@@ -87,6 +87,9 @@ try {
     assert.match(client, /setOpenalexKey\(v\.openalexApiKey/);
     assert.match(client, /setSemanticScholarKey\(v\.semanticScholarApiKey/);
     assert.match(client, /domainKeyPlaceholder/);
+    assert.match(client, /"data-dsh-section": "data"/, "the domain sources have their own section");
+    assert.match(client, /"data-dsh-section": "data",[\s\S]{0,500}t\.dataTitle/, "the section is titled Data sources");
+    assert.match(client, /navData: "Data sources"/, "the nav names the section");
     assert.equal(
       /className: "dshfs-priorityKey",\s*rows: 2,\s*spellCheck: false,\s*placeholder: credConfigured\.(?:openalex|semanticScholar)/.test(client),
       false,

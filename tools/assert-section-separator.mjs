@@ -1,4 +1,4 @@
-// 模块之间横线：七个分区的第一个控件带 data-dsh-sep="above"，第一个分区（引擎）不带，
+// 模块之间横线：九个分区的第一个控件带 data-dsh-sep="above"，第一个分区（引擎）不带，
 // 所以页首不会凭空多一条线。
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -30,15 +30,15 @@ check("the separator is a real rule, not a comment", () => {
 });
 
 check("exactly the modules after the first carry the marker", () => {
-  // 八个模块：引擎 / 回退 / 语言池 / 搜索行为 / 抓取 / 性能 / 提示词管理 / 扩展。
-  // 引擎是第一个，上方不需要线；其余七个各一条。
+  // 九个模块：引擎 / 数据源 / 回退 / 语言池 / 搜索行为 / 抓取 / 性能 / 提示词管理 / 扩展。
+  // 引擎是第一个，上方不需要线；其余八个各一条。
   const count = (client.match(MARKER) ?? []).length;
-  assert.equal(count, 7, `expected 7 separators, found ${count}`);
+  assert.equal(count, 8, `expected 8 separators, found ${count}`);
 });
 
 check("each marker sits on a module's first field, not inside one", () => {
   const sectionAt = (id) => client.indexOf(`"data-dsh-section": "${id}"`);
-  for (const id of ["fallback", "behavior", "fetch", "performance", "prompt", "extensions"]) {
+  for (const id of ["data", "fallback", "behavior", "fetch", "performance", "prompt", "extensions"]) {
     const at = sectionAt(id);
     assert.ok(at > 0, `section ${id} missing`);
     // 标记必须出现在 section 属性之后、children 之前这一小段里。
