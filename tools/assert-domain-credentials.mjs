@@ -86,6 +86,13 @@ try {
     assert.match(client, /\["semanticScholarApiKey", semanticScholarKey\]/);
     assert.match(client, /setOpenalexKey\(v\.openalexApiKey/);
     assert.match(client, /setSemanticScholarKey\(v\.semanticScholarApiKey/);
+    assert.match(client, /domainKeyPlaceholder/);
+    assert.equal(
+      /className: "dshfs-priorityKey",\s*rows: 2,\s*spellCheck: false,\s*placeholder: credConfigured\.(?:openalex|semanticScholar)/.test(client),
+      false,
+      "domain API keys must be single-line inputs, not stretched textareas",
+    );
+    assert.equal((client.match(/type: "password"/g) ?? []).length >= 2, true, "both domain keys are secret inputs");
   });
 } finally {
   https.request = realHttps;
