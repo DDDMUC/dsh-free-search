@@ -49,7 +49,7 @@ check("extensions is the last labelled section, right before the toggles", () =>
 
 check("the nav rail order still matches the page", () => {
   const nav = [...client.matchAll(/\{ id: "([a-z]+)", anchor: "dshfs-anchor-([a-z]+)" \}/g)].map((m) => m[1]);
-  assert.deepEqual(nav, ["engines", "fallback", "pools", "behavior", "fetch", "performance", "prompt", "extensions"]);
+  assert.deepEqual(nav, ["engines", "data", "fallback", "pools", "behavior", "fetch", "performance", "prompt", "extensions"]);
 });
 
 check("the three global toggles share one row", () => {

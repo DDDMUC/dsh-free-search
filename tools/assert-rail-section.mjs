@@ -2,7 +2,7 @@
 //   data-dsh-panel-section = <id>   exactly one element (the page root) = the current section
 //   data-dsh-section       = <id>   on every section container (scroll target)
 //   <a data-dsh-section="<id>" href="#/panel/dsh-free-search/<id>">  the rail entry
-// Section ids are stable and language independent; the count is not fixed (8 today).
+// Section ids are stable and language independent; the count is not fixed (9 today).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
@@ -10,7 +10,7 @@ const root = new URL("..", import.meta.url);
 const client = fs.readFileSync(new URL("lib/client.js", root), "utf8");
 const pkg = JSON.parse(fs.readFileSync(new URL("package.json", root), "utf8"));
 
-const IDS = ["engines", "fallback", "pools", "behavior", "fetch", "performance", "prompt", "extensions"];
+const IDS = ["engines", "data", "fallback", "pools", "behavior", "fetch", "performance", "prompt", "extensions"];
 
 let checks = 0;
 const check = (name, fn) => {
