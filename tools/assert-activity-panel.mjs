@@ -166,6 +166,8 @@ check("the tab registers a body, a title and a guide entry", () => {
   assert.match(clientSrc, /name: "sidebar\.right\.pane\.tab", key: ACTIVITY_TAB_ID/);
   assert.match(clientSrc, /name: "sidebar\.right\.pane\.tab\.title", key: ACTIVITY_TAB_ID/);
   assert.match(clientSrc, /commandId: "free-search\.activity"/);
+  assert.match(clientSrc, /icon: FreeSearchPanelIcon/, "the guide entry needs a glyph, or the card has a blank icon");
+  assert.match(clientSrc, /function FreeSearchPanelIcon\(props = \{\}\)/, "the icon accepts both a size number and IconProps");
 });
 
 check("the bridge routes are POST-only and session-scoped", () => {

@@ -25,6 +25,7 @@
 | `specstream` | 无免费额度 | 按量 | 付费（显式专用） |
 | `tapline` | 见 tapline.sh/pricing | 按 credits | 付费（显式专用） |
 | `searchapi` | 见 searchapi.io/pricing | 按请求 | 付费（显式专用） |
+| `serpapi` | 每月 250 次 | 按请求 | 免费额度（显式专用） |
 | `openai` / `gemini` / `claude` | 无（按次计费） | 按次 | 按次计费 |
 
 两处与现状不一致，值得改：
