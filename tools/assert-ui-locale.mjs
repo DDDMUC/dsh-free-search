@@ -235,6 +235,11 @@ await check("rail children render without missing-key warnings across live local
     const links = () => rendered.card.root.findAllByType("a").filter((node) => node.props.className?.split(/\s+/).includes("dshfs-railItem"));
     const before = links().map((node) => node.props.href);
     assert.equal(before.length, 9, "the warning check must render the complete rail");
+    assert.equal(
+      links().every((node) => nodeText(node).trim() !== ""),
+      true,
+      "every rail entry needs a visible label",
+    );
     await act(async () => f.switchLocale("zh-CN"));
     assert.deepEqual(links().map((node) => node.props.href), before, "locale changes preserve navigation identities");
     await act(async () => f.switchLocale("en"));
