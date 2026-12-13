@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-const { isBridgeRequestAllowed, bridgeAuthRejection } = await import("../lib/index.js");
+const { isBridgeRequestAllowed, advertisedHostOf, bridgeAuthRejection } = await import("../lib/index.js");
 let checks = 0;
 const check = (name, fn) => { fn(); checks++; console.log(`  ok  ${name}`); };
 
@@ -54,6 +54,26 @@ check("a configured public URL is allowed", () => {
     isBridgeRequestAllowed(request({ host: "dsh.example.com", remote: "203.0.113.9" }), trust([], "dsh.example.com")),
     true
   );
+});
+
+check("the advertised Web runtime URL supplies the Desktop public host", () => {
+  // #214: DSH Desktop has no webStartup; webApp.getAdvertisedUrl() is publicUrl.
+  const host = advertisedHostOf({ getAdvertisedUrl: () => "https://dsh.example.com/ui/" });
+  assert.equal(host, "dsh.example.com");
+  assert.equal(
+    isBridgeRequestAllowed(request({ host: "dsh.example.com", remote: "203.0.113.9" }), trust([], host)),
+    true,
+  );
+  assert.equal(advertisedHostOf({ getAdvertisedUrl: () => "" }), "");
+  assert.equal(advertisedHostOf({ getAdvertisedUrl: () => "not a url" }), "");
+  assert.equal(advertisedHostOf(undefined), "");
+});
+
+check("Desktop host trust falls back to webApp, not webStartup only", () => {
+  const index = fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
+  assert.match(index, /ctx\.inject\(\["webApp"\]/);
+  assert.match(index, /advertisedHostOf\(sctx\.get\("webApp"\)\)/);
+  assert.match(index, /if \(bridgeTrust\.publicHost\) return;/);
 });
 
 check("a Host equal to the bind address is allowed", () => {
