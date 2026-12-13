@@ -392,7 +392,7 @@ await check("an installable entry is one bordered line with a hover card", async
   assert.match(block, /text: detail/, "the installable details go into the hover card");
   assert.match(block, /\.join\("\\n"\)/, "detail lines are joined into one card body");
   // 带框：边框 + 圆角 + 内边距
-  const row = client.match(/\.dshfs-extRow\{[^}]*\}/)?.[0] ?? "";
+  const row = client.match(/\.dshfs-extRow\{[^}]*border:1px[^}]*\}/)?.[0] ?? "";
   assert.ok(row.includes("border:1px solid"), "the row needs a frame");
   assert.ok(row.includes("border-radius"), "the frame needs a radius");
   assert.ok(row.includes("padding:"), "the frame needs padding");
@@ -461,6 +461,9 @@ await check("one extension row toggles between Install and Remove", async () => 
   assert.match(block, /removeExtension\(entry\.packageName, entry\.kind === "research"\)/, "it must remove the package");
   assert.match(client, /const packageName = typeof entry\?\.packageName === "string"/, "an entry with no package name is skipped");
   assert.match(block, /extensionRows\.map/, "one list, no installed/available split");
+  assert.match(block, /className: "dshfs-extList"/, "the extension rows use the two-column list");
+  assert.match(client, /\.dshfs-extList\{[^}]*grid-template-columns:repeat\(2/, "two extensions per row on wide screens");
+  assert.match(client, /@media \(max-width:640px\)\{\.dshfs-extList\{grid-template-columns:1fr\}/, "one per row on narrow screens");
   assert.equal(/t\.extInstalled|t\.extInstallable/.test(block), false, "the two-list headings are gone");
 });
 
@@ -638,7 +641,7 @@ await check("a finished install or removal clears its job, so the other row cann
 //   1. 可安装行不能撑满整行 —— 它只有名字和一个按钮，全宽会显得空荡荡
 //   2. key 的填写入口要指向回退链，不能在这里再放一遍
 await check("the extension section stays compact and does not duplicate key input", async () => {
-  const row = client.match(/\.dshfs-extRow\{[^}]*\}/);
+  const row = client.match(/\.dshfs-extRow\{[^}]*border:1px[^}]*\}/);
   assert.ok(row, "the row style exists");
   const width = row[0].match(/max-width:(\d+)px/);
   assert.ok(width, "the row is capped, not full width");
