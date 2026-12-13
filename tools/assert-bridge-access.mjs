@@ -76,6 +76,13 @@ check("Desktop host trust falls back to webApp, not webStartup only", () => {
   assert.match(index, /if \(bridgeTrust\.publicHost\) return;/);
 });
 
+check("Desktop host trust also takes the connection service's trusted hosts", () => {
+  const index = fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
+  assert.match(index, /ctx\.inject\(\["connection"\]/);
+  assert.match(index, /rememberTrustedHosts\(sctx\.get\("connection"\)\?\.trustedHosts\)/);
+  assert.match(index, /trust\.hosts = \[\.\.\.new Set\(\[\.\.\.trust\.hosts, \.\.\.entries\]\)\]/);
+});
+
 check("a Host equal to the bind address is allowed", () => {
   assert.equal(
     isBridgeRequestAllowed(request({ host: "192.168.1.5:3080", local: "192.168.1.5", remote: "192.168.1.20" }), trust()),
