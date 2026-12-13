@@ -32,10 +32,10 @@ check("the server reports which declared keys are configured", () => {
   assert.match(block, /installed\.flatMap\(\(engine\) => \(Array\.isArray\(engine\.requiresKey\)/);
 });
 
-check("the client renders one input per declared key, not a hard-coded list", () => {
+check("the extension row follows declared keys without hard-coding them", () => {
   const section = client.slice(client.indexOf('"data-dsh-section": "extensions"'), client.indexOf('"data-dsh-section": "extensions"') + 14000);
-  assert.match(section, /const names = Array\.isArray\(engine\.requiresKey\) \? engine\.requiresKey : \[\]/);
-  assert.match(section, /names\.map\(\(name, index\) =>/, "inputs follow the engine's declaration");
+  assert.match(section, /const names = Array\.isArray\(entry\.requiresKey\) \? entry\.requiresKey : \[\]/);
+  assert.match(section, /names\.some\(\(name\) => extensions\.keysConfigured\?\.\[name\]/, "the status dot follows the package's declaration");
   assert.equal(/WEBZ_API_TOKEN/.test(section), false, "the client must not name a specific credential");
 });
 
@@ -43,7 +43,7 @@ check("an installed engine row matches the built-in engine row", () => {
   // 已装与可安装共用同一行的几何（dshfs-extRow）：装与卸不是两种布局。
   // 行内的名称、状态点、key 输入仍复用内置引擎那套 class。
   const section = client.slice(client.indexOf('"data-dsh-section": "extensions"'), client.indexOf('"data-dsh-section": "extensions"') + 14000);
-  const installed = section.slice(section.indexOf("extensions.installed.map"), section.indexOf("extensions.failures.length"));
+  const installed = section.slice(section.indexOf("extensionRows.map"), section.indexOf("extensions.failures.length"));
   assert.match(installed, /className: "dshfs-extRow"/, "installed and installable rows share one shape");
   assert.match(installed, /className: "dshfs-priorityName"/, "the name must reuse the built-in name class");
   assert.match(installed, /dshfs-keyStatus dshfs-keyStatus-/, "the row needs the 8px status dot, not a text label");

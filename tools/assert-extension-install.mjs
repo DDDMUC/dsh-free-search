@@ -356,8 +356,8 @@ await check("the extensions section is the last nav entry and the last section",
 
 await check("the client never builds a package name of its own", async () => {
   // The list comes from the server; the client only echoes packageName back.
-  assert.match(client, /installableEngines\.map\(\(entry\) =>/);
-  assert.match(client, /installableResearch\.map\(\(entry\) =>/);
+  assert.match(client, /installableEngines\.forEach\(\(entry\) => addExtensionRow\(entry, "engine", false\)\)/);
+  assert.match(client, /installableResearch\.forEach\(\(entry\) => addExtensionRow\(entry, "research", false\)\)/);
   assert.match(client, /installExtension\(entry\.packageName\)/);
   assert.equal(/INSTALLABLE_ENGINES/.test(client), false, "the allowlist must live on the server only");
   assert.equal(/INSTALLABLE_RESEARCH/.test(client), false, "the research allowlist must live on the server only");
@@ -415,8 +415,8 @@ await check("an installed engine's name opens its site", async () => {
   // 用 <a> + target=_blank + rel=noopener noreferrer，且不能把链接写死成 webz 的地址。
   const at = client.indexOf('"data-dsh-section": "extensions"');
   const section = client.slice(at, at + 14000);
-  const installed = section.slice(section.indexOf("extensions.installed.map"), section.indexOf("extensions.failures.length"));
-  assert.match(installed, /href: engine\.link/, "the link must come from the engine package");
+  const installed = section.slice(section.indexOf("extensionRows.map"), section.indexOf("extensions.failures.length"));
+  assert.match(installed, /href: entry\.link/, "the link must come from the extension package");
   assert.match(installed, /target: "_blank"/);
   assert.match(installed, /rel: "noopener noreferrer"/);
   assert.equal(/app\.webz\.io/.test(installed), false, "the client must not hard-code an engine's site");
@@ -454,13 +454,14 @@ await check("the whitelist merges external engines into the credential groups", 
   assert.match(client, /isExternalEngine\(id\)\) return \(catalogEngine\(id\)\?\.requiresKey\?\.length \?\? 0\) === 0/, "a keyless external engine joins the free group");
 });
 
-await check("an installed engine has a Remove button", async () => {
+await check("one extension row toggles between Install and Remove", async () => {
   const at = client.lastIndexOf('"data-dsh-section": "extensions"');
   const block = client.slice(at);
   assert.match(block, /dshfs-extRemoveBtn/, "the remove button must be styled");
-  assert.match(block, /removeExtension\(engine\.packageName\)/, "it must remove the package");
-  assert.match(block, /typeof engine\.packageName === "string"/, "an engine with no package name gets no button");
-  assert.match(block, /index === 0/, "one button per engine, on the first credential row");
+  assert.match(block, /removeExtension\(entry\.packageName, entry\.kind === "research"\)/, "it must remove the package");
+  assert.match(client, /const packageName = typeof entry\?\.packageName === "string"/, "an entry with no package name is skipped");
+  assert.match(block, /extensionRows\.map/, "one list, no installed/available split");
+  assert.equal(/t\.extInstalled|t\.extInstallable/.test(block), false, "the two-list headings are gone");
 });
 
 await check("removing asks for confirmation first", async () => {
@@ -470,7 +471,7 @@ await check("removing asks for confirmation first", async () => {
     "a destructive action needs a confirm step",
   );
   assert.match(client, /if \(typeof window === "undefined" \|\| !window\.confirm/, "no window means no removal");
-  assert.match(client, /removeExtension\(provider\.packageName, true\)/, "research rows use the research wording");
+  assert.match(client, /removeExtension\(entry\.packageName, entry\.kind === "research"\)/, "research rows use the research wording");
 });
 
 await check("the remove route exists and is guarded", async () => {
@@ -599,12 +600,13 @@ await check("a finished removal does not leave an install-shaped job behind", as
   assert.match(block, /delete next\[packageName\]/, "a successful removal must clear its job");
   assert.equal(/setInstallJobs\(\(prev\) => \(\{ \.\.\.prev, \[packageName\]: \{ stage: "done"/.test(block), false, "no leftover done stage");
 
-  // The installable row distinguishes a removal from an install by verb.
+  // The row distinguishes a removal from an install by verb.
   const rowAt = client.indexOf("const progressText = !job");
-  assert.ok(rowAt > 0, "the installable progress line is missing");
+  assert.ok(rowAt > 0, "the extension progress line is missing");
   const row = client.slice(rowAt, rowAt + 900);
   assert.match(row, /removingJob/, "the row must know whether the job was a removal");
-  assert.match(row, /t\.extRemoveDone/, "and must use the removal wording when it was");
+  assert.match(row, /t\.extRemoveFailed/, "a failed removal uses the removal wording");
+  assert.match(row, /t\.extInstallFailed/, "a failed install uses the install wording");
 });
 // Both success paths finish a job and both rows read the same job map, so a
 // leftover `done` is read by whichever row is visible next. After a reinstall
@@ -623,10 +625,12 @@ await check("a finished install or removal clears its job, so the other row cann
 
   // The installed row only reports failures now: it is already installed, so a
   // completion line there either repeats that or, on a reinstall, contradicts it.
-  const rowAt = client.lastIndexOf("extensions.installed.map");
+  const rowAt = client.lastIndexOf("extensionRows.map");
   const row = client.slice(rowAt, rowAt + 9000);
-  assert.equal(/job\.stage === "done"/.test(row), false, "the installed row must not render a done line");
-  assert.match(row, /job\.stage !== "failed"/, "it reports failures only");
+  assert.equal(/job\.stage === "done"/.test(row), false, "a finished job is deleted, not rendered as done");
+  assert.match(row, /failedJob/, "the row reports failures");
+  assert.match(row, /t\.extRemoveFailed/);
+  assert.match(row, /t\.extInstallFailed/);
 });
 // 扩展分区是「装 / 卸」，不是第二个配置面板。
 //
