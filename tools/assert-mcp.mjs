@@ -70,7 +70,7 @@ await check("initialize negotiates the protocol and advertises tools", async () 
 await check("tools/list exposes search, advanced, fetch, multi, domain, scholar fulltext, platform, video and weather with JSON Schema", async () => {
   const response = await handler({ jsonrpc: "2.0", id: 1, method: "tools/list" });
   const names = response.result.tools.map((tool) => tool.name);
-  assert.deepEqual(names, ["web_search", "advanced_search", "web_fetch", "multi_search", "domain_search", "scholar_fulltext", "weather", "platform_search", "video_search", "research", "cache_search", "free_search_test", "doctor"]);
+  assert.deepEqual(names, ["web_search", "advanced_search", "web_fetch", "multi_search", "domain_search", "scholar_fulltext", "scholar_citations", "weather", "platform_search", "video_search", "research", "cache_search", "free_search_test", "doctor"]);
   const byName = Object.fromEntries(response.result.tools.map((tool) => [tool.name, tool]));
   assert.deepEqual(byName.web_search.inputSchema.required, ["query"]);
   assert.equal(byName.web_search.inputSchema.additionalProperties, false);
@@ -79,6 +79,7 @@ await check("tools/list exposes search, advanced, fetch, multi, domain, scholar 
   assert.deepEqual(byName.multi_search.inputSchema.required, ["query"]);
   assert.deepEqual(byName.domain_search.inputSchema.required, ["engine", "query"]);
   assert.equal(byName.scholar_fulltext.inputSchema.required, undefined);
+  assert.equal(byName.scholar_citations.inputSchema.required, undefined);
   assert.deepEqual(byName.weather.inputSchema.required, ["location"]);
   assert.deepEqual(byName.platform_search.inputSchema.required, ["platform", "query"]);
   assert.deepEqual(byName.video_search.inputSchema.required, ["query"]);

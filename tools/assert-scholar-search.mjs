@@ -6,6 +6,8 @@ import {
   DEFAULT_SCHOLAR_SOURCES,
   SCHOLAR_ALL_SOURCES,
   SCHOLAR_CORE_SOURCES,
+  clearScholarCache,
+  clearScholarCooldowns,
   filterScholarYears,
   isBiomedicalQuery,
   mergeScholarRows,
@@ -15,6 +17,7 @@ import {
   normalizeScholarYear,
   rankScholarRows,
   runScholarSearch,
+  runScholarSearchDetailed,
   scholarDefaultSources,
   scholarYearOf,
 } from "../lib/scholar_search.js";
@@ -129,6 +132,24 @@ const noDoiMerge = mergeScholarRows([
 ]);
 assert(noDoiMerge.length === 1 && noDoiMerge[0].venue === "ICML", "title-only rows merge and keep the new venue");
 
+const arxivMerge = mergeScholarRows([
+  { source: "openalex", rows: [row({ title: "Preprint title", doi: "10.1/preprint", url: "https://arxiv.org/abs/2401.12345" })] },
+  { source: "arxiv", rows: [row({ title: "Published title", doi: "10.1/published", url: "https://arxiv.org/abs/2401.12345" })] },
+]);
+assert(arxivMerge.length === 1, "the same arXiv id merges even when the DOIs and titles differ");
+
+const fuzzyTitle = "automatic deep learning based medical image segmentation using attention networks";
+const fuzzy = mergeScholarRows([
+  { source: "openalex", rows: [row({ title: fuzzyTitle, doi: undefined, publishedAt: "2020" })] },
+  { source: "crossref", rows: [row({ title: `${fuzzyTitle} methods`, doi: undefined, publishedAt: "2020" })] },
+]);
+assert(fuzzy.length === 1, "a 90% title-token overlap merges DOI-less rows in the same year");
+const fuzzyDifferentYear = mergeScholarRows([
+  { source: "openalex", rows: [row({ title: fuzzyTitle, doi: undefined, publishedAt: "2010" })] },
+  { source: "crossref", rows: [row({ title: `${fuzzyTitle} methods`, doi: undefined, publishedAt: "2020" })] },
+]);
+assert(fuzzyDifferentYear.length === 2, "fuzzy title matching still respects the year window");
+
 section("C. ranking");
 const scored = rankScholarRows(
   mergeScholarRows([
@@ -159,6 +180,25 @@ const byYear = rankScholarRows(
 );
 assert(byYear[0].title === "New", "sort=year orders newest first");
 
+const weighted = rankScholarRows(
+  mergeScholarRows([
+    { source: "doaj", rows: [row({ title: "DOAJ", doi: "10.1/doaj", citations: 10 })] },
+    { source: "openalex", rows: [row({ title: "OpenAlex", doi: "10.1/oa", citations: 10 })] },
+  ]),
+  "relevance",
+);
+assert(weighted[0].title === "OpenAlex", "source weights break an otherwise equal RRF tie");
+
+const byInfluence = rankScholarRows(
+  mergeScholarRows([
+    { source: "openalex", rows: [row({ title: "Older", doi: "10.1/old", citations: 100, publishedAt: "2010" })] },
+    { source: "crossref", rows: [row({ title: "Newer", doi: "10.1/new", citations: 50, publishedAt: "2025" })] },
+  ]),
+  "influence",
+  Date.UTC(2026, 0, 1),
+);
+assert(byInfluence[0].title === "Newer", "sort=influence normalises citations by paper age");
+
 section("D. year filter");
 const years = [
   row({ title: "2019", doi: "10.1/2019", publishedAt: "2019" }),
@@ -172,6 +212,8 @@ assert(filterScholarYears(years, 2022, 2020).map((r) => r.title).join(",") === "
 assert(filterScholarYears(years, undefined, undefined).length === 5, "no bounds means no filtering");
 
 section("E. orchestrator");
+clearScholarCache();
+clearScholarCooldowns();
 const seenQueries = [];
 const result = await runScholarSearch("attention", {
   sources: ["openalex", "s2"],
@@ -212,6 +254,58 @@ await runScholarSearch("attention is all you need", {
 });
 assert(forcedSources.length === 1 && forcedSources[0] === "pubmed", "an explicit source list overrides topic routing");
 
+clearScholarCache();
+clearScholarCooldowns();
+const detailed = await runScholarSearchDetailed("cache query", {
+  sources: ["openalex"],
+  runSource: async () => [row({ doi: "10.1/cache" })],
+});
+assert(JSON.stringify(detailed.coverage.queried) === JSON.stringify(["openalex"]) && detailed.coverage.cached === false, "coverage names the queried source");
+const cached = await runScholarSearchDetailed("cache query", {
+  sources: ["openalex"],
+  runSource: async () => {
+    throw new Error("should not run");
+  },
+});
+assert(cached.coverage.cached === true && cached.sources[0].doi === "10.1/cache", "a repeated query is served from the 5-minute cache");
+
+clearScholarCache();
+clearScholarCooldowns();
+const withFailure = await runScholarSearchDetailed("partial", {
+  sources: ["openalex", "s2"],
+  runSource: async (id) => {
+    if (id === "s2") throw new Error("HTTP 429");
+    return [row({ doi: "10.1/partial" })];
+  },
+});
+assert(withFailure.coverage.failed.length === 1 && withFailure.coverage.failed[0].source === "s2", "coverage reports the failed source");
+assert(/429/.test(withFailure.coverage.failed[0].error), "coverage keeps the failure reason");
+
+const cooled = await errorOf(() => runScholarSearchDetailed("cooling", {
+  sources: ["s2"],
+  runSource: async () => {
+    throw new Error("HTTP 429");
+  },
+}));
+const skipped = await errorOf(() => runScholarSearchDetailed("cooling 2", {
+  sources: ["s2"],
+  runSource: async () => [row({ doi: "10.1/never" })],
+}));
+assert(/cooling down/.test(skipped?.message ?? "") && cooled !== null, "a 429 source is skipped while cooling down");
+clearScholarCooldowns();
+await errorOf(() => runScholarSearchDetailed("retry", {
+  sources: ["openalex"],
+  runSource: async () => {
+    throw new Error("HTTP 429 retry-after: 120s");
+  },
+}));
+const retrySkipped = await errorOf(() => runScholarSearchDetailed("retry 2", {
+  sources: ["openalex"],
+  runSource: async () => [row({ doi: "10.1/never" })],
+}));
+assert(/cooling down 120s/.test(retrySkipped?.message ?? ""), "a Retry-After header is honored instead of the 60s default");
+clearScholarCooldowns();
+
 const credentialCalls = [];
 const keyed = await runScholarSearch("q", {
   sources: ["openalex", "s2"],
@@ -224,6 +318,8 @@ const keyed = await runScholarSearch("q", {
 assert(credentialCalls.join(",") === "openalex,s2", "the credential resolver is asked once per source");
 assert(keyed.find((r) => r.doi === "10.1/openalex")?.apiKeySeen === "oa-key", "OpenAlex receives its own key");
 
+clearScholarCache();
+clearScholarCooldowns();
 const partial = await runScholarSearch("q", {
   sources: ["openalex", "s2"],
   runSource: async (id) => {
@@ -233,6 +329,8 @@ const partial = await runScholarSearch("q", {
 });
 assert(partial.length === 1, "a failed source does not discard the successful one");
 
+clearScholarCache();
+clearScholarCooldowns();
 const allFailed = await errorOf(() => runScholarSearch("q", {
   sources: ["openalex", "s2"],
   runSource: async (id) => {
@@ -241,6 +339,8 @@ const allFailed = await errorOf(() => runScholarSearch("q", {
 }));
 assert(/all scholar sources failed/.test(allFailed?.message ?? "") && /openalex down/.test(allFailed?.message ?? ""), "all sources failing reports each engine");
 
+clearScholarCache();
+clearScholarCooldowns();
 const timedOut = await errorOf(() => runScholarSearch("q", {
   sources: ["openalex"],
   timeoutMs: 20,

@@ -59,6 +59,7 @@ const resolved = await resolveDoiFullText("10.1000/x", { getJsonFn });
 assert(resolved.title === "A Paper" && resolved.doi === "10.1000/x", "title and DOI are carried");
 assert(resolved.fullTextUrl === "https://europepmc.org/articles/PMC1", "Europe PMC HTML full text wins");
 assert(resolved.pdfUrl === "https://example.com/paper.pdf", "the OpenAlex PDF is kept separately");
+assert(resolved.xmlUrl === "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC1/fullTextXML", "Europe PMC exposes the JATS XML endpoint");
 assert(resolved.oaUrl === "https://example.com/paper.pdf", "the best OA link prefers the PDF");
 assert(resolved.source === "openalex+europepmc", "both resolvers are named");
 
@@ -115,18 +116,22 @@ section("E. runScholarFulltext");
 const fetched = [];
 const full = await runScholarFulltext({ doi: "10.1000/x" }, {
   getJsonFn,
-  fetchText: async (url) => {
+  fetchXml: async (url) => {
     fetched.push(url);
     return { text: `<article><body><p>${"Body text. ".repeat(30)}</p></body></article>`, statusCode: 200 };
   },
+  fetchText: async (url) => {
+    fetched.push(url);
+    return { text: "html fallback", statusCode: 200 };
+  },
 });
-assert(fetched[0] === "https://europepmc.org/articles/PMC1", "the HTML full text is fetched first");
-assert(full.kind === "html" && full.text.includes("Body text") && full.truncated === false, "extracted text is returned");
+assert(fetched[0] === "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC1/fullTextXML", "the XML full text is fetched first");
+assert(full.kind === "xml" && full.text.includes("Body text") && full.truncated === false, "extracted text is returned");
 assert(full.pdfUrl && full.fullTextUrl && full.statusCode === 200, "links and status are returned");
 
 const truncated = await runScholarFulltext({ doi: "10.1000/x", maxChars: 1000 }, {
   getJsonFn,
-  fetchText: async () => ({ text: `<article><body><p>${"x".repeat(5000)}</p></body></article>`, statusCode: 200 }),
+  fetchXml: async () => ({ text: `<article><body><p>${"x".repeat(5000)}</p></body></article>`, statusCode: 200 }),
 });
 assert(truncated.truncated === true && truncated.text.length === 1000, "maxChars caps the extracted text");
 assert(/truncated/.test(truncated.note), "truncation is noted");
@@ -143,6 +148,9 @@ assert(noOa.text.includes("plain page text") && noOa.note === "", "a plain HTML 
 
 const fallback = await runScholarFulltext({ doi: "10.1000/x" }, {
   getJsonFn,
+  fetchXml: async () => {
+    throw new Error("xml 406");
+  },
   fetchText: async (url) => {
     if (url.includes("europepmc.org")) return { text: "Handle Redirect https://publisher", statusCode: 200 };
     return { text: "<article><body><p>" + "Fallback body. ".repeat(40) + "</p></body></article>", statusCode: 200 };
