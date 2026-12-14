@@ -59,6 +59,7 @@ assert(normalizeScholarSort("citations") === "citations" && normalizeScholarSort
 assert(normalizeScholarYear("2020") === 2020 && normalizeScholarYear(1800) === undefined && normalizeScholarYear("x") === undefined, "years are four-digit and bounded");
 assert(normalizeScholarMaxResults(0) === 10 && normalizeScholarMaxResults(99) === 20 && normalizeScholarMaxResults("5") === 5, "maxResults defaults and clamps");
 assert(SCHOLAR_ALL_SOURCES.includes("doaj") && !SCHOLAR_ALL_SOURCES.includes("dblp"), "doaj is opt-in and dblp stays out");
+assert(SCHOLAR_ALL_SOURCES.includes("chinaxiv") && SCHOLAR_ALL_SOURCES.includes("openaire"), "the free Chinese sources are available as opt-in sources");
 assert(scholarYearOf(row()) === 2017 && scholarYearOf(row({ publishedAt: "" })) === undefined, "year comes from the leading publishedAt digits");
 
 section("A2. topic routing");
@@ -73,6 +74,8 @@ assert(
   JSON.stringify(scholarDefaultSources("attention is all you need")) === JSON.stringify([...SCHOLAR_CORE_SOURCES]),
   "CS defaults are the four core sources",
 );
+assert(scholarDefaultSources("人工智能").includes("openaire"), "a CJK query adds OpenAIRE");
+assert(!scholarDefaultSources("attention").includes("openaire"), "a Latin query does not add OpenAIRE");
 
 section("B. merge");
 const merged = mergeScholarRows([

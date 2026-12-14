@@ -82,6 +82,8 @@ assert(!!(await errorOf(() => resolveDoiFullText("not-a-doi", { getJsonFn }))), 
 section("B. URL and query resolution");
 const directPdf = resolveUrlFullText("https://example.com/paper.pdf");
 assert(directPdf.kind === undefined && directPdf.pdfUrl === "https://example.com/paper.pdf" && directPdf.fullTextUrl === "", "a direct PDF is classified as a PDF");
+const arxivPdf = resolveUrlFullText("https://arxiv.org/pdf/1706.03762v7");
+assert(arxivPdf.pdfUrl === "https://arxiv.org/pdf/1706.03762v7", "an arXiv /pdf/ URL is classified as a PDF");
 const directHtml = resolveUrlFullText("https://example.com/paper");
 assert(directHtml.fullTextUrl === "https://example.com/paper" && directHtml.pdfUrl === "", "a direct article is classified as HTML");
 assert(!!(await errorOf(() => resolveUrlFullText("javascript:alert(1)"))), "a non-http URL is rejected");
@@ -137,9 +139,16 @@ assert(truncated.truncated === true && truncated.text.length === 1000, "maxChars
 assert(/truncated/.test(truncated.note), "truncation is noted");
 
 const pdfOnly = await runScholarFulltext({ url: "https://example.com/paper.pdf" }, {
+  fetchPdfText: async () => ({ text: "", statusCode: 200 }),
   fetchText: async () => ({ text: "", statusCode: 200 }),
 });
 assert(pdfOnly.kind === "pdf" && pdfOnly.text === "" && /PDF text/.test(pdfOnly.note), "an unreadable PDF returns the link and a note");
+
+const pdfParsed = await runScholarFulltext({ url: "https://example.com/paper.pdf" }, {
+  fetchPdfText: async () => ({ text: "PDF body text. ".repeat(40), statusCode: 200 }),
+  fetchText: async () => ({ text: "provider text", statusCode: 200 }),
+});
+assert(pdfParsed.kind === "pdf" && pdfParsed.text.includes("PDF body"), "a PDF parser can supply the text before the provider fallback");
 
 const noOa = await runScholarFulltext({ url: "https://example.com/plain" }, {
   fetchText: async () => ({ text: "plain page text. ".repeat(30), statusCode: 200 }),

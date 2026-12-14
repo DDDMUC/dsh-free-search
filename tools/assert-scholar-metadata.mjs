@@ -17,9 +17,11 @@ import {
   mapDblpHit,
   mapEuropePmcResult,
   mapOpenAlexWork,
+  mapOpenaireResult,
   mapPubmedSummary,
   mapS2Paper,
   mapZenodoRecord,
+  mapChinaXivPaper,
   mapArxivEntry,
   parseArxivEntries,
 } from "../lib/domain_engines.js";
@@ -246,7 +248,39 @@ assert(doaj.doi === "10.1000/doaj" && doaj.oaUrl === "https://example.com/articl
 assert(doaj.fullTextUrl === "https://example.com/article" && doaj.pdfUrl === undefined, "DOAJ exposes the landing page as full text, without inventing a PDF");
 assert(doaj.publishedAt === "2017", "DOAJ year is carried");
 
-section("K. shared result shape");
+section("K. ChinaXiv and OpenAIRE");
+const chinaxiv = mapChinaXivPaper({
+  id: "chinaxiv-202609.00292",
+  title: "A ChinaXiv Preprint",
+  authors: ["Liu Zuhong, Zhou Ronggang", "He Xiaohan"],
+  abstract: "A Chinese preprint abstract.",
+  date: "2026-09-21",
+  source_url: "https://chinaxiv.org/abs/202609.00292",
+  _links: { pdf: "/api/v1/papers/chinaxiv-202609.00292/pdf", self: "/api/v1/papers/chinaxiv-202609.00292" },
+});
+assert(chinaxiv.url === "https://chinaxiv.org/abs/202609.00292" && chinaxiv.publishedAt === "2026-09-21", "ChinaXiv keeps the source URL and date");
+assert(JSON.stringify(chinaxiv.authors) === JSON.stringify(["Liu Zuhong", "Zhou Ronggang", "He Xiaohan"]), "ChinaXiv comma-separated authors are split");
+assert(chinaxiv.pdfUrl === "https://chinarxiv.org/api/v1/papers/chinaxiv-202609.00292/pdf", "ChinaXiv PDF links are absolute");
+
+const openaire = mapOpenaireResult({
+  metadata: { "oaf:entity": { "oaf:result": {
+    title: { $: "改进的神经网络" },
+    creator: [{ $: "梁海波" }, { $: "丁帅" }],
+    description: { $: "中文摘要。" },
+    dateofacceptance: { $: "2022-01-01" },
+    measure: [{ "@id": "citationCount", "@score": "3" }],
+    journal: { "@name": "色谱" },
+    children: { instance: {
+      alternateidentifier: { "@classid": "doi", $: "10.1000/openaire" },
+      url: [{ $: "https://example.com/article" }],
+    } },
+  } } },
+});
+assert(openaire.title === "改进的神经网络" && openaire.authors.length === 2, "OpenAIRE keeps Chinese titles and creators");
+assert(openaire.venue === "色谱" && openaire.doi === "10.1000/openaire" && openaire.citations === 3, "OpenAIRE venue, DOI and citations are carried");
+assert(openaire.fullTextUrl === "https://example.com/article" && openaire.publishedAt === "2022", "OpenAIRE keeps the landing page and year");
+
+section("L. shared result shape");
 const all = [crossref, openalex, s2, arxiv, pubmed, europepmc, dblp, zenodo, doaj];
 assert(all.every((row) => typeof row.url === "string" && row.url.length > 0), "every result has a URL");
 assert(all.every((row) => typeof row.title === "string" && row.title.length > 0), "every result has a title");
