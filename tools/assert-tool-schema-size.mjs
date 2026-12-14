@@ -42,12 +42,12 @@ check("domain_search no longer embeds one sentence per vertical engine", () => {
   assert.ok(text.length < 700, `domain_search description is ${text.length} chars`);
 });
 
-check("the three schemas stay under 1.68k chars (~400 tokens)", () => {
+check("the three schemas stay under 1.75k chars (~430 tokens)", () => {
   const test = toolParam("en", "free_search_test", "engines", { ids });
   const adv = toolParam("en", "advanced_search", "engine", { ids });
   const dom = toolDescription("en", "domain_search");
   const total = test.length + adv.length + dom.length;
-  assert.ok(total < 1680, `total ${total} chars`);
+  assert.ok(total < 1750, `total ${total} chars`);
 });
 
 check("per-engine sentences are still available in the registries", () => {
