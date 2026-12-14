@@ -14,6 +14,7 @@ section("A. 注册表与工具形态（离线）");
 const { ENGINES, registerDomainSearchTool } = await import("../lib/vertical.js");
 const keys = Object.keys(ENGINES);
 assert(keys.includes("openlibrary"), "Open Library is registered in domain_search");
+assert(keys.includes("scholar"), "scholar is registered as the cross-source engine");
 assert(typeof ENGINES.hex_pm?.run === "function", "hex_pm is available through domain_search");
 assert(typeof registerDomainSearchTool === "function", "registerDomainSearchTool 可导入（模块无网络副作用）");
 assert(keys.every((k) => typeof ENGINES[k].run === "function" && typeof ENGINES[k].desc === "string" && ENGINES[k].desc), "每个引擎都有 run() 与非空 desc");
@@ -30,8 +31,11 @@ const fakeCtx = { inject: (_slots, fn) => fn({ effect: (f) => f(), tools: { regi
 registerDomainSearchTool(fakeCtx, { wrapUntrustedBlock: (s) => `<u>${s}</u>` });
 assert(registered && registered.name === "domain_search", "domain_search 工具注册成功");
 const itemSchema = registered.output?.schema?.properties?.sources?.items?.properties ?? {};
-for (const field of ["authors", "venue", "doi", "citations", "oaUrl"]) {
+for (const field of ["authors", "venue", "doi", "citations", "oaUrl", "seenIn"]) {
   assert(Object.prototype.hasOwnProperty.call(itemSchema, field), `输出 schema 声明了 ${field}（可选字段）`);
+}
+for (const param of ["sources", "sort", "yearFrom", "yearTo", "maxResults"]) {
+  assert(Object.prototype.hasOwnProperty.call(registered.parameters?.properties ?? {}, param), `domain_search 暴露了 ${param} 参数`);
 }
 const richRender = registered.output.render({}, {
   engine: "openalex",
@@ -46,12 +50,14 @@ const richRender = registered.output.render({}, {
     doi: "10.1000/x",
     citations: 12,
     oaUrl: "https://example.com/paper.pdf",
+    seenIn: ["openalex", "s2"],
   }],
 });
 const richText = richRender[0].text;
 assert(richText.includes("Ada Lovelace") && richText.includes("Nature"), "render 显示作者与 venue");
 assert(richText.includes("cited 12") && richText.includes("doi:10.1000/x"), "render 显示引用数与 DOI");
 assert(richText.includes("OA: https://example.com/paper.pdf"), "render 显示 OA 链接");
+assert(richText.includes("via openalex + s2"), "render 显示跨源命中");
 const plainRender = registered.output.render({}, {
   engine: "pypi",
   query: "react",

@@ -72,6 +72,7 @@ const tag = scholarTag({
 assert(tag.includes("Ada Lovelace, Alan Turing"), "the tag carries authors");
 assert(tag.includes("Journal of Tests") && tag.includes("cited 42"), "the tag carries venue and citations");
 assert(tag.includes("doi:10.1000/xyz") && tag.includes("OA: https://example.com/paper.pdf"), "the tag carries DOI and OA URL");
+assert(scholarTag({ authors: ["A", "B", "C", "D"] }).includes("A, B, C +1"), "the display caps authors at three plus a count");
 assert(scholarTag({ venue: "v".repeat(400) }).length <= 262, "a long tag is capped");
 
 assert(

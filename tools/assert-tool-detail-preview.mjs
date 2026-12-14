@@ -10,6 +10,7 @@ const client = fs.readFileSync(new URL("lib/client.js", root), "utf8");
 const pi = await import(new URL("lib/prompt_i18n.js", root));
 const idx = await import(new URL("lib/index.js", root));
 const domain = await import(new URL("lib/domain_engines.js", root));
+const { SCHOLAR_ALL_SOURCES, SCHOLAR_SORTS } = await import(new URL("lib/scholar_search.js", root));
 
 let checks = 0;
 const check = (name, fn) => {
@@ -39,6 +40,8 @@ await check("内联文案与服务端逐字一致（description + 每个参数�
     "advanced_search.engine": { ids: ENGINE_IDS_PROMPT },
     "multi_search.maxResults": { limit: 20 },
     "domain_search.engine": { ids: Object.keys(domain.ENGINES).join(", ") },
+    "domain_search.sources": { ids: SCHOLAR_ALL_SOURCES.join(", ") },
+    "domain_search.sort": { ids: SCHOLAR_SORTS.join(", ") },
   };
   for (const lang of ["zh", "en"]) {
     for (const id of idx.TOOL_IDS) {
