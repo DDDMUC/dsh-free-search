@@ -73,6 +73,7 @@ assert(tag.includes("Ada Lovelace, Alan Turing"), "the tag carries authors");
 assert(tag.includes("Journal of Tests") && tag.includes("cited 42"), "the tag carries venue and citations");
 assert(tag.includes("doi:10.1000/xyz") && tag.includes("OA: https://example.com/paper.pdf"), "the tag carries DOI and OA URL");
 assert(scholarTag({ authors: ["A", "B", "C", "D"] }).includes("A, B, C +1"), "the display caps authors at three plus a count");
+assert(scholarTag({ pdfUrl: "https://example.com/paper.pdf" }).includes("PDF: https://example.com/paper.pdf"), "a PDF link is labelled PDF");
 assert(scholarTag({ venue: "v".repeat(400) }).length <= 262, "a long tag is capped");
 
 assert(
@@ -113,6 +114,7 @@ assert(openalex.url === "https://doi.org/10.1000/abc" && openalex.doi === "10.10
 assert(openalex.authors.length === 2 && openalex.venue === "Nature", "OpenAlex authors and venue are carried");
 assert(openalex.citations === 99 && openalex.publishedAt === "2023", "OpenAlex citations and year are carried");
 assert(openalex.oaUrl === "https://example.com/oa.pdf", "OpenAlex uses the OA PDF before the landing page");
+assert(openalex.pdfUrl === "https://example.com/oa.pdf" && openalex.fullTextUrl === "https://example.com/paper", "OpenAlex separates the PDF from the landing page");
 assert(openalex.snippet === "We study search", "OpenAlex snippets contain the rebuilt abstract");
 
 section("D. Semantic Scholar");
@@ -132,6 +134,7 @@ assert(s2.url === "https://www.semanticscholar.org/paper/abc123", "S2 falls back
 assert(JSON.stringify(s2.authors) === JSON.stringify(["Ada Lovelace"]) && s2.venue === "NeurIPS", "S2 authors and venue are carried");
 assert(s2.doi === "10.1000/s2" && s2.citations === 5, "S2 DOI and citations are carried");
 assert(s2.oaUrl === "https://example.com/s2.pdf" && s2.publishedAt === "2022", "S2 OA link and year are carried");
+assert(s2.pdfUrl === "https://example.com/s2.pdf", "S2 exposes the PDF separately");
 
 section("E. arXiv");
 const arxivXml = `<feed xmlns="http://www.w3.org/2005/Atom">
@@ -152,6 +155,7 @@ const arxiv = mapArxivEntry(parsed[0]);
 assert(arxiv.title === "A Preprint" && arxiv.publishedAt === "2024-01-22", "arXiv title and date are carried");
 assert(JSON.stringify(arxiv.authors) === JSON.stringify(["Ada Lovelace", "Alan Turing"]), "arXiv authors are parsed");
 assert(arxiv.doi === "10.1000/arxiv" && arxiv.oaUrl === "http://arxiv.org/pdf/2401.12345v1", "arXiv DOI and PDF link are parsed");
+assert(arxiv.pdfUrl === "http://arxiv.org/pdf/2401.12345v1", "arXiv exposes the PDF separately");
 assert(arxiv.snippet === "A short abstract.", "arXiv summaries collapse whitespace");
 
 section("F. PubMed");
@@ -161,13 +165,14 @@ const pubmed = mapPubmedSummary("12345678", {
   fulljournalname: "The Test Journal",
   pubdate: "2021 Mar 15",
   authors: [{ name: "Lovelace A" }, { name: "Turing A" }],
-  articleids: [{ idtype: "doi", value: "10.1000/pubmed" }],
+  articleids: [{ idtype: "doi", value: "10.1000/pubmed" }, { idtype: "pmc", value: "PMC7654321" }],
   elocationid: "doi: 10.1000/other",
 });
 assert(pubmed.url === "https://pubmed.ncbi.nlm.nih.gov/12345678/", "PubMed keeps its canonical URL");
 assert(pubmed.authors.length === 2 && pubmed.venue === "The Test Journal", "PubMed authors and journal are carried");
 assert(pubmed.doi === "10.1000/pubmed", "PubMed prefers the DOI in articleids");
 assert(pubmed.publishedAt === "2021", "PubMed extracts the year from pubdate");
+assert(pubmed.fullTextUrl === "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7654321/", "PubMed exposes the PMC full text");
 
 section("G. Europe PMC");
 const europepmc = mapEuropePmcResult({
@@ -182,12 +187,16 @@ const europepmc = mapEuropePmcResult({
   citedByCount: 8,
   isOpenAccess: "Y",
   abstractText: "An EPMC abstract.",
-  fullTextUrlList: { fullTextUrl: [{ availability: "Open access", documentStyle: "pdf", url: "https://example.com/epmc.pdf" }] },
+  fullTextUrlList: { fullTextUrl: [
+    { availability: "Open access", documentStyle: "pdf", url: "https://example.com/epmc.pdf" },
+    { availability: "Open access", documentStyle: "html", url: "https://europepmc.org/article/MED/123" },
+  ] },
 });
 assert(europepmc.url === "https://doi.org/10.1000/epmc", "Europe PMC links through the DOI");
 assert(JSON.stringify(europepmc.authors) === JSON.stringify(["Lovelace A", "Turing A"]), "Europe PMC author strings are split");
 assert(europepmc.venue === "The Test Journal" && europepmc.citations === 8, "Europe PMC venue and citations are carried");
 assert(europepmc.oaUrl === "https://example.com/epmc.pdf" && europepmc.snippet === "An EPMC abstract.", "Europe PMC OA link and abstract are carried");
+assert(europepmc.pdfUrl === "https://example.com/epmc.pdf" && europepmc.fullTextUrl === "https://europepmc.org/article/MED/123", "Europe PMC separates the PDF from the HTML full text");
 
 section("H. dblp");
 const dblp = mapDblpHit({
@@ -219,6 +228,7 @@ const zenodo = mapZenodoRecord({
 assert(zenodo.url === "https://zenodo.org/records/42" && zenodo.publishedAt === "2018-03-04", "Zenodo record URL and date are carried");
 assert(zenodo.authors[0] === "Lovelace, Ada" && zenodo.venue === "Data Journal", "Zenodo creators and journal are carried");
 assert(zenodo.doi === "10.5281/zenodo.42" && zenodo.oaUrl === "https://zenodo.org/records/42/files/dataset.pdf", "Zenodo DOI and PDF are carried");
+assert(zenodo.pdfUrl === "https://zenodo.org/records/42/files/dataset.pdf", "Zenodo exposes the PDF separately");
 
 section("J. DOAJ");
 const doaj = mapDoajResult({
@@ -233,6 +243,7 @@ const doaj = mapDoajResult({
 });
 assert(doaj.authors.length === 2 && doaj.venue === "Open Journal", "DOAJ authors and journal are carried");
 assert(doaj.doi === "10.1000/doaj" && doaj.oaUrl === "https://example.com/article", "DOAJ DOI and article link are carried");
+assert(doaj.fullTextUrl === "https://example.com/article" && doaj.pdfUrl === undefined, "DOAJ exposes the landing page as full text, without inventing a PDF");
 assert(doaj.publishedAt === "2017", "DOAJ year is carried");
 
 section("K. shared result shape");

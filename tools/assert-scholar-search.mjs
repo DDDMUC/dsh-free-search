@@ -81,6 +81,7 @@ const merged = mergeScholarRows([
       venue: "NeurIPS",
       citations: 100,
       oaUrl: "https://example.com/landing",
+      fullTextUrl: "https://example.com/landing",
       snippet: "short abstract",
     })],
   },
@@ -91,6 +92,7 @@ const merged = mergeScholarRows([
       authors: ["Ada Lovelace", "Alan Turing", "Grace Hopper"],
       citations: 120,
       oaUrl: "https://example.com/paper.pdf",
+      pdfUrl: "https://example.com/paper.pdf",
       snippet: "a much longer abstract that should win",
     })],
   },
@@ -100,7 +102,7 @@ const merged = mergeScholarRows([
   },
   {
     source: "arxiv",
-    rows: [row({ oaUrl: "https://arxiv.org/pdf/1706.03762", snippet: "preprint abstract" })],
+    rows: [row({ oaUrl: "https://arxiv.org/pdf/1706.03762", pdfUrl: "https://arxiv.org/pdf/1706.03762", snippet: "preprint abstract" })],
   },
 ]);
 assert(merged.length === 1, "a DOI and three title matches collapse into one row");
@@ -109,6 +111,8 @@ assert(JSON.stringify(paper.seenIn) === JSON.stringify(["openalex", "s2", "cross
 assert(paper.citations === 120, "the largest citation count wins");
 assert(paper.authors.length === 3 && paper.authors[2] === "Grace Hopper", "the longer author list wins");
 assert(paper.oaUrl === "https://example.com/paper.pdf", "the PDF OA link wins over a landing page");
+assert(paper.pdfUrl === "https://example.com/paper.pdf", "the merged row keeps the PDF link");
+assert(paper.fullTextUrl === "https://example.com/landing", "the merged row keeps the landing page as full text");
 assert(paper.snippet === "a much longer abstract that should win", "the longest snippet wins");
 assert(paper.doi === "10.1000/x", "the DOI is kept");
 assert(paper.venue === "NeurIPS", "the first non-empty venue is kept");
