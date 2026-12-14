@@ -1,0 +1,191 @@
+// scholar_fulltext assertions: DOI/URL/query resolution, OA target priority,
+// XML/HTML extraction, truncation and the tool registration/render path.
+// No network: the resolver, fetch and search layers are injected.
+// Run: node tools/assert-scholar-fulltext.mjs
+import {
+  extractScholarText,
+  jatsToText,
+  pickFullTextTarget,
+  resolveDoiFullText,
+  resolveQueryFullText,
+  resolveUrlFullText,
+  runScholarFulltext,
+} from "../lib/scholar_fulltext.js";
+import { registerScholarFulltextTool } from "../lib/scholar_fulltext_tool.js";
+
+let pass = 0;
+const failures = [];
+const assert = (cond, name) => {
+  if (cond) {
+    pass += 1;
+    console.log("  ok  " + name);
+  } else {
+    failures.push(name);
+    console.log("  FAIL " + name);
+  }
+};
+const section = (title) => console.log("\n== " + title + " ==");
+const errorOf = async (run) => {
+  try {
+    await run();
+    return null;
+  } catch (error) {
+    return error;
+  }
+};
+
+const openAlexWork = {
+  display_name: "A Paper",
+  best_oa_location: { pdf_url: "https://example.com/paper.pdf", landing_page_url: "https://example.com/paper" },
+  primary_location: { landing_page_url: "https://publisher.example/paper" },
+};
+const epmcResult = {
+  title: "A Paper",
+  pmcid: "PMC1",
+  isOpenAccess: "Y",
+  fullTextUrlList: { fullTextUrl: [
+    { availability: "Open access", documentStyle: "html", url: "https://europepmc.org/articles/PMC1" },
+    { availability: "Open access", documentStyle: "pdf", url: "https://europepmc.org/articles/PMC1?pdf=render" },
+  ] },
+};
+const getJsonFn = async (url) => {
+  if (url.includes("api.openalex.org")) return openAlexWork;
+  if (url.includes("/europepmc/webservices")) return { resultList: { result: [epmcResult] } };
+  throw new Error(`unexpected URL ${url}`);
+};
+
+section("A. DOI resolution");
+const resolved = await resolveDoiFullText("10.1000/x", { getJsonFn });
+assert(resolved.title === "A Paper" && resolved.doi === "10.1000/x", "title and DOI are carried");
+assert(resolved.fullTextUrl === "https://europepmc.org/articles/PMC1", "Europe PMC HTML full text wins");
+assert(resolved.pdfUrl === "https://example.com/paper.pdf", "the OpenAlex PDF is kept separately");
+assert(resolved.oaUrl === "https://example.com/paper.pdf", "the best OA link prefers the PDF");
+assert(resolved.source === "openalex+europepmc", "both resolvers are named");
+
+const noEpmc = await resolveDoiFullText("10.1000/x", {
+  getJsonFn: async (url) => {
+    if (url.includes("api.openalex.org")) return openAlexWork;
+    throw new Error("epmc down");
+  },
+});
+assert(noEpmc.fullTextUrl === "https://example.com/paper" && noEpmc.source === "openalex", "a failed Europe PMC leaves the OpenAlex links intact");
+
+const bothFailed = await errorOf(() => resolveDoiFullText("10.1000/x", {
+  getJsonFn: async () => {
+    throw new Error("down");
+  },
+}));
+assert(/no metadata found for DOI/.test(bothFailed?.message ?? ""), "both resolvers failing names the DOI");
+assert(!!(await errorOf(() => resolveDoiFullText("not-a-doi", { getJsonFn }))), "an invalid DOI is rejected before any request");
+
+section("B. URL and query resolution");
+const directPdf = resolveUrlFullText("https://example.com/paper.pdf");
+assert(directPdf.kind === undefined && directPdf.pdfUrl === "https://example.com/paper.pdf" && directPdf.fullTextUrl === "", "a direct PDF is classified as a PDF");
+const directHtml = resolveUrlFullText("https://example.com/paper");
+assert(directHtml.fullTextUrl === "https://example.com/paper" && directHtml.pdfUrl === "", "a direct article is classified as HTML");
+assert(!!(await errorOf(() => resolveUrlFullText("javascript:alert(1)"))), "a non-http URL is rejected");
+
+const queried = await resolveQueryFullText("attention", {
+  searchScholar: async () => [{ title: "A Paper", doi: "10.1000/x", url: "https://example.com/paper" }],
+  getJsonFn,
+});
+assert(queried.doi === "10.1000/x" && queried.source.startsWith("scholar+"), "a query result with a DOI is resolved further");
+const queriedDirect = await resolveQueryFullText("attention", {
+  searchScholar: async () => [{ title: "Direct OA", fullTextUrl: "https://example.com/oa", url: "https://example.com/oa" }],
+});
+assert(queriedDirect.fullTextUrl === "https://example.com/oa" && queriedDirect.source === "scholar", "a query result with only a link is used directly");
+assert(!!(await errorOf(() => resolveQueryFullText("nothing", { searchScholar: async () => [] }))), "an empty search result is an actionable error");
+
+section("C. target priority");
+assert(pickFullTextTarget({ fullTextUrl: "https://example.com/a", pdfUrl: "https://example.com/a.pdf" }).url === "https://example.com/a", "HTML beats PDF");
+assert(pickFullTextTarget({ pdfUrl: "https://example.com/a.pdf" }).kind === "pdf", "a PDF-only record returns a PDF target");
+assert(pickFullTextTarget({ oaUrl: "https://example.com/a.pdf" }).kind === "pdf", "the OA fallback is classified by extension");
+assert(pickFullTextTarget({}) === null, "no links means no target");
+
+section("D. text extraction");
+const jats = `<article><front><title>Front</title></front><body><sec><title>Intro</title><p>Hello <italic>world</italic>.</p></sec></body><back><ref-list><ref><p>Ref</p></ref></ref-list></back></article>`;
+assert(jatsToText(jats).includes("Hello world"), "JATS body text is flattened");
+assert(!jatsToText(jats).includes("Front") && !jatsToText(jats).includes("Ref"), "front matter and references are dropped");
+const html = `<html><body><nav>menu</nav><article><h1>Title</h1><p>${"Long article text. ".repeat(40)}</p></article><footer>foot</footer></body></html>`;
+const extracted = extractScholarText(html, "html");
+assert(extracted.includes("Long article text") && !extracted.includes("menu"), "HTML extraction drops navigation");
+assert(extractScholarText("<article><body><p>XML body</p></body></article>", "html").includes("XML body"), "JATS is detected even when the target is labelled HTML");
+
+section("E. runScholarFulltext");
+const fetched = [];
+const full = await runScholarFulltext({ doi: "10.1000/x" }, {
+  getJsonFn,
+  fetchText: async (url) => {
+    fetched.push(url);
+    return { text: `<article><body><p>${"Body text. ".repeat(30)}</p></body></article>`, statusCode: 200 };
+  },
+});
+assert(fetched[0] === "https://europepmc.org/articles/PMC1", "the HTML full text is fetched first");
+assert(full.kind === "html" && full.text.includes("Body text") && full.truncated === false, "extracted text is returned");
+assert(full.pdfUrl && full.fullTextUrl && full.statusCode === 200, "links and status are returned");
+
+const truncated = await runScholarFulltext({ doi: "10.1000/x", maxChars: 1000 }, {
+  getJsonFn,
+  fetchText: async () => ({ text: `<article><body><p>${"x".repeat(5000)}</p></body></article>`, statusCode: 200 }),
+});
+assert(truncated.truncated === true && truncated.text.length === 1000, "maxChars caps the extracted text");
+assert(/truncated/.test(truncated.note), "truncation is noted");
+
+const pdfOnly = await runScholarFulltext({ url: "https://example.com/paper.pdf" }, {
+  fetchText: async () => ({ text: "", statusCode: 200 }),
+});
+assert(pdfOnly.kind === "pdf" && pdfOnly.text === "" && /PDF text/.test(pdfOnly.note), "an unreadable PDF returns the link and a note");
+
+const noOa = await runScholarFulltext({ url: "https://example.com/plain" }, {
+  fetchText: async () => ({ text: "plain page text. ".repeat(30), statusCode: 200 }),
+});
+assert(noOa.text.includes("plain page text") && noOa.note === "", "a plain HTML page is still readable");
+
+const fallback = await runScholarFulltext({ doi: "10.1000/x" }, {
+  getJsonFn,
+  fetchText: async (url) => {
+    if (url.includes("europepmc.org")) return { text: "Handle Redirect https://publisher", statusCode: 200 };
+    return { text: "<article><body><p>" + "Fallback body. ".repeat(40) + "</p></body></article>", statusCode: 200 };
+  },
+});
+assert(fallback.text.includes("Fallback body") && fallback.kind === "html", "a short Europe PMC page falls back to the OpenAlex landing page");
+
+const failedFetch = await runScholarFulltext({ url: "https://example.com/paper" }, {
+  fetchText: async () => {
+    throw new Error("network down");
+  },
+});
+assert(/Fetch failed/.test(failedFetch.note) && failedFetch.text === "", "a fetch failure becomes a note, not a thrown error");
+
+const noLinks = await runScholarFulltext({ doi: "10.1000/x" }, {
+  getJsonFn: async () => ({ display_name: "No OA", best_oa_location: null, primary_location: null }),
+  fetchText: async () => ({ text: "unused" }),
+});
+assert(noLinks.kind === "none" && /No open-access/.test(noLinks.note), "a paper without OA links says so");
+
+section("F. tool registration");
+let registered = null;
+const fakeCtx = { inject: (_slots, fn) => fn({ effect: (f) => f(), tools: { register: (tool) => { registered = tool; return () => {}; } } }) };
+registerScholarFulltextTool(fakeCtx, {
+  wrapUntrustedBlock: (text) => `<u>${text}</u>`,
+  fetchText: async () => ({ text: "tool text", statusCode: 200 }),
+});
+assert(registered?.name === "scholar_fulltext", "the tool registers under scholar_fulltext");
+for (const param of ["doi", "url", "query", "maxChars"]) {
+  assert(Object.prototype.hasOwnProperty.call(registered.parameters?.properties ?? {}, param), `the tool exposes ${param}`);
+}
+assert(Object.prototype.hasOwnProperty.call(registered.output.schema.properties, "text"), "the output schema exposes text");
+const rendered = registered.output.render({}, await registered.execute({ url: "https://example.com/paper" }));
+assert(rendered[0].text.includes("tool text") && rendered[0].text.includes("<u>"), "render returns the extracted text inside the untrusted block");
+const bad = await registered.execute({});
+assert(/one of doi, url or query/.test(bad.error ?? ""), "an empty input returns an actionable error");
+assert(registered.output.render({}, bad)[0].text.includes("failed"), "the error path renders");
+
+console.log("");
+if (failures.length === 0) {
+  console.log(`OK: ${pass} scholar fulltext checks passed`);
+} else {
+  console.log(`FAILED: ${failures.length} of ${pass + failures.length}`);
+  for (const failure of failures) console.log("  - " + failure);
+  process.exitCode = 1;
+}
