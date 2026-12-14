@@ -22,7 +22,7 @@ check("unknown or empty promptLanguage falls back to en", () => {
   assert.equal(promptLanguageOf({ promptLanguage: "fr" }), "en");
 });
 
-check("all 9 tools have en and zh descriptions plus params", () => {
+check("all 10 tools have en and zh descriptions plus params", () => {
   assert.deepEqual(TOOL_NAMES.sort(), [
     "advanced_search",
     "cache_search",
@@ -31,6 +31,7 @@ check("all 9 tools have en and zh descriptions plus params", () => {
     "multi_search",
     "platform_search",
     "research",
+    "scholar_fulltext",
     "video_search",
     "weather",
   ]);

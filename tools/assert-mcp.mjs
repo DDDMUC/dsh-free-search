@@ -67,27 +67,29 @@ await check("initialize negotiates the protocol and advertises tools", async () 
   assert.equal(fallback.result.protocolVersion, "2025-06-18");
 });
 
-await check("tools/list exposes search, advanced, fetch, multi, domain, platform, video and weather with JSON Schema", async () => {
+await check("tools/list exposes search, advanced, fetch, multi, domain, scholar fulltext, platform, video and weather with JSON Schema", async () => {
   const response = await handler({ jsonrpc: "2.0", id: 1, method: "tools/list" });
   const names = response.result.tools.map((tool) => tool.name);
-  assert.deepEqual(names, ["web_search", "advanced_search", "web_fetch", "multi_search", "domain_search", "weather", "platform_search", "video_search", "research", "cache_search", "free_search_test", "doctor"]);
-  assert.deepEqual(response.result.tools[0].inputSchema.required, ["query"]);
-  assert.equal(response.result.tools[0].inputSchema.additionalProperties, false);
-  assert.deepEqual(response.result.tools[1].inputSchema.required, ["query"]);
-  assert.deepEqual(response.result.tools[2].inputSchema.required, ["url"]);
-  assert.deepEqual(response.result.tools[3].inputSchema.required, ["query"]);
-  assert.deepEqual(response.result.tools[4].inputSchema.required, ["engine", "query"]);
-  assert.deepEqual(response.result.tools[5].inputSchema.required, ["location"]);
-  assert.deepEqual(response.result.tools[6].inputSchema.required, ["platform", "query"]);
-  assert.deepEqual(response.result.tools[7].inputSchema.required, ["query"]);
-  assert.deepEqual(response.result.tools[8].inputSchema.required, ["question"]);
-  assert.deepEqual(response.result.tools[9].inputSchema.required, ["query"]);
-  assert.deepEqual(response.result.tools[10].inputSchema.required, ["engines"]);
-  assert.equal(response.result.tools[11].inputSchema.required, undefined);
-  assert.equal(response.result.tools[3].inputSchema.properties.engines.type, "array");
-  assert.ok(response.result.tools[4].inputSchema.properties.engine.enum.includes("pypi"));
-  assert.ok(response.result.tools[6].inputSchema.properties.platform.enum.includes("github"));
-  assert.deepEqual(response.result.tools[7].inputSchema.properties.source.enum, ["bing", "ddg"]);
+  assert.deepEqual(names, ["web_search", "advanced_search", "web_fetch", "multi_search", "domain_search", "scholar_fulltext", "weather", "platform_search", "video_search", "research", "cache_search", "free_search_test", "doctor"]);
+  const byName = Object.fromEntries(response.result.tools.map((tool) => [tool.name, tool]));
+  assert.deepEqual(byName.web_search.inputSchema.required, ["query"]);
+  assert.equal(byName.web_search.inputSchema.additionalProperties, false);
+  assert.deepEqual(byName.advanced_search.inputSchema.required, ["query"]);
+  assert.deepEqual(byName.web_fetch.inputSchema.required, ["url"]);
+  assert.deepEqual(byName.multi_search.inputSchema.required, ["query"]);
+  assert.deepEqual(byName.domain_search.inputSchema.required, ["engine", "query"]);
+  assert.equal(byName.scholar_fulltext.inputSchema.required, undefined);
+  assert.deepEqual(byName.weather.inputSchema.required, ["location"]);
+  assert.deepEqual(byName.platform_search.inputSchema.required, ["platform", "query"]);
+  assert.deepEqual(byName.video_search.inputSchema.required, ["query"]);
+  assert.deepEqual(byName.research.inputSchema.required, ["question"]);
+  assert.deepEqual(byName.cache_search.inputSchema.required, ["query"]);
+  assert.deepEqual(byName.free_search_test.inputSchema.required, ["engines"]);
+  assert.equal(byName.doctor.inputSchema.required, undefined);
+  assert.equal(byName.multi_search.inputSchema.properties.engines.type, "array");
+  assert.ok(byName.domain_search.inputSchema.properties.engine.enum.includes("pypi"));
+  assert.ok(byName.platform_search.inputSchema.properties.platform.enum.includes("github"));
+  assert.deepEqual(byName.video_search.inputSchema.properties.source.enum, ["bing", "ddg"]);
 });
 
 await check("tools/call returns text content", async () => {
