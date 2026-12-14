@@ -27,7 +27,7 @@ assert.ok(at > 0, "TOOL_COPY is missing from the client bundle");
 const line = client.slice(at, client.indexOf("\n", at));
 const inline = JSON.parse(line.slice(line.indexOf("= ") + 2, line.lastIndexOf(";")));
 
-check("工具详情是内联的只读副本，覆盖全部 10 个工具、两种语言", () => {
+check("工具详情是内联的只读副本，覆盖全部 11 个工具、两种语言", () => {
   assert.deepEqual(Object.keys(inline.zh), idx.TOOL_IDS);
   assert.deepEqual(Object.keys(inline.en), idx.TOOL_IDS);
 });
