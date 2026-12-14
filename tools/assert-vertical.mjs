@@ -29,6 +29,35 @@ let registered = null;
 const fakeCtx = { inject: (_slots, fn) => fn({ effect: (f) => f(), tools: { register: (t) => { registered = t; return () => {}; } } }) };
 registerDomainSearchTool(fakeCtx, { wrapUntrustedBlock: (s) => `<u>${s}</u>` });
 assert(registered && registered.name === "domain_search", "domain_search 工具注册成功");
+const itemSchema = registered.output?.schema?.properties?.sources?.items?.properties ?? {};
+for (const field of ["authors", "venue", "doi", "citations", "oaUrl"]) {
+  assert(Object.prototype.hasOwnProperty.call(itemSchema, field), `输出 schema 声明了 ${field}（可选字段）`);
+}
+const richRender = registered.output.render({}, {
+  engine: "openalex",
+  query: "scholar metadata",
+  sources: [{
+    url: "https://doi.org/10.1000/x",
+    title: "A Paper",
+    snippet: "An abstract.",
+    publishedAt: "2024",
+    authors: ["Ada Lovelace"],
+    venue: "Nature",
+    doi: "10.1000/x",
+    citations: 12,
+    oaUrl: "https://example.com/paper.pdf",
+  }],
+});
+const richText = richRender[0].text;
+assert(richText.includes("Ada Lovelace") && richText.includes("Nature"), "render 显示作者与 venue");
+assert(richText.includes("cited 12") && richText.includes("doi:10.1000/x"), "render 显示引用数与 DOI");
+assert(richText.includes("OA: https://example.com/paper.pdf"), "render 显示 OA 链接");
+const plainRender = registered.output.render({}, {
+  engine: "pypi",
+  query: "react",
+  sources: [{ url: "https://pypi.org/project/react/", title: "react", snippet: "a package", publishedAt: "" }],
+});
+assert(!/\[\s*\]/.test(plainRender[0].text), "四字段老结果不会渲染出空标签");
 const badEngine = await registered.execute({ engine: "nope", query: "x" });
 assert(badEngine.error && badEngine.error.includes("unknown engine"), "未知引擎返回 error（不抛异常）");
 const renderBad = registered.output.render({}, badEngine);
