@@ -5,7 +5,9 @@
 import {
   DEFAULT_SCHOLAR_SOURCES,
   SCHOLAR_ALL_SOURCES,
+  SCHOLAR_CORE_SOURCES,
   filterScholarYears,
+  isBiomedicalQuery,
   mergeScholarRows,
   normalizeScholarMaxResults,
   normalizeScholarSort,
@@ -13,6 +15,7 @@ import {
   normalizeScholarYear,
   rankScholarRows,
   runScholarSearch,
+  scholarDefaultSources,
   scholarYearOf,
 } from "../lib/scholar_search.js";
 
@@ -54,6 +57,19 @@ assert(normalizeScholarYear("2020") === 2020 && normalizeScholarYear(1800) === u
 assert(normalizeScholarMaxResults(0) === 10 && normalizeScholarMaxResults(99) === 20 && normalizeScholarMaxResults("5") === 5, "maxResults defaults and clamps");
 assert(SCHOLAR_ALL_SOURCES.includes("doaj") && !SCHOLAR_ALL_SOURCES.includes("dblp"), "doaj is opt-in and dblp stays out");
 assert(scholarYearOf(row()) === 2017 && scholarYearOf(row({ publishedAt: "" })) === undefined, "year comes from the leading publishedAt digits");
+
+section("A2. topic routing");
+assert(isBiomedicalQuery("crispr gene editing"), "a gene-editing query is biomedical");
+assert(isBiomedicalQuery("medical imaging transformer"), "a medical query is biomedical");
+assert(isBiomedicalQuery("癌症 免疫治疗"), "a Chinese biomedical query is recognised");
+assert(!isBiomedicalQuery("attention is all you need"), "a CS query is not biomedical");
+assert(!isBiomedicalQuery("cell phone battery life"), "a CS query containing 'cell' is not biomedical");
+assert(!isBiomedicalQuery("health tech startup funding"), "a general 'health' query is not biomedical");
+assert(scholarDefaultSources("crispr").includes("pubmed") && scholarDefaultSources("crispr").includes("europepmc"), "biomedical defaults add PubMed and Europe PMC");
+assert(
+  JSON.stringify(scholarDefaultSources("attention is all you need")) === JSON.stringify([...SCHOLAR_CORE_SOURCES]),
+  "CS defaults are the four core sources",
+);
 
 section("B. merge");
 const merged = mergeScholarRows([
@@ -163,6 +179,34 @@ const result = await runScholarSearch("attention", {
 });
 assert(seenQueries.length === 2 && seenQueries.includes("openalex:attention") && seenQueries.includes("s2:attention"), "every selected source gets the query");
 assert(result.length === 1, "maxResults caps the merged list");
+
+const csSources = [];
+await runScholarSearch("attention is all you need", {
+  runSource: async (id) => {
+    csSources.push(id);
+    return [];
+  },
+});
+assert(csSources.length === 4 && !csSources.includes("pubmed") && !csSources.includes("europepmc"), "a CS query defaults to the four core sources");
+
+const bioSources = [];
+await runScholarSearch("crispr gene editing", {
+  runSource: async (id) => {
+    bioSources.push(id);
+    return [];
+  },
+});
+assert(bioSources.includes("pubmed") && bioSources.includes("europepmc") && bioSources.length === 6, "a biomedical query adds PubMed and Europe PMC");
+
+const forcedSources = [];
+await runScholarSearch("attention is all you need", {
+  sources: ["pubmed"],
+  runSource: async (id) => {
+    forcedSources.push(id);
+    return [];
+  },
+});
+assert(forcedSources.length === 1 && forcedSources[0] === "pubmed", "an explicit source list overrides topic routing");
 
 const credentialCalls = [];
 const keyed = await runScholarSearch("q", {
