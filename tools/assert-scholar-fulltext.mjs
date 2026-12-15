@@ -60,6 +60,18 @@ assert(resolved.title === "A Paper" && resolved.doi === "10.1000/x", "title and 
 assert(resolved.fullTextUrl === "https://europepmc.org/articles/PMC1", "Europe PMC HTML full text wins");
 assert(resolved.pdfUrl === "https://example.com/paper.pdf", "the OpenAlex PDF is kept separately");
 assert(resolved.xmlUrl === "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC1/fullTextXML", "Europe PMC exposes the JATS XML endpoint");
+let openAlexOptions = null;
+await resolveDoiFullText("10.1000/x", {
+  openAlexApiKey: "oa-key",
+  getJsonFn: async (url, options) => {
+    if (url.includes("api.openalex.org")) {
+      openAlexOptions = options;
+      return openAlexWork;
+    }
+    return { resultList: { result: [epmcResult] } };
+  },
+});
+assert(openAlexOptions?.openAlexApiKey === "oa-key", "the OpenAlex key is forwarded to the resolver");
 assert(resolved.oaUrl === "https://example.com/paper.pdf", "the best OA link prefers the PDF");
 assert(resolved.source === "openalex+europepmc", "both resolvers are named");
 
