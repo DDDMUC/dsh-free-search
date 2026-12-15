@@ -441,6 +441,7 @@ fetchProviderForce: false # true = 连 DSH 搜索开关写进来的 deepseek-fet
 browserFetch: true           # 直连失败时用系统浏览器无头渲染
 allowFakeIpCidrs: []          # 显式放行的保留网段，例如 Clash/mihomo fake-ip 的 198.18.0.0/15
 fetchPrefer: exa             # exa | firecrawl —— 两者都失败后先试哪个 keyed 抓取层
+parallelFetch: "off"         # off | keyless | keyed （可选的全文抓取兜底）
 deepseekFetchBaseUrl: ""    # 可选：DeepSeek 抓取端点。官方填 https://api.deepseek.com/v1/tools（代码补 /fetch；只写 https://api.deepseek.com 也会自动补成官方路径）；自建网关填 http://127.0.0.1:3000/v1 或完整 …/fetch。留空不启用；失败自动回落直连 / exa / firecrawl
 deepseekFetchApiKey: ...     # 可选：只给这个抓取端点用；留空依次复用工具 key、DEEPSEEK_API_KEY
 region: cn-zh               # DuckDuckGo 区域（可选）
@@ -567,6 +568,10 @@ Search engine test:
 - 自动跟随重定向、解码正文（HTML 转文本）
 - 支持超时和大小限制
 - ⚠️ 注意：`web_fetch` 默认拒绝回环、私网、链路本地和云元数据地址。若使用 Clash / mihomo TUN 的 fake-ip DNS，请把对应网段（常见 `198.18.0.0/15`）加入设置页的「额外允许的网段」，否则所有被代理域名都会被判成私网而抓取失败；只放行 fake-ip 网段，不要放行 RFC1918；IPv6 fake-ip 常用 ULA（如 `fdfe:dcba:9876::/64`），需要显式加入才会放行。
+
+**可选的 Parallel 抓取兜底**（默认关闭）。在抓取设置里将 `parallelFetch` 设为 `keyless`，就能在直连、浏览器和已配置的抓取服务都失败时尝试读取公开 PDF 等网页的全文。免 key 有额度限制，遇到限流不会自动用已保存的 key。选 `keyed` 才会使用 Parallel API key，可能产生费用。独立 stdio 服务用 `MCP_PARALLEL_FETCH` 设置同样的模式，付费模式读取 `PARALLEL_API_KEY`。
+
+启用后，使用此抓取链的 `web_fetch` 和 `research` 可能把原始网址发给 `https://mcp.parallel.ai/mcp`。跳过带查询参数的网址，移除片段。HTML 可见文字不足 300 字符时先尝试本地浏览器（如已启用），再尝试 Parallel。若仍然过短或抓取失败，则保留原 HTML。此开关独立于搜索引擎设置。
 
 #### MCP server（stdio）
 
@@ -1313,6 +1318,7 @@ fetchProviderForce: false # true = also take over the deepseek-fetch-api written
 browserFetch: true           # use the system browser headless renderer when direct fetch fails
 allowFakeIpCidrs: []          # reserved ranges to allow explicitly, e.g. 198.18.0.0/15 for Clash/mihomo fake-ip
 fetchPrefer: exa             # exa | firecrawl — which keyed fetch tier to try first
+parallelFetch: "off"         # off | keyless | keyed (optional full-text fallback)
 deepseekFetchBaseUrl: ""    # optional DeepSeek fetch endpoint. Official: https://api.deepseek.com/v1/tools (the code appends /fetch; https://api.deepseek.com alone is auto-corrected). Gateway: http://127.0.0.1:3000/v1 or a full …/fetch. Empty = off; failures fall back to direct / exa / firecrawl
 deepseekFetchApiKey: ...     # optional: only for this fetch endpoint; empty reuses the tools key, then DEEPSEEK_API_KEY
 region: cn-zh               # DuckDuckGo region (optional)
@@ -1439,6 +1445,10 @@ After searching, the agent can **read full webpage content** (e.g., *"Open the f
 - Automatically follows redirects and decodes HTML to plain text.
 - Supports timeout and response size limits.
 - ⚠️ Note: `web_fetch` rejects loopback, private, link-local and cloud-metadata addresses by default. Under Clash / mihomo TUN fake-ip DNS, add the fake-ip range (usually `198.18.0.0/15`) to extra allowed networks in Settings, otherwise every proxied host resolves to a placeholder address and is rejected; only allow the fake-ip ranges, never RFC1918; IPv6 fake-ip often uses a ULA such as `fdfe:dcba:9876::/64`, which must be listed explicitly.
+
+**Optional Parallel fetch fallback** (off by default). In Fetch settings, select `keyless` for `parallelFetch` to read public PDFs and pages after direct fetch, browser rendering and configured services fail. Free access is rate limited and never switches to a saved key. Select `keyed` to use your Parallel API key, which may incur charges. The standalone stdio server accepts the same modes via `MCP_PARALLEL_FETCH` and reads `PARALLEL_API_KEY` in keyed mode.
+
+This setting is independent of search. When enabled, `web_fetch` and `research` using this provider may send the original URL to `https://mcp.parallel.ai/mcp`. The fallback skips URLs with query strings and removes fragments. For HTML with fewer than 300 visible characters, it tries the local browser if enabled, then Parallel. If neither returns enough text, it keeps the original HTML.
 
 #### MCP server (stdio)
 
