@@ -90,6 +90,9 @@ try {
     assert.match(client, /"data-dsh-section": "data"/, "the domain sources have their own section");
     assert.match(client, /"data-dsh-section": "data",[\s\S]{0,500}t\.dataTitle/, "the section is titled Data sources");
     assert.match(client, /navData: "Data sources"/, "the nav names the section");
+    assert.match(client, /className: "dshfs-dataGrid"/, "the domain keys use the shared grid");
+    assert.match(client, /\.dshfs-dataGrid\{[^}]*grid-template-columns:repeat\(2/, "two domain keys per row on wide screens");
+    assert.match(client, /@media \(max-width:640px\)\{\.dshfs-dataGrid\{grid-template-columns:1fr\}\}/, "one domain key per row on narrow screens");
     assert.equal(
       /className: "dshfs-priorityKey",\s*rows: 2,\s*spellCheck: false,\s*placeholder: credConfigured\.(?:openalex|semanticScholar)/.test(client),
       false,
