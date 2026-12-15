@@ -313,4 +313,10 @@ await check("the package exposes a stdio bin and ships it", async () => {
   assert.match(bin, /readline/);
 });
 
+await check("scholar tools forward MCP credentials from the environment", async () => {
+  const mcp = fs.readFileSync(new URL("../lib/mcp_server.js", import.meta.url), "utf8");
+  assert.match(mcp, /openAlexApiKey: env\("OPENALEX_API_KEY"\)/);
+  assert.match(mcp, /s2ApiKey: env\("SEMANTIC_SCHOLAR_API_KEY"\)/);
+});
+
 console.log(`OK: ${checks} mcp checks passed`);

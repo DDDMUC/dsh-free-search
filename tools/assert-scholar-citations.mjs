@@ -95,6 +95,16 @@ const s2 = await runScholarCitations({ doi: "10.1000/x" }, {
 assert(s2.source === "semantic-scholar" && s2.paper.title === "S2 Paper", "OpenAlex failure falls back to Semantic Scholar");
 assert(s2.references[0].doi === "10.1000/s2ref" && s2.citations[0].title === "S2 Cite", "S2 references and citations are mapped");
 assert(/OpenAlex failed/.test(s2.note), "the fallback is noted");
+let s2Headers = null;
+await runScholarCitations({ doi: "10.1000/x" }, {
+  s2ApiKey: "s2-key",
+  getJsonFn: async (url, headers) => {
+    if (url.includes("api.openalex.org")) throw new Error("openalex down");
+    s2Headers = headers;
+    return { title: "Keyed", references: [], citations: [] };
+  },
+});
+assert(s2Headers?.["x-api-key"] === "s2-key", "the Semantic Scholar key is forwarded in x-api-key");
 
 const noGraph = await errorOf(() => runScholarCitations({ doi: "10.1000/x" }, {
   getJsonFn: async () => {
