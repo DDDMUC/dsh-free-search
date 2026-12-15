@@ -158,7 +158,7 @@ check("the market's AND of engines and peers has no unsatisfiable gap", () => {
 
 check("dsh.compatibility.dshReleases names the verified releases", () => {
   const releases = pkg.dsh?.compatibility?.dshReleases ?? {};
-  for (const version of ["0.2.1-rc.2", "0.2.2-rc.1", "0.2.2-rc.3"]) {
+  for (const version of ["0.2.1-rc.2", "0.2.2-rc.1", "0.2.2-rc.3", "0.3.0-rc.2"]) {
     assert.equal(releases[version], "compatible", `dshReleases does not mark ${version} compatible`);
   }
 });
