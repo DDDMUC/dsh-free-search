@@ -1,5 +1,6 @@
 // Exercise both entry points and the real MCP parser, without a key or network.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import https from "node:https";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
@@ -49,7 +50,7 @@ const provider = (mode, options = {}) => createFetchProvider({
   resolveApiKey: async () => undefined, parallelFetch: () => mode, ...options,
 });
 try {
-  await check("the plugin defaults to keyless even with a saved search key", async () => {
+  await check("the plugin defaults to off and keyless never spends a saved search key", async () => {
     let registered;
     const config = { provider: "parallel", parallelApiKey: "saved", cache: false };
     apply({
@@ -57,6 +58,9 @@ try {
       web: { searchProviderId: "custom", fetchProviderId: "custom",
         registerSearchProvider() {}, registerFetchProvider(value) { registered = value; } },
     }, config);
+    await assert.rejects(registered.fetch({ url: url + "#page=1" }), /could not fetch/);
+    assert.equal(calls.length, 0, "the default must not send any URL to Parallel");
+    config.parallelFetch = "keyless";
     const result = await registered.fetch({ url: url + "#page=1" });
     assert.deepEqual(result.body, { kind: "text", content: text });
     assert.equal(result.url, url + "#page=1");
@@ -82,9 +86,12 @@ try {
     assert.equal(calls.length, 1);
   });
 
-  await check("stdio also defaults to keyless and respects off", async () => {
+  await check("stdio also defaults to off and respects keyless", async () => {
     const n = calls.length;
     process.env.PARALLEL_API_KEY = "search-only";
+    await assert.rejects(fetchWeb({ url }), /could not fetch/);
+    assert.equal(calls.length, n, "stdio must not send a URL without MCP_PARALLEL_FETCH");
+    process.env.MCP_PARALLEL_FETCH = "keyless";
     assert.ok((await fetchWeb({ url })).includes(text));
     assert.equal(calls.at(-1).opts.headers["x-api-key"], undefined);
     process.env.MCP_PARALLEL_FETCH = "off";
@@ -104,7 +111,7 @@ try {
 
   await check("no forwarding of blocked, signed, private or cancelled requests", async () => {
     const n = calls.length;
-    const p = createFetchProvider({ resolveApiKey: async () => undefined });
+    const p = createFetchProvider({ resolveApiKey: async () => undefined, parallelFetch: () => "keyless" });
     await assert.rejects(p.fetch({ url: "https://127.0.0.1/" }), /SSRF/);
     await assert.rejects(p.fetch({ url: url + "?token=private" }), /could not fetch/);
     await assert.rejects(p.fetch({ url }, AbortSignal.abort()), /aborted/);
@@ -160,7 +167,7 @@ try {
   await check("a 429 cools down keyless fetch without spending a key", async () => {
     const n = calls.length;
     status = 429;
-    const p = createFetchProvider({ resolveApiKey: async (env) => env === "PARALLEL_API_KEY" ? "k" : "" });
+    const p = createFetchProvider({ resolveApiKey: async (env) => env === "PARALLEL_API_KEY" ? "k" : "", parallelFetch: () => "keyless" });
     await assert.rejects(p.fetch({ url }), /HTTP 429 retry-after: 60s/);
     await assert.rejects(p.fetch({ url }), /keyless rate limit/);
     assert.equal(calls.length, n + 1);
@@ -191,6 +198,14 @@ try {
     await assert.rejects(provider("keyless").fetch({ url }), /short content/);
     raw = "x".repeat(8 * 1024 * 1024 + 1);
     await assert.rejects(fetchViaParallel(url), /response too large/);
+  });
+
+  await check("the settings switch also defaults to off", async () => {
+    const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+    assert.match(client, /const \[parallelFetch, setParallelFetch\] = react\.useState\("off"\)/);
+    assert.match(client, /const fetchMode = v\.parallelFetch \?\? "off"/);
+    assert.match(client, /parallelFetchKeyless: "免 key（有额度限制）"/);
+    assert.match(client, /parallelFetchHint: "默认关闭。/);
   });
 } finally {
   mock.restoreAll();
