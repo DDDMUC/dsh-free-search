@@ -441,6 +441,7 @@ fetchProviderForce: false # true = 连 DSH 搜索开关写进来的 deepseek-fet
 browserFetch: true           # 直连失败时用系统浏览器无头渲染
 allowFakeIpCidrs: []          # 显式放行的保留网段，例如 Clash/mihomo fake-ip 的 198.18.0.0/15
 fetchPrefer: exa             # exa | firecrawl —— 两者都失败后先试哪个 keyed 抓取层
+parallelFetch: keyless       # keyless | "off" | keyed（仅在其他抓取方式都失败时兜底）
 deepseekFetchBaseUrl: ""    # 可选：DeepSeek 抓取端点。官方填 https://api.deepseek.com/v1/tools（代码补 /fetch；只写 https://api.deepseek.com 也会自动补成官方路径）；自建网关填 http://127.0.0.1:3000/v1 或完整 …/fetch。留空不启用；失败自动回落直连 / exa / firecrawl
 deepseekFetchApiKey: ...     # 可选：只给这个抓取端点用；留空依次复用工具 key、DEEPSEEK_API_KEY
 region: cn-zh               # DuckDuckGo 区域（可选）
@@ -567,6 +568,10 @@ Search engine test:
 - 自动跟随重定向、解码正文（HTML 转文本）
 - 支持超时和大小限制
 - ⚠️ 注意：`web_fetch` 默认拒绝回环、私网、链路本地和云元数据地址。若使用 Clash / mihomo TUN 的 fake-ip DNS，请把对应网段（常见 `198.18.0.0/15`）加入设置页的「额外允许的网段」，否则所有被代理域名都会被判成私网而抓取失败；只放行 fake-ip 网段，不要放行 RFC1918；IPv6 fake-ip 常用 ULA（如 `fdfe:dcba:9876::/64`），需要显式加入才会放行。
+
+**Parallel 免 key 兜底（默认开启）**。仅当直连、浏览器和已配置的服务都失败时，使用此抓取链的 `web_fetch` 和 `research` 才会把原始网址发给 `https://mcp.parallel.ai/mcp` 读取全文（含 PDF）。跳过带查询参数、命中域名黑名单或返回 HTTP 401/407 的网址，移除片段。已有 HTML 但正文不足 300 字符时，可以用本地浏览器再试；仍然过短则保留原 HTML。
+
+如果网址路径含有敏感信息，请在抓取设置中关闭 Parallel 兜底（`parallelFetch: "off"`）。免 key 模式遇到限流也不会使用已保存的 key。只有显式选择 `keyed` 才会使用 Parallel API key，可能产生费用。插件尊重引擎启用列表和仅免 key / 仅用 key 的限制。独立 stdio 服务用 `MCP_PARALLEL_FETCH` 设置同样的三种模式，默认为 `keyless`，付费模式读取 `PARALLEL_API_KEY`。
 
 #### MCP server（stdio）
 
@@ -1313,6 +1318,7 @@ fetchProviderForce: false # true = also take over the deepseek-fetch-api written
 browserFetch: true           # use the system browser headless renderer when direct fetch fails
 allowFakeIpCidrs: []          # reserved ranges to allow explicitly, e.g. 198.18.0.0/15 for Clash/mihomo fake-ip
 fetchPrefer: exa             # exa | firecrawl — which keyed fetch tier to try first
+parallelFetch: keyless       # keyless | "off" | keyed (last fallback only)
 deepseekFetchBaseUrl: ""    # optional DeepSeek fetch endpoint. Official: https://api.deepseek.com/v1/tools (the code appends /fetch; https://api.deepseek.com alone is auto-corrected). Gateway: http://127.0.0.1:3000/v1 or a full …/fetch. Empty = off; failures fall back to direct / exa / firecrawl
 deepseekFetchApiKey: ...     # optional: only for this fetch endpoint; empty reuses the tools key, then DEEPSEEK_API_KEY
 region: cn-zh               # DuckDuckGo region (optional)
@@ -1439,6 +1445,10 @@ After searching, the agent can **read full webpage content** (e.g., *"Open the f
 - Automatically follows redirects and decodes HTML to plain text.
 - Supports timeout and response size limits.
 - ⚠️ Note: `web_fetch` rejects loopback, private, link-local and cloud-metadata addresses by default. Under Clash / mihomo TUN fake-ip DNS, add the fake-ip range (usually `198.18.0.0/15`) to extra allowed networks in Settings, otherwise every proxied host resolves to a placeholder address and is rejected; only allow the fake-ip ranges, never RFC1918; IPv6 fake-ip often uses a ULA such as `fdfe:dcba:9876::/64`, which must be listed explicitly.
+
+**Parallel is the default keyless fallback.** If direct fetch, the browser and all configured services fail, `web_fetch` and `research` using this provider send the original URL to `https://mcp.parallel.ai/mcp` for full text, including PDFs. The fallback skips blocked domains, URLs with query strings and direct HTTP 401/407 responses. It strips fragments. If an accepted HTML page has fewer than 300 visible characters, the local browser can try again. A short result stays local.
+
+If URLs may contain sensitive information in their paths, turn off **Parallel fetch fallback** in Fetch settings (`parallelFetch: "off"`). Keyless mode never spends a saved key, even after rate limiting. Only an explicit `keyed` selection can use your Parallel API key and incur charges. The plugin respects the engine allowlist and strict access policies. The standalone stdio server accepts the same three modes via `MCP_PARALLEL_FETCH`, defaults to `keyless`, and reads `PARALLEL_API_KEY` only for keyed fetching.
 
 #### MCP server (stdio)
 
