@@ -91,7 +91,8 @@ check("source files use the shared copy instead of inline strings", () => {
   const idx = fs.readFileSync(new URL("lib/index.js", root), "utf8");
   const res = fs.readFileSync(new URL("lib/research.js", root), "utf8");
   const vert = fs.readFileSync(new URL("lib/vertical.js", root), "utf8");
-  assert.equal((idx.match(/localizedEffect\(sctx, \{/g) || []).length, 6);
+  // +1 for the extra_search toolbox tool.
+  assert.equal((idx.match(/localizedEffect\(sctx, \{/g) || []).length, 7);
   assert.equal((res.match(/localizedEffect\(sctx, \{/g) || []).length, 1);
   assert.equal((vert.match(/localizedEffect\(sctx, \{/g) || []).length, 1);
   assert.equal(idx.includes('"Test every configured web search engine'), false);

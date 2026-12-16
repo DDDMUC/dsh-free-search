@@ -14,6 +14,7 @@
 - **7 个可选扩展引擎**：`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun` 按需安装，不再默认打进核心。
 - **自动回退与冷却**：搜索失败会按失败类别（quota / auth / bot-wall / transient / invalid-response）分类，自动换下一个引擎并做进程内冷却；支持 `fallbackOn` 控制。
 - **工具**：核心 `web_search` / `web_fetch`，插件提供 `advanced_search`、`multi_search`、`research`、`cache_search`、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`weather`、`free_search_test`、`parallel_fetch`。
+- **工具箱模式（toolbox）**：打开后长尾工具（weather、video_search、domain_search、multi_search、research、cache_search、platform_search、free_search_test、scholar_fulltext、scholar_citations）不再各自向模型声明 schema，改由一个 `extra_search({ mode, args })` 工具到达；调用仍由被映射工具自己的定义执行，行为不变。`advanced_search` 保持独立工具。详见 [docs/tools.md](./docs/tools.md)。
 - **学术检索**：`domain_search engine=scholar` 跨源聚合（OpenAlex / Crossref / arXiv / Semantic Scholar / PubMed / Europe PMC / OpenAIRE / DOAJ / ChinaXiv 等）、OA 全文提取、参考文献与被引关系。详见 [docs/academic.md](./docs/academic.md)。
 - **抓取质量链**：直连 → 浏览器 → Exa Firecrawl Crawl4AI → 可选 DeepSeek 兼容端点；`web_fetch` 支持 SSRF 校验、代理与 PDF。Parallel 兜底默认 `off`，可选 `ask` 模式（失败后由模型询问用户，同意才发送 URL）。
 - **网页设置页**：引擎切换、API key、多 key、白名单/回退顺序、语言池、安全搜索、提示词四段分页、扩展安装/卸载、诊断与升级。
