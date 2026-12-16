@@ -79,9 +79,10 @@ await check("a skipped browser tier still explains itself", async () => {
 
 await check("both HTML return points slim the body before the host truncates it", async () => {
   // #161 与这里共用同一次改动：HTML 结果必须先瘦身。
-  // #204 之后瘦身结果先落到 slim 变量，再（可选）过正文抽取，最后统一 strip。
-  assert.match(source, /const slim = slimHtml\(r\.text\)/, "the direct tier slims before returning");
-  assert.match(source, /const slim = slimHtml\(html\)/, "the browser tier slims too");
+  // #204 之后瘦身结果先落到 slim 变量，再（可选）过正文抽取，最后统一 strip；
+  // #225 起微信正文的隐藏样式在 slim 之后、抽取之前清掉。
+  assert.match(source, /const slim = revealWeChatContent\(slimHtml\(r\.text\), r\.url \|\| url\)/, "the direct tier slims before returning");
+  assert.match(source, /const slim = revealWeChatContent\(slimHtml\(html\), url\)/, "the browser tier slims too");
   assert.equal(
     (source.match(/content: stripLoneSurrogates\(body\)/g) ?? []).length,
     2,
