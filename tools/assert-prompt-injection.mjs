@@ -144,19 +144,24 @@ check("the tools segment only lists the tools that are switched on", () => {
     "scholar_citations",
     "parallel_fetch",
   ]);
-  const all = buildBuiltinPromptBlocks({ provider: "bing", promptLanguage: "zh" }).tools.zh;
+  const all = buildBuiltinPromptBlocks({ provider: "bing", promptLanguage: "zh", parallelFetch: "ask" }).tools.zh;
   const off = buildBuiltinPromptBlocks({
     provider: "bing",
     promptLanguage: "zh",
+    parallelFetch: "ask",
     disabledTools: ["domain_search", "weather"],
   }).tools.zh;
+  const offMode = buildBuiltinPromptBlocks({ provider: "bing", promptLanguage: "zh", parallelFetch: "off" }).tools.zh;
   for (const id of TOOL_IDS) assert.equal(all.includes(id), true, `${id} missing when everything is on`);
+  assert.equal(all.includes(" undefined"), false, "every listed tool needs a tool line");
+  assert.equal(offMode.includes("parallel_fetch"), false, "parallel_fetch is only offered in ask mode");
   assert.equal(off.includes("domain_search"), false);
   assert.equal(off.includes("weather"), false);
   assert.equal(off.includes("advanced_search"), true);
   assert.equal(all.includes("GitHub MCP"), true);
   assert.equal(off.includes("GitHub MCP"), false, "the GitHub sentence lives inside domain_search's line, and domain_search is off here");
-  assert.match(index, /const toolIds = TOOL_IDS\.filter\(\(id\) => !offTools\.includes\(id\)\);/);
+  assert.match(index, /const toolIds = TOOL_IDS\.filter\(\(id\) => \{/);
+  assert.match(index, /if \(id === "parallel_fetch"\) return parallelAskAvailable;/);
   assert.equal(index.includes("promptToolTexts"), false);
 });
 
@@ -181,7 +186,8 @@ check("the panel renders three segments with the same rules, and asks the server
   assert.match(client, /const blocksZh = composeBuiltinPrompt\("zh", promptConfig\);/);
   assert.match(client, /const blocksRu = composeBuiltinPrompt\("ru", promptConfig\);/);
   assert.match(client, /builtins: \{ en: blocksEn\.state, zh: blocksZh\.state, ru: blocksRu\.state \}/);
-  assert.match(client, /const toolIds = TOOL_TOGGLES\.filter\(\(id\) => !disabled\.has\(id\)\);/);
+  assert.match(client, /const toolIds = TOOL_TOGGLES\.filter\(\(id\) => \{/);
+  assert.match(client, /if \(id === "parallel_fetch"\) return parallelAskAvailable;/);
   assert.equal(client.includes("bridgePromptPreview"), false);
   assert.equal(index.includes("/prompt-preview"), false);
   assert.equal(index.includes("promptBuiltin"), false);
