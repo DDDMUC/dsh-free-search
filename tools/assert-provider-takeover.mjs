@@ -154,6 +154,19 @@ check("rc.2 API: an explicit plugin id is not rewritten", () => {
   assert.equal(mutations.length, 0);
 });
 
+check("rc.2 API: deepseek-fetch-api is reclaimed when the plugin owns search (#225)", () => {
+  const { mutations } = run({ searchProvider: "ddg", fetchProvider: "deepseek-fetch-api", hasConfigRefs: true });
+  assert.equal(mutations.length, 1);
+  assert.deepEqual(mutations[0].ops, [{ op: "set", path: ["fetchProvider"], value: "fs-quality-fetch" }]);
+});
+
+check("rc.2 API: deepseek-fetch-api is reclaimed when search is unset (#225)", () => {
+  const { web, mutations } = run({ fetchProvider: "deepseek-fetch-api", hasConfigRefs: true });
+  assert.equal(web.searchProviderId, "ddg");
+  assert.equal(mutations.length, 1);
+  assert.deepEqual(mutations[0].ops, [{ op: "set", path: ["fetchProvider"], value: "fs-quality-fetch" }]);
+});
+
 check("legacy API: fetchProviderTakeover=false leaves an explicit http alone", () => {
   const { web } = run({
     searchProvider: "deepseek-official",

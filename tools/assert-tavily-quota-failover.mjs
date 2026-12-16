@@ -2,7 +2,7 @@
 // cool only the key that failed, and retry the same engine with the next key
 // before falling back to another engine. Also guards the per-engine retry count.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -188,4 +188,5 @@ try {
   console.log(`OK: ${checks} Tavily quota failover checks passed`);
 } finally {
   globalThis.fetch = originalFetch;
+  rmSync(dshHome, { recursive: true, force: true });
 }

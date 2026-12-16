@@ -105,7 +105,7 @@ alt="提示词四段：状态 / 工具 / 约束 / 结果展示"
 
 插件运行时会尝试接管 `web.fetchProvider`：
 
-- 未设置、或仍是出厂默认 `http` → 接管为 `fs-quality-fetch`（DeepSeek 兼容抓取端点（可选）→ 直连 → exa contents → firecrawl → crawl4ai）；
+- 未设置、仍是出厂默认 `http`、或是 DSH 搜索开关写出的 `deepseek-fetch-api`（搜索侧是官方默认、未设置或本插件自己）→ 接管为 `fs-quality-fetch`（DeepSeek 兼容抓取端点（可选）→ 直连 → exa contents → firecrawl → crawl4ai）；
 - 已被**显式指向其它 provider**（例如 `playwright`）→ **不抢占**，只记一条日志（进程内只打一次）。
 
 如果你同时装了也会注册 fetch provider 的插件（例如 `dsh-web-fetch-playwright`、`dsh-chatgpt-subscription`），**请在 profile 的 `cordis.patch.yml` 里明确让一方退出**：
@@ -120,9 +120,11 @@ alt="提示词四段：状态 / 工具 / 约束 / 结果展示"
 
 如果你**特意** pin 了 `fetchProvider: http`（只想要内置抓取），把 `fetchProviderTakeover` 设为 `false` 即可：本插件不再把 `http` 当成「出厂默认」去接管，但仍会在完全未设置时补上。
 
-DSH 的搜索开关会把 `fetchProvider` 写成 `deepseek-fetch-api`，默认同样让路。要把抓取抢回来又不想改 YAML，打开 `fetchProviderForce`（设置页「抓取」段的「强制接管」）：它忽略上面那条判据，保存后立即把 `web.fetchProvider` 写回 `fs-quality-fetch`。
+DSH 的搜索开关会把 `fetchProvider` 写成 `deepseek-fetch-api`；这属于搜索开关的副作用，默认按上面的出厂默认情形接管。只有在搜索侧也被显式指向了其它 provider 时才让路，此时打开 `fetchProviderForce`（设置页「抓取」段的「强制接管」）：它忽略上面那条判据，保存后立即把 `web.fetchProvider` 写回 `fs-quality-fetch`。
 
 `searchProvider` 的规则相同：未设置或仍是当前版本的官方默认（`deepseek-search-api` / `deepseek-official`）时接管，显式指定其它 provider 时不抢占。
+
+微信公众号文章（`mp.weixin.qq.com`）的正文容器 `#js_content` 在直连返回的 HTML 里带有 `visibility: hidden; opacity: 0`（等页面脚本执行后再显示），而宿主把 HTML 转 Markdown 时会丢弃不可见元素。抓取层在返回前只对这个站点的 `#js_content` 去掉隐藏样式和 `hidden` 属性；其它站点和元素的隐藏样式保持原样，避免把防爬用的隐藏文本带进来（#225）。
 
 #### 配置文件
 
