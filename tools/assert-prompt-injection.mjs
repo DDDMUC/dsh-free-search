@@ -162,7 +162,17 @@ check("the tools segment only lists the tools that are switched on", () => {
   assert.equal(off.includes("GitHub MCP"), false, "the GitHub sentence lives inside domain_search's line, and domain_search is off here");
   assert.match(index, /const toolIds = TOOL_IDS\.filter\(\(id\) => \{/);
   assert.match(index, /if \(id === "parallel_fetch"\) return parallelAskAvailable;/);
+  // The toolbox also hides its mapped tools from the list.
+  assert.match(index, /if \(boxed && TOOLBOX_TOOLS\.includes\(id\)\) return false;/);
   assert.equal(index.includes("promptToolTexts"), false);
+  // toolbox on: the boxed tools leave the list and one extra_search line takes their place.
+  const boxedZh = buildBuiltinPromptBlocks({ provider: "bing", promptLanguage: "zh", toolbox: true }).tools.zh;
+  assert.equal(boxedZh.includes("- weather "), false);
+  assert.equal(boxedZh.includes("- research "), false);
+  assert.equal(boxedZh.includes("- advanced_search "), true);
+  assert.equal(boxedZh.includes("- extra_search "), true);
+  const boxedEn = buildBuiltinPromptBlocks({ provider: "bing", promptLanguage: "en", toolbox: true }).constraints.en;
+  assert.ok(boxedEn.includes("call extra_search mode research when"));
 });
 
 check("the panel renders three segments with the same rules, and asks the server for nothing", () => {
