@@ -1,7 +1,7 @@
-# 设置页 2026 改版：Search Console
+# Search Console：Free Search 设置页改版
 
-在 v1.3.1（含本地 key failover 补丁）基础上重做 `Free Search` 设置页的视觉和
-信息层级，不改任何已有字段的语义或 DOM 钩子。
+在 key failover 改动的基础上重做 `Free Search` 设置页的视觉和信息层级，
+不改任何已有字段的语义或 DOM 钩子。
 
 ## 新的信息层级
 
@@ -50,7 +50,7 @@
 
 ## 验证
 
-- `163 scripts, 2333 checks, all passed`（`node tools/run-assertions.mjs`）。
+- `165 scripts, 2356 checks, all passed`（`node tools/run-assertions.mjs`）。
 - `assert-ui-locale.mjs` 的 React render / 保存 diff / locale 切换测试通过，
   渲染无 key 警告。
 - 真机视觉验证：在 DSH NEXT（Windows，1920×1020，浅色主题，中文界面）从左侧

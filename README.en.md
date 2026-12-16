@@ -99,6 +99,7 @@ A missing key for one extension only fails that engine. Claude Desktop config, e
 | [docs/engines.md](./docs/engines.md) | Built-in and extension engines, quota tiers, links |
 | [docs/settings.md](./docs/settings.md) | Settings page, config file, prompts, failure classes, fetch takeover, extraction, proxy |
 | [docs/tavily-key-failover.md](./docs/tavily-key-failover.md) | Tavily quota classification, per-key cooldown and same-request rotation |
+| [docs/search-console.md](./docs/search-console.md) | Search Console settings redesign, key auto-switching card and accessibility details |
 | [docs/tools.md](./docs/tools.md) | Search/fetch/research/platform/video/cache tools, time filters, local switcher |
 | [docs/academic.md](./docs/academic.md) | Academic sources, `scholar` aggregation, `scholar_fulltext`, `scholar_citations` |
 | [docs/mcp.md](./docs/mcp.md) | MCP tools, environment variables, extension loading |
