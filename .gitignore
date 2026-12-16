@@ -1,10 +1,6 @@
 node_modules/
 *.log
 .DS_Store
-secrets/
-state/
-*.bak-*
-dist/
 tools/.radar-state.json
 *.tgz
 # 第三方扫描（#198）在仓库根目录留下的报告，本地跑一次也会生成。
