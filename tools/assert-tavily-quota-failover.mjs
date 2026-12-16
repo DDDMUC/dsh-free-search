@@ -180,7 +180,7 @@ try {
     assert.match(source, /const keys = keyRingLengthFor\(engine\);/);
     assert.match(
       source,
-      /if \(keyStillUsable\) \{[\s\S]{0,500}chain\.splice\(qi \+ 1, 0, engine\);[\s\S]{0,80}continue;/,
+      /if \(keyStillUsable && isKeyRotationCandidate\(error\)\) \{[\s\S]{0,500}chain\.splice\(qi \+ 1, 0, engine\);[\s\S]{0,80}continue;/,
       "the main search loop must retry the same engine while its key ring has usable keys",
     );
   });
