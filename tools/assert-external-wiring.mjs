@@ -38,8 +38,8 @@ const check = async (name, fn) => {
 
 // ------------------------------------------------------------------ 判据
 await check("the built-in catalog is untouched", async () => {
-  assert.equal(ALL_ENGINES.length, 46, "the 46 built-in engines must not change");
-  assert.equal(new Set(ALL_ENGINES).size, 46);
+  assert.equal(ALL_ENGINES.length, 39, "the 39 remaining built-in engines must not change");
+  assert.equal(new Set(ALL_ENGINES).size, 39);
 });
 
 await check("an unknown id is not a known engine until it is registered", async () => {
@@ -97,7 +97,7 @@ await check("the default fallback chain is unchanged", async () => {
   const chain = normalizeFallbackOrder([]);
   assert.equal(chain[0], "exa", "the default chain still starts with exa");
   // 清单里没有外部引擎：它不在内置目录里，也不会被补进来。
-  assert.equal(chain.slice(0, 46).includes("webz"), false, "the built-in catalog has no external engine");
+  assert.equal(chain.slice(0, 39).includes("webz"), false, "the built-in catalog has no external engine");
 });
 
 // ------------------------------------------------------------------ 路由
@@ -181,7 +181,7 @@ await check("discovery runs at apply time and registers a runner per engine", as
 await check("the runner resolves only declared credentials and uses proxyFetch", async () => {
   const block = index.slice(index.indexOf("const registerExternalEngine"), index.indexOf("const discover = async"));
   assert.match(block, /const names = externalCredentialNames\(engine\)/);
-  assert.match(block, /await resolveApiKey\(name, null\)/, "the key comes from the credential center / env, never from cfg");
+  assert.match(block, /await resolveApiKey\(name, LEGACY_EXTERNAL_KEY_FIELDS\[name\] \?\? null\)/, "the key comes from the credential center / env, with only known legacy fields as fallback");
   assert.match(block, /fetch: proxyFetch/, "the engine gets the proxy-aware fetch, not the global one");
   assert.match(block, /throw new EngineSkip\(/);
   assert.match(block, /normalizeEngineResult\(result,/, "a bad shape must be caught before it leaves the runner");

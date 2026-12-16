@@ -5,14 +5,14 @@
 import fs from "node:fs";
 import {
   ALL_ENGINES,
-  BRAVE_URL,
   DEFAULT_FALLBACK_ORDER,
   KEYLESS_ENGINES,
   TIME_ENGINES,
   classifyFailure,
 } from "../lib/index.js";
-import { BRAVE_TIMEOUT_MS, braveFreshness, bravePublishedAt, parseBraveResponse, searchBrave } from "../lib/engines/brave.js";
+import { BRAVE_URL, BRAVE_TIMEOUT_MS, braveFreshness, bravePublishedAt, freeSearchEngine, parseBraveResponse, searchBrave } from "../packages/brave-engine/lib/brave.js";
 import { REQUIRED_CREDENTIALS } from "../lib/multi_policy.js";
+import { INSTALLABLE_ENGINES } from "../lib/external_engines.js";
 
 let pass = 0;
 const failures = [];
@@ -63,29 +63,21 @@ const errorOf = async (run) => {
 const NOW = Date.UTC(2026, 10, 15, 12); // fixed clock for relative dates
 
 try {
-  section("A. catalog and settings wiring");
-  assert(ALL_ENGINES.includes("brave"), "brave is in the engine catalog");
-  assert(TIME_ENGINES.includes("brave"), "brave is declared time-filter capable");
-  assert(DEFAULT_FALLBACK_ORDER.includes("brave"), "brave is in the default fallback order");
-  assert(
-    DEFAULT_FALLBACK_ORDER.indexOf("brave") === DEFAULT_FALLBACK_ORDER.indexOf("parallel") + 1,
-    "brave sits right after parallel in the default chain",
-  );
+  section("A. extension package and core boundary");
+  assert(!ALL_ENGINES.includes("brave"), "brave is no longer a built-in engine");
+  assert(!TIME_ENGINES.includes("brave"), "brave is no longer a built-in time engine");
+  assert(!DEFAULT_FALLBACK_ORDER.includes("brave"), "brave is no longer in the built-in fallback order");
   assert(!KEYLESS_ENGINES.includes("brave"), "brave needs a key, so it is not a keyless engine");
-  assert(
-    JSON.stringify(REQUIRED_CREDENTIALS.brave) === '[{"env":"BRAVE_API_KEY","settings":"braveApiKey"}]',
-    "multi_search knows brave needs BRAVE_API_KEY",
-  );
-  assert(/case "brave":/.test(indexSrc), "runEngineTest handles brave");
-  assert(/brave: async \(\{ query, maxResults, timeRange, signal \}\)/.test(indexSrc), "the provider runner routes brave");
-  assert(/"braveApiKey",/.test(indexSrc), "legacy config migration knows braveApiKey");
-  assert(/\{ id: "brave", label: "Brave Search"/.test(clientSrc), "the settings page lists brave");
-  assert(/\bbrave: \[braveKey, setBraveKey\]/.test(clientSrc), "the settings page has a brave key input");
-  const hints = clientSrc.split("\n").filter((line) => line.includes("keyStorageCredHint: (c) =>"));
-  assert(
-    hints.length >= 2 && hints.every((line) => line.includes('"brave"')),
-    "every credential hint lists brave",
-  );
+  assert(REQUIRED_CREDENTIALS.brave === undefined, "core no longer declares brave credentials");
+  assert(freeSearchEngine.id === "brave", "extension engine id is brave");
+  assert(freeSearchEngine.time === true, "extension engine keeps time filtering");
+  assert(JSON.stringify(freeSearchEngine.requiresKey) === '["BRAVE_API_KEY"]', "extension engine needs BRAVE_API_KEY");
+  assert(INSTALLABLE_ENGINES.some((entry) => entry.packageName === "dsh-free-search-engine-brave" && entry.id === "brave"), "settings can install the brave extension");
+  assert(!/case "brave":/.test(indexSrc), "core no longer has a brave runner");
+  assert(!/\{ id: "brave", label: "Brave Search"/.test(clientSrc), "client no longer lists brave as built-in");
+  const manifest = JSON.parse(fs.readFileSync(new URL("../packages/brave-engine/package.json", import.meta.url), "utf8"));
+  assert(manifest.name === "dsh-free-search-engine-brave", "package name is right");
+  assert(manifest.dsh.freeSearch === "./lib/brave.js", "package declares dsh.freeSearch");
 
   section("B. request shape");
   const result = await capture(

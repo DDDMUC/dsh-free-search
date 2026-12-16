@@ -240,34 +240,14 @@ assert(!ALL_ENGINES.includes("deepseek-tool"), "没有拼写漂移的 deepseek-t
 
 // ---------- K. outcrawl 注册点与请求形状 ----------
 // 与 serply 同一契约：需 key 的引擎，无 key 跳过；POST /v1/search + Bearer，返回 hits[]。
-section("K. outcrawl 注册点");
-assert(ALL_ENGINES.includes("outcrawl"), "ALL_ENGINES 含 outcrawl");
-assert(
-  DEFAULT_FALLBACK_ORDER.indexOf("outcrawl") === DEFAULT_FALLBACK_ORDER.indexOf("serply") + 1,
-  "回退链里 outcrawl 紧跟 serply（不抢已有引擎的优先级）"
-);
+section("K. outcrawl 扩展包");
+assert(!ALL_ENGINES.includes("outcrawl"), "ALL_ENGINES 不再含 outcrawl");
+assert(!DEFAULT_FALLBACK_ORDER.includes("outcrawl"), "默认回退链不再含 outcrawl");
 assert(!KEYLESS_ENGINES.includes("outcrawl"), "outcrawl 需要 key，不得进入 KEYLESS_ENGINES");
 assert(!TIME_ENGINES.includes("outcrawl"), "outcrawl 没有时间过滤参数，不进 TIME_ENGINES");
-assert(
-  !!REQUIRED_CREDENTIALS.outcrawl?.some((r) => r.env === "OUTCRAWL_API_KEY" && r.settings === "outcrawlApiKey"),
-  "REQUIRED_CREDENTIALS 声明 OUTCRAWL_API_KEY"
-);
+assert(REQUIRED_CREDENTIALS.outcrawl === undefined, "REQUIRED_CREDENTIALS 不再声明 outcrawl");
 {
-  const { readFileSync } = await import("node:fs");
-  const { fileURLToPath } = await import("node:url");
-  const path = await import("node:path");
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const src = readFileSync(path.join(here, "..", "lib", "index.js"), "utf8");
-  const client = readFileSync(path.join(here, "..", "lib", "client.js"), "utf8");
-  assert(/outcrawl: async/.test(src), "provider registry has an outcrawl runner");
-  assert(/case "outcrawl":/.test(src), "runEngineTest 的 switch 里有 outcrawl 分支");
-  assert(/outcrawlApiKey: "OUTCRAWL_API_KEY"/.test(src), "KEY_REF_MAP 映射 outcrawlApiKey");
-  assert(/outcrawlApiKey: z\.string\(\)\.role\("secret"\)/.test(src), "Config 里 outcrawlApiKey 为 secret");
-  assert(/\{ id: "outcrawl", label: "Outcrawl"/.test(client), "设置页引擎列表含 Outcrawl");
-  assert(/\["outcrawlApiKey", outcrawlKey\]/.test(client), "设置页保存 outcrawlApiKey");
-}
-{
-  const { searchOutcrawl } = await import("../lib/index.js");
+  const { searchOutcrawl } = await import("../packages/outcrawl-engine/lib/outcrawl.js");
   const realFetch = globalThis.fetch;
   let captured;
   globalThis.fetch = async (url, init) => {

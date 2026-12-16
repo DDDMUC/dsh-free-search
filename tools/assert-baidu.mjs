@@ -1,6 +1,6 @@
 // Baidu Qianfan search + chat/completions quota fallback.
 import assert from "node:assert/strict";
-import { searchBaidu } from "../lib/engines/baidu.js";
+import { searchBaidu } from "../packages/baidu-engine/lib/baidu.js";
 
 let checks = 0;
 const check = async (name, fn) => {

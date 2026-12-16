@@ -1,12 +1,19 @@
-// Baidu Qianfan AI Search engine.
-// web_search has its own 50/day free quota; when it is exhausted, the
-// chat/completions endpoint has a separate 100/day quota and accepts the same
-// body plus stream:false, returning the same references shape.
-import { uniqueSources } from "./shared.js";
-import { proxyFetch } from "../proxy_fetch.js";
-
+// Baidu Qianfan AI Search engine (optional extension package).
 const BAIDU_WEB_URL = "https://qianfan.baidubce.com/v2/ai_search/web_search";
 const BAIDU_CHAT_URL = "https://qianfan.baidubce.com/v2/ai_search/chat/completions";
+
+function uniqueSources(sources, limit = 10) {
+  const seen = new Set();
+  const out = [];
+  for (const source of sources) {
+    if (source?.url && !seen.has(source.url)) {
+      seen.add(source.url);
+      out.push(source);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 
 function baiduError(message, { status, code } = {}) {
   const error = new Error(message);
@@ -20,13 +27,13 @@ function shouldFallback(error) {
   return error.status === 403 || error.status === 429 || error.baiduCode !== undefined;
 }
 
-async function postBaidu(url, body, apiKey, signal) {
+async function postBaidu(url, body, apiKey, signal, fetchImpl) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   const onAbort = () => controller.abort();
   signal?.addEventListener("abort", onAbort);
   try {
-    return await proxyFetch(url, {
+    return await fetchImpl(url, {
       method: "POST",
       redirect: "error",
       headers: {
@@ -74,7 +81,7 @@ async function parseBaiduResponse(response, maxResults) {
   return { sources: uniqueSources(sources, maxResults ?? 10), truncated: false };
 }
 
-export async function searchBaidu(query, maxResults, apiKey, timeRange, signal) {
+export async function searchBaidu(query, maxResults, apiKey, timeRange, signal, fetchImpl = globalThis.fetch) {
   if (!apiKey) throw new Error("Baidu search requires BAIDU_API_KEY");
   const count = Math.min(Math.max(maxResults ?? 10, 1), 50);
   const searchFilter = {};
@@ -101,7 +108,7 @@ export async function searchBaidu(query, maxResults, apiKey, timeRange, signal) 
 
   let primaryError;
   try {
-    const response = await postBaidu(BAIDU_WEB_URL, body, apiKey, signal);
+    const response = await postBaidu(BAIDU_WEB_URL, body, apiKey, signal, fetchImpl);
     return await parseBaiduResponse(response, maxResults);
   } catch (error) {
     if (!shouldFallback(error)) throw error;
@@ -109,9 +116,23 @@ export async function searchBaidu(query, maxResults, apiKey, timeRange, signal) 
   }
 
   try {
-    const response = await postBaidu(BAIDU_CHAT_URL, { ...body, stream: false }, apiKey, signal);
+    const response = await postBaidu(BAIDU_CHAT_URL, { ...body, stream: false }, apiKey, signal, fetchImpl);
     return await parseBaiduResponse(response, maxResults);
   } catch (error) {
     throw new Error(`${primaryError.message}; chat fallback: ${error?.message ?? String(error)}`);
   }
 }
+
+export const freeSearchEngine = {
+  apiVersion: 1,
+  id: "baidu",
+  label: { zh: "Baidu · 百度千帆", en: "Baidu · Qianfan" },
+  link: "https://console.bce.baidu.com/qianfan",
+  time: true,
+  requiresKey: ["BAIDU_API_KEY"],
+  async search({ query, maxResults, timeRange, keys, fetch, signal }) {
+    return searchBaidu(query, maxResults, keys?.BAIDU_API_KEY ?? "", timeRange, signal, fetch);
+  },
+};
+
+export default freeSearchEngine;

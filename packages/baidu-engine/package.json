@@ -1,0 +1,27 @@
+{
+  "name": "dsh-free-search-engine-baidu",
+  "version": "0.1.0",
+  "description": "Baidu Qianfan AI Search engine for dsh-free-search (optional install)",
+  "type": "module",
+  "main": "./lib/baidu.js",
+  "exports": {
+    ".": "./lib/baidu.js"
+  },
+  "dsh": {
+    "freeSearch": "./lib/baidu.js"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-free-search",
+    "baidu",
+    "search"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  }
+}

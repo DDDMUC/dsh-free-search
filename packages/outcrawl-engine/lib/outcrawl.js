@@ -1,11 +1,22 @@
-// Outcrawl engine.
-import { TAVILY_URL, FIRECRAWL_URL, isFirecrawlKeylessRefusal, markFirecrawlKeylessBlocked, PARALLEL_URL, PARALLEL_MCP_URL, PARALLEL_USER_AGENT, KEENABLE_URL, KEENABLE_MCP_URL, SERPBASE_URL, SERPLY_URL, OUTCRAWL_URL, YOUCOM_URL, YOUCOM_FREE_URL, YOUCOM_KEYS_LINK, isoDaysAgo, parseTimeRange, approximateTimeRange, uniqueSources } from "./shared.js";
-import { parseMcpResponseText } from "../mcp_adapter.js";
-import { proxyFetch } from "../proxy_fetch.js";
+// Outcrawl search engine (optional extension package).
+const OUTCRAWL_URL = "https://api.outcrawl.ai/v1/search";
 
-export async function searchOutcrawl(query, maxResults, apiKey, signal) {
+function uniqueSources(sources, limit = 10) {
+  const seen = new Set();
+  const out = [];
+  for (const source of sources) {
+    if (source?.url && !seen.has(source.url)) {
+      seen.add(source.url);
+      out.push(source);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export async function searchOutcrawl(query, maxResults, apiKey, signal, fetchImpl = globalThis.fetch) {
   if (!apiKey) throw new Error("Outcrawl search requires OUTCRAWL_API_KEY");
-  const response = await proxyFetch(OUTCRAWL_URL, {
+  const response = await fetchImpl(OUTCRAWL_URL, {
     method: "POST",
     redirect: "error",
     headers: {
@@ -35,5 +46,16 @@ export async function searchOutcrawl(query, maxResults, apiKey, signal) {
   return { sources: uniqueSources(sources, maxResults ?? 10), truncated: false };
 }
 
-// You.com：无 key 走免 key 档（api.you.com/v1/agents/search，每天 100 次），有 key 走官方 Search API（X-API-Key）。
-// key 读取 YDC_API_KEY（标准名），旧名 YOUCOM_API_KEY 继续兼容，见 resolveYoucomApiKey。
+export const freeSearchEngine = {
+  apiVersion: 1,
+  id: "outcrawl",
+  label: { zh: "Outcrawl", en: "Outcrawl" },
+  link: "https://outcrawl.ai",
+  time: false,
+  requiresKey: ["OUTCRAWL_API_KEY"],
+  async search({ query, maxResults, keys, fetch, signal }) {
+    return searchOutcrawl(query, maxResults, keys?.OUTCRAWL_API_KEY ?? "", signal, fetch);
+  },
+};
+
+export default freeSearchEngine;

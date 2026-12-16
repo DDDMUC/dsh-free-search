@@ -1,9 +1,20 @@
-// TinyFish Search engine.
-import { TINYFISH_URL, JINA_URL, DOUBAO_SEARCH_URL, snippetCap, stripTags, uniqueSources } from "./shared.js";
-import { TIME_ENGINES } from "../engine_meta.js";
-import { proxyFetch } from "../proxy_fetch.js";
+// TinyFish Search engine (optional extension package).
+const TINYFISH_URL = "https://api.search.tinyfish.ai";
 
-export async function searchTinyfish(query, maxResults, apiKey, timeRange, signal) {
+function uniqueSources(sources, limit = 10) {
+  const seen = new Set();
+  const out = [];
+  for (const source of sources) {
+    if (source?.url && !seen.has(source.url)) {
+      seen.add(source.url);
+      out.push(source);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export async function searchTinyfish(query, maxResults, apiKey, timeRange, signal, fetchImpl = globalThis.fetch) {
   if (!apiKey) throw new Error("TinyFish search requires TINYFISH_API_KEY");
   const params = new URLSearchParams({ query });
   if (timeRange) {
@@ -13,7 +24,7 @@ export async function searchTinyfish(query, maxResults, apiKey, timeRange, signa
       params.set("after_date", new Date(Date.now() - timeRange.days * 86400000).toISOString().slice(0, 10));
     }
   }
-  const response = await proxyFetch(`${TINYFISH_URL}?${params}`, {
+  const response = await fetchImpl(`${TINYFISH_URL}?${params}`, {
     method: "GET",
     redirect: "error",
     headers: {
@@ -34,7 +45,6 @@ export async function searchTinyfish(query, maxResults, apiKey, timeRange, signa
     throw new Error(`TinyFish API error (HTTP ${response.status}): ${detail.slice(0, 200)}`);
   }
   const data = await response.json();
-  // 响应：{ query, results: [ { position, site_name, title, snippet, url } ], total_results, page }
   const sources = (data.results ?? [])
     .filter((r) => r.url)
     .map((r) => ({
@@ -45,4 +55,16 @@ export async function searchTinyfish(query, maxResults, apiKey, timeRange, signa
   return { sources: uniqueSources(sources, maxResults ?? 10), truncated: false };
 }
 
-// Jina Search（s.jina.ai）：GET + Bearer；需 JINA_API_KEY。
+export const freeSearchEngine = {
+  apiVersion: 1,
+  id: "tinyfish",
+  label: { zh: "TinyFish", en: "TinyFish" },
+  link: "https://agent.tinyfish.ai/api-keys",
+  time: true,
+  requiresKey: ["TINYFISH_API_KEY"],
+  async search({ query, maxResults, timeRange, keys, fetch, signal }) {
+    return searchTinyfish(query, maxResults, keys?.TINYFISH_API_KEY ?? "", timeRange, signal, fetch);
+  },
+};
+
+export default freeSearchEngine;

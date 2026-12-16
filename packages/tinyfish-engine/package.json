@@ -1,0 +1,27 @@
+{
+  "name": "dsh-free-search-engine-tinyfish",
+  "version": "0.1.0",
+  "description": "TinyFish search engine for dsh-free-search (optional install)",
+  "type": "module",
+  "main": "./lib/tinyfish.js",
+  "exports": {
+    ".": "./lib/tinyfish.js"
+  },
+  "dsh": {
+    "freeSearch": "./lib/tinyfish.js"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-free-search",
+    "tinyfish",
+    "search"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  }
+}

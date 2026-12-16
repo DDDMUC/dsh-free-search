@@ -1,15 +1,35 @@
-// Brave Search API engine (BRAVE_API_KEY): GET /res/v1/web/search, authenticated with
-// the X-Subscription-Token header. Queries are billed ($5 per 1,000) against a monthly
-// free allowance and there is no keyless tier, so a missing key skips the engine
-// (EngineSkip at the call site) instead of failing the whole search.
-import { stripTags, uniqueSources } from "./shared.js";
-import { proxyFetch } from "../proxy_fetch.js";
-
+// Brave Search API engine (optional extension package).
+// Endpoint: GET /res/v1/web/search, authenticated with X-Subscription-Token.
 export const BRAVE_URL = "https://api.search.brave.com/res/v1/web/search";
-// Per-request budget: the fallback chain must not stall on an unreachable egress.
 export const BRAVE_TIMEOUT_MS = 15000;
 
-/** Time filter: Brave takes pd/pw/pm/py, or an explicit `YYYY-MM-DDtoYYYY-MM-DD` range. */
+const decodeEntities = (text) =>
+  String(text)
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#x27;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+
+const stripTags = (html) =>
+  decodeEntities(String(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+
+function uniqueSources(sources, limit = 10) {
+  const seen = new Set();
+  const out = [];
+  for (const source of sources) {
+    if (source?.url && !seen.has(source.url)) {
+      seen.add(source.url);
+      out.push(source);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 export function braveFreshness(timeRange) {
   if (!timeRange) return undefined;
   if (typeof timeRange.after === "string" && timeRange.after) {
@@ -27,7 +47,6 @@ export function braveFreshness(timeRange) {
 const RELATIVE_AGE = /^(?:about\s+|over\s+)?(\d+)\s*(second|minute|hour|day|week|month|year)s?\s+ago$/i;
 const ISO_DATE = /^(\d{4}-\d{2}-\d{2})/;
 
-/** Local calendar date, so an absolute text date never slips a day across time zones. */
 const isoDate = (date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
@@ -43,12 +62,6 @@ function relativeDate(amount, unit, now) {
   return date.toISOString().slice(0, 10);
 }
 
-/**
- * Published date in ISO form. Brave exposes two fields: `page_age` (ISO-8601) and `age`
- * (human text such as "3 days ago" or "Aug 5, 2024"). Both normalise to YYYY-MM-DD so
- * `publishedAt` matches the other engines; unparseable text stays empty rather than
- * leaking raw prose downstream.
- */
 export function bravePublishedAt(item, now = Date.now()) {
   const pageAge = typeof item?.page_age === "string" ? item.page_age.trim() : "";
   const fromPageAge = ISO_DATE.exec(pageAge);
@@ -61,7 +74,6 @@ export function bravePublishedAt(item, now = Date.now()) {
   return Number.isFinite(parsed) ? isoDate(new Date(parsed)) : "";
 }
 
-/** Response parser (pure, so it can be asserted offline). Brave puts hits in web.results[]. */
 export function parseBraveResponse(text, now = Date.now()) {
   let data;
   try {
@@ -79,14 +91,14 @@ export function parseBraveResponse(text, now = Date.now()) {
   }));
 }
 
-export async function searchBrave(query, maxResults, apiKey, timeRange, signal) {
+export async function searchBrave(query, maxResults, apiKey, timeRange, signal, fetchImpl = globalThis.fetch) {
   if (!apiKey) throw new Error("Brave search requires BRAVE_API_KEY");
-  const count = Math.min(Math.max(maxResults ?? 10, 1), 20); // Brave caps `count` at 20
+  const count = Math.min(Math.max(maxResults ?? 10, 1), 20);
   const params = new URLSearchParams({ q: String(query).slice(0, 400), count: String(count) });
   const freshness = braveFreshness(timeRange);
   if (freshness !== undefined) params.set("freshness", freshness);
 
-  const response = await proxyFetch(`${BRAVE_URL}?${params.toString()}`, {
+  const response = await fetchImpl(`${BRAVE_URL}?${params.toString()}`, {
     method: "GET",
     redirect: "error",
     headers: {
@@ -106,6 +118,20 @@ export async function searchBrave(query, maxResults, apiKey, timeRange, signal) 
     }
     throw new Error(`Brave API error (HTTP ${response.status}): ${detail.slice(0, 200)}`);
   }
-  const sources = uniqueSources(parseBraveResponse(await response.text())).slice(0, count);
+  const sources = uniqueSources(parseBraveResponse(await response.text()), count);
   return { sources, truncated: false };
 }
+
+export const freeSearchEngine = {
+  apiVersion: 1,
+  id: "brave",
+  label: { zh: "Brave Search", en: "Brave Search" },
+  link: "https://api-dashboard.search.brave.com",
+  time: true,
+  requiresKey: ["BRAVE_API_KEY"],
+  async search({ query, maxResults, timeRange, keys, fetch, signal }) {
+    return searchBrave(query, maxResults, keys?.BRAVE_API_KEY ?? "", timeRange, signal, fetch);
+  },
+};
+
+export default freeSearchEngine;

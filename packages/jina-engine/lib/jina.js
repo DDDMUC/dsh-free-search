@@ -1,12 +1,23 @@
-// Jina engine.
-import { TINYFISH_URL, JINA_URL, DOUBAO_SEARCH_URL, snippetCap, stripTags, uniqueSources } from "./shared.js";
-import { TIME_ENGINES } from "../engine_meta.js";
-import { proxyFetch } from "../proxy_fetch.js";
+// Jina Search engine (optional extension package).
+const JINA_URL = "https://s.jina.ai/";
 
-export async function searchJina(query, maxResults, apiKey, signal) {
+function uniqueSources(sources, limit = 10) {
+  const seen = new Set();
+  const out = [];
+  for (const source of sources) {
+    if (source?.url && !seen.has(source.url)) {
+      seen.add(source.url);
+      out.push(source);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export async function searchJina(query, maxResults, apiKey, signal, fetchImpl = globalThis.fetch) {
   if (!apiKey) throw new Error("Jina search requires JINA_API_KEY");
   const params = new URLSearchParams({ q: query });
-  const response = await proxyFetch(`${JINA_URL}?${params}`, {
+  const response = await fetchImpl(`${JINA_URL}?${params}`, {
     method: "GET",
     redirect: "error",
     headers: {
@@ -27,7 +38,6 @@ export async function searchJina(query, maxResults, apiKey, signal) {
     throw new Error(`Jina API error (HTTP ${response.status}): ${detail.slice(0, 200)}`);
   }
   const data = await response.json();
-  // 响应：{ code, status, data: [ { title, url, description, content } ] }
   const sources = (data.data ?? [])
     .filter((r) => r.url)
     .map((r) => ({
@@ -38,5 +48,16 @@ export async function searchJina(query, maxResults, apiKey, signal) {
   return { sources: uniqueSources(sources, maxResults ?? 10), truncated: false };
 }
 
-// 百度千帆 AI 搜索（v2/ai_search/web_search）
-// key = 环境变量 BAIDU_API_KEY
+export const freeSearchEngine = {
+  apiVersion: 1,
+  id: "jina",
+  label: { zh: "Jina · 搜索", en: "Jina · Search" },
+  link: "https://jina.ai/",
+  time: false,
+  requiresKey: ["JINA_API_KEY"],
+  async search({ query, maxResults, keys, fetch, signal }) {
+    return searchJina(query, maxResults, keys?.JINA_API_KEY ?? "", signal, fetch);
+  },
+};
+
+export default freeSearchEngine;

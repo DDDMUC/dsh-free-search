@@ -1,9 +1,18 @@
-// Kimi (Moonshot) search engine.
-import { TINYFISH_URL, JINA_URL, DOUBAO_SEARCH_URL, snippetCap, stripTags, uniqueSources } from "./shared.js";
-import { TIME_ENGINES } from "../engine_meta.js";
-import { proxyFetch } from "../proxy_fetch.js";
+// Kimi (Moonshot) search engine (optional extension package).
+function uniqueSources(sources, limit = 10) {
+  const seen = new Set();
+  const out = [];
+  for (const source of sources) {
+    if (source?.url && !seen.has(source.url)) {
+      seen.add(source.url);
+      out.push(source);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 
-export async function searchKimi(query, maxResults, apiKey, timeRange, signal) {
+export async function searchKimi(query, maxResults, apiKey, timeRange, signal, fetchImpl = globalThis.fetch) {
   if (!apiKey) throw new Error("Kimi search requires MOONSHOT_API_KEY");
   const limit = Math.min(Math.max(maxResults ?? 5, 1), 20);
   const body = {
@@ -18,7 +27,7 @@ export async function searchKimi(query, maxResults, apiKey, timeRange, signal) {
   signal?.addEventListener("abort", onAbort);
   let response;
   try {
-    response = await proxyFetch("https://api.moonshot.cn/v1/tools/search", {
+    response = await fetchImpl("https://api.moonshot.cn/v1/tools/search", {
       method: "POST",
       redirect: "error",
       headers: {
@@ -51,7 +60,6 @@ export async function searchKimi(query, maxResults, apiKey, timeRange, signal) {
     .map((r) => {
       let snippet = "";
       if (Array.isArray(r.chunks) && r.chunks.length > 0) {
-        // chunks 是 [{ text }]（Basic 档位返回的正文片段），不是字符串数组
         snippet = r.chunks
           .map((c) => (typeof c === "string" ? c : c && typeof c.text === "string" ? c.text : ""))
           .filter(Boolean)
@@ -69,5 +77,16 @@ export async function searchKimi(query, maxResults, apiKey, timeRange, signal) {
   return { sources: uniqueSources(sources, maxResults ?? 10), truncated: false };
 }
 
-// 阿里云百炼 EnhancedSearch MCP (search_pro)
-// key = DASHSCOPE_API_KEY
+export const freeSearchEngine = {
+  apiVersion: 1,
+  id: "kimi",
+  label: { zh: "Kimi · Moonshot", en: "Kimi · Moonshot" },
+  link: "https://platform.moonshot.cn",
+  time: false,
+  requiresKey: ["MOONSHOT_API_KEY"],
+  async search({ query, maxResults, timeRange, keys, fetch, signal }) {
+    return searchKimi(query, maxResults, keys?.MOONSHOT_API_KEY ?? "", timeRange, signal, fetch);
+  },
+};
+
+export default freeSearchEngine;
