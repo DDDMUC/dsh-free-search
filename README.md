@@ -110,6 +110,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 |---|---|
 | [docs/engines.md](./docs/engines.md) | 内置与扩展引擎列表、额度分层、官网/key 链接 |
 | [docs/settings.md](./docs/settings.md) | 设置页、配置文件、提示词分页、失败分类、抓取接管、正文抽取、代理 |
+| [docs/tavily-key-failover.md](./docs/tavily-key-failover.md) | Tavily 配额错误分类、Key 冷却与同请求轮换 |
 | [docs/tools.md](./docs/tools.md) | 搜索/抓取/研究/平台/视频/缓存工具、时间过滤、本地切换工具 |
 | [docs/academic.md](./docs/academic.md) | 学术源、`scholar` 聚合、`scholar_fulltext`、`scholar_citations` |
 | [docs/mcp.md](./docs/mcp.md) | MCP server 工具、环境变量、扩展引擎加载 |
@@ -223,6 +224,7 @@ A missing key for one extension only fails that engine. Model-built-in search ex
 |---|---|
 | [docs/engines.md](./docs/engines.md) | Built-in and extension engines, quota tiers, links |
 | [docs/settings.md](./docs/settings.md) | Settings page, config file, prompts, failure classes, fetch takeover, extraction, proxy |
+| [docs/tavily-key-failover.md](./docs/tavily-key-failover.md) | Tavily quota classification, per-key cooldown and same-request rotation |
 | [docs/tools.md](./docs/tools.md) | Search/fetch/research/platform/video/cache tools, time filters, local switcher |
 | [docs/academic.md](./docs/academic.md) | Academic sources, `scholar` aggregation, `scholar_fulltext`, `scholar_citations` |
 | [docs/mcp.md](./docs/mcp.md) | MCP tools, environment variables, extension loading |
