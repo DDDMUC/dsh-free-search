@@ -283,6 +283,120 @@ await check("an external engine actually runs through the runner", async () => {
   }
 });
 
+// #222：multi_search / free_search_test 走 runEngineTest，而不是 provider.search。
+// 拆包后这里漏了外部引擎分支，已安装扩展在工具里报 unknown engine。
+await check("external engines run through free_search_test and multi_search (#222)", async () => {
+  const savedHome = process.env.DSH_HOME;
+  const savedToken = process.env.SAMPLE_TOKEN;
+  const savedPersist = process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST;
+  const savedArgv = process.argv.slice();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fsx-run-test-"));
+
+  try {
+    process.env.DSH_HOME = tmp;
+    process.env.SAMPLE_TOKEN = "test-token";
+    process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST = "1";
+
+    const profile = path.join(tmp, "profiles", "test");
+    const nm = path.join(profile, "node_modules");
+    fs.mkdirSync(path.join(nm, "dsh-free-search"), { recursive: true });
+    fs.writeFileSync(
+      path.join(nm, "dsh-free-search", "package.json"),
+      JSON.stringify({ name: "dsh-free-search", version: "1.0.0" }),
+    );
+
+    const pkgDir = path.join(nm, "dsh-free-search-engine-tool-probe");
+    fs.mkdirSync(path.join(pkgDir, "lib"), { recursive: true });
+    fs.writeFileSync(
+      path.join(pkgDir, "package.json"),
+      JSON.stringify({
+        name: "dsh-free-search-engine-tool-probe",
+        version: "1.0.0",
+        dsh: { freeSearch: "./lib/entry.js" },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(pkgDir, "lib", "entry.js"),
+      `export const freeSearchEngine = {
+        apiVersion: 1,
+        id: "tool-probe",
+        label: { en: "Tool probe" },
+        time: false,
+        requiresKey: ["SAMPLE_TOKEN"],
+        async search() {
+          return { sources: [{ url: "https://probe.test/tool", title: "Probe hit", snippet: "probe" }] };
+        },
+      };`,
+    );
+    process.argv.push(profile);
+
+    const tools = new Map();
+    const toolScope = {
+      tools: {
+        register(definition) {
+          tools.set(definition.name, definition);
+          return () => {
+            if (tools.get(definition.name) === definition) tools.delete(definition.name);
+          };
+        },
+      },
+      effect(fn) {
+        const dispose = fn();
+        return typeof dispose === "function" ? dispose : () => {};
+      },
+      on() {
+        return () => {};
+      },
+      get() {
+        return undefined;
+      },
+    };
+    const ctx = {
+      logger: { info() {}, warn() {}, error() {}, debug() {} },
+      get() { return undefined; },
+      inject(deps, callback) {
+        if (Array.isArray(deps) && deps.includes("tools")) callback(toolScope);
+      },
+      effect() { return () => {}; },
+      on() { return () => {}; },
+      slots: { register: () => () => {}, inject: (n, fn) => { fn(); return () => {}; } },
+      web: {
+        searchProviderId: "probe-search",
+        fetchProviderId: "probe-fetch",
+        registerSearchProvider() {},
+        registerFetchProvider() {},
+      },
+    };
+
+    mod.apply(ctx, { provider: "tool-probe", cache: false, disabledEngines: ALL_ENGINES });
+    await new Promise((resolve) => setTimeout(resolve, 800));
+
+    const testTool = tools.get("free_search_test");
+    const multiTool = tools.get("multi_search");
+    assert.ok(testTool, "free_search_test must be registered");
+    assert.ok(multiTool, "multi_search must be registered");
+
+    const tested = await testTool.execute({ engines: ["tool-probe"], query: "probe" });
+    assert.equal(tested.results?.[0]?.status, "ok", `free_search_test saw: ${JSON.stringify(tested)}`);
+    assert.equal(tested.results[0].results, 1);
+
+    const multi = await multiTool.execute({ query: "probe", engines: ["tool-probe"], maxResults: 3 });
+    assert.equal(multi.sources?.length, 1, `multi_search saw: ${JSON.stringify(multi)}`);
+    assert.equal(multi.sources[0].url, "https://probe.test/tool");
+  } finally {
+    if (savedHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = savedHome;
+    if (savedToken === undefined) delete process.env.SAMPLE_TOKEN;
+    else process.env.SAMPLE_TOKEN = savedToken;
+    if (savedPersist === undefined) delete process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST;
+    else process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST = savedPersist;
+    process.argv.length = 0;
+    process.argv.push(...savedArgv);
+    setExternalEngines([]);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 await check("no built-in engine module is touched by the extension point", async () => {
   // The extension point must not reach into lib/engines at all.
   const ext = fs.readFileSync(new URL("lib/external_engines.js", root), "utf8");
