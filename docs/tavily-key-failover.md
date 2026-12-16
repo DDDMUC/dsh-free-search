@@ -35,6 +35,9 @@ Tavily 免费额度耗尽时返回 HTTP 432
    写冷却。
 5. 活动面板的独立失败分类器（`lib/activity.js` 的 `failureClassOf`）也把
    HTTP 432 / plan usage limit 显示为 quota，避免日志说 quota 而面板说 unknown。
+6. 新增 `quotaKeyFailover` 开关（Config 默认 `true`，`.volatile()`，设置页可
+   实时切换）。开启时执行上面的智能 Key 池逻辑；关闭时配额错误按原版回退
+   路径处理：不冷却单把 key，整台引擎进入正常配额冷却后交给回退链。
 
 ## 配置
 
@@ -51,7 +54,8 @@ engineAccessPolicy:
 
 ## 验证
 
-- 新增 `tools/assert-tavily-quota-failover.mjs`：HTTP 432 分类、同请求内
-  key#1 → key#2、只冷却 key#1、冷却持久化、后续请求跳过冷却 key、三把全耗尽后
-  引擎冷却不再发请求、multi 路径轮换等回归检查。
+- 新增 `tools/assert-tavily-quota-failover.mjs`（12 项）：HTTP 432 分类、同
+  请求内 key#1 → key#2、只冷却 key#1、冷却持久化、后续请求跳过冷却 key、
+  三把全耗尽后引擎冷却不再发请求、multi 路径轮换、开关关闭后按旧路径回退、
+  设置页开关与配置持久化源码断言。
 - 离线断言：`node tools/run-assertions.mjs`。

@@ -173,6 +173,34 @@ try {
     assert.equal(engineCooldowns.isCooling(deadId), true);
   });
 
+  // 5) Turning the switch off restores the legacy path for quota failures: one
+  // key is attempted, no per-key cooldown is recorded, and the engine itself
+  // takes the normal quota rest before the fallback chain moves on.
+  calls.length = 0;
+  stubTavily(() => reply(432, body432));
+  provider = onlyTavily(keys.join("\n"), { quotaKeyFailover: false });
+  await assert.rejects(provider.search({ query: "failover switch off" }), /HTTP 432/);
+  check("quotaKeyFailover:false disables same-request key rotation", () => {
+    assert.deepEqual(calls, [keys[0]]);
+    assert.equal(engineCooldowns.isCooling(deadId), false, "no per-key cooldown when the switch is off");
+    assert.equal(engineCooldowns.isCooling("tavily"), true, "the engine takes the normal quota rest");
+  });
+
+  const client = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+  const server = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
+  check("the server config exposes quotaKeyFailover (default on)", () => {
+    assert.match(server, /quotaKeyFailover: z\.boolean\(\)\.default\(true\)\.volatile\(\)/);
+    assert.match(server, /quotaKeyFailoverEnabled = \(\) => current\(\)\.quotaKeyFailover !== false/);
+  });
+  check("the settings page exposes and persists the failover switch", () => {
+    assert.match(client, /const \[quotaKeyFailover, setQuotaKeyFailover\] = react\.useState\(true\)/);
+    assert.match(client, /setQuotaKeyFailover\(v\.quotaKeyFailover !== false\)/);
+    assert.match(client, /path: \["quotaKeyFailover"\], value: quotaKeyFailover !== false/);
+    assert.match(client, /className: "dshfs-switch dshfs-switchLg"/);
+    assert.match(client, /children: sx\.keyFailoverTitle/);
+    assert.match(client, /children: quotaKeyFailover \? sx\.keyFailoverStateOn : sx\.keyFailoverStateOff/);
+  });
+
   check("retry count comes from the engine's own key ring, not the global longest ring", () => {
     const source = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
     assert.equal(source.includes("maxKeyRingLength"), false);
