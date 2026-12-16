@@ -101,14 +101,14 @@ assert(
   "timeRange 时 TIME_ENGINES 池成员浮前（时间路由保留）"
 );
 // 显式-only 引擎（按次计费）永不入池：写进池配置也必须被过滤掉，否则全池并发会自动计费。
-const billedPoolZh = routeEngines("中文问题", { zhPool: ["bing", "openai", "gemini", "claude"] });
+const billedPoolZh = routeEngines("中文问题", { zhPool: ["bing", "metaso", "yandex", "yuanbao"] });
 assert(
-  billedPoolZh.slice(0, 1).join(",") === "bing" && !["openai", "gemini", "claude"].includes(billedPoolZh[1]),
-  "显式-only 引擎写进 zhPool 后被过滤（池头只剩 bing，openai/gemini/claude 不入池）"
+  billedPoolZh.slice(0, 1).join(",") === "bing" && !["metaso", "yandex", "yuanbao"].includes(billedPoolZh[1]),
+  "显式-only 引擎写进 zhPool 后被过滤（池头只剩 bing，metaso/yandex/yuanbao 不入池）"
 );
-const billedPoolEn = routeEngines("english question", { enPool: ["bing", "openai", "gemini", "claude"] });
+const billedPoolEn = routeEngines("english question", { enPool: ["bing", "metaso", "yandex", "yuanbao"] });
 assert(
-  billedPoolEn.slice(0, 1).join(",") === "bing" && !["openai", "gemini", "claude"].includes(billedPoolEn[1]),
+  billedPoolEn.slice(0, 1).join(",") === "bing" && !["metaso", "yandex", "yuanbao"].includes(billedPoolEn[1]),
   "显式-only 引擎写进 enPool 后被过滤（英文侧同源）"
 );
 
@@ -327,7 +327,8 @@ assert(
   const clientFallback = client.match(/const DEFAULT_FALLBACK_ORDER = \[([^\]]+)\];/)?.[1] ?? "";
   assert(!clientFallback.includes('"specstream"'), "设置页 DEFAULT_FALLBACK_ORDER 不含 specstream");
   // 「仅手动选择」区块已删除：这些引擎现在都在回退优先级清单里，key 挂在行上。
-  assert(/!\["metaso", "yandex", "yuanbao", "specstream", "tapline", "searchapi", "serpapi"\]\.includes\(engine\.id\)/.test(client), "MODEL_ENGINES 排除 specstream");
+  assert(/const isModelSearchEngine = \(id\) =>/.test(client), "设置页动态识别模型内置搜索扩展");
+  assert(/const EXPLICIT_ONLY_ENGINES = \["metaso", "yandex", "yuanbao", "specstream", "tapline", "searchapi", "serpapi"\]/.test(client), "设置页显式专用内置清单不含模型类扩展");
   assert(!/specstreamPh/.test(client), "设置页不恢复旧版全局 key 输入框");
 }
 {

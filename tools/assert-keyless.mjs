@@ -142,7 +142,7 @@ check("客户端残留的静态角标与服务端推导一致", () => {
   for (const m of client.matchAll(/\{ id: "([a-z0-9_-]+)", label: [^}]*?badge: "([A-Z ]+)"[^}]*\}/g)) {
     staticBadge.set(m[1], m[2]);
   }
-  assert.ok(staticBadge.size > 40, `只解析到 ${staticBadge.size} 个静态角标，解析方式失效了`);
+  assert.ok(staticBadge.size > 30, `只解析到 ${staticBadge.size} 个静态角标，解析方式失效了`);
 
   const structural = new Set(["AUTO", "MULTI", "EXT", "HTML", "CLI"]);
   for (const id of ALL_ENGINES) {

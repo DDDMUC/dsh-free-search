@@ -68,15 +68,15 @@ check("the whitelist narrows the chain and never extends it", () => {
   const serp = enabledEngines(effectiveDisabledEngines({ allowedEngines: ["baidu-html"] }), [], ["baidu-html"]);
   assert.deepEqual(serp, [], "the switch is off, so allowing it does not put it on the chain");
 
-  const paid = enabledEngines(effectiveDisabledEngines({ allowedEngines: ["openai"] }), [], ["openai"]);
-  assert.deepEqual(paid, [], "same for a billed engine");
+  const paid = enabledEngines(effectiveDisabledEngines({ allowedEngines: ["metaso"] }), [], ["metaso"]);
+  assert.deepEqual(paid, [], "same for a billed explicit-only engine");
 
   // 开关打开 + 白名单允许 -> 才会出现在链上。
   const bothOn = enabledEngines(effectiveDisabledEngines({ allowedEngines: ["baidu-html"] }), [], ["baidu-html"], ["baidu-html"]);
   assert.deepEqual(bothOn, ["baidu-html"], "switch on and whitelisted means it runs");
 
   const baseline = enabledEngines([], [], []);
-  assert.equal(baseline.includes("openai"), false);
+  assert.equal(baseline.includes("metaso"), false);
 });
 
 check("auto routing stays inside the chain for normal, SERP and explicit-only engines", () => {
@@ -85,12 +85,12 @@ check("auto routing stays inside the chain for normal, SERP and explicit-only en
 
   // baidu-html 默认开关是关的，所以即便白名单允许也不参与。
   assert.deepEqual(routeEngines("电影 2026", { disabledEngines: effectiveDisabledEngines({ allowedEngines: ["baidu-html"] }), allowedEngines: ["baidu-html"] }), []);
-  assert.deepEqual(routeEngines("deepseek harness", { disabledEngines: effectiveDisabledEngines({ allowedEngines: ["openai"] }), allowedEngines: ["openai"] }), []);
+  assert.deepEqual(routeEngines("deepseek harness", { disabledEngines: effectiveDisabledEngines({ allowedEngines: ["metaso"] }), allowedEngines: ["metaso"] }), []);
 
   // 开关打开 + 白名单允许 -> 才路由得到。
   assert.deepEqual(
-    routeEngines("deepseek harness", { disabledEngines: [], allowedEngines: ["openai"], fallbackOrder: ["openai"], chainEnabled: ["openai"] }),
-    ["openai"],
+    routeEngines("deepseek harness", { disabledEngines: [], allowedEngines: ["metaso"], fallbackOrder: ["metaso"], chainEnabled: ["metaso"] }),
+    ["metaso"],
   );
 });
 

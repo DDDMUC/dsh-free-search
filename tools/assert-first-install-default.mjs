@@ -53,7 +53,7 @@ check("engines that need local setup are not pre-ticked", () => {
 
 check("no paid or key-required engine is on by default", () => {
   const paid = ["brave", "zhipu", "perplexity", "serpbase", "serper", "serply", "outcrawl",
-    "google", "openai", "gemini", "claude", "metaso", "deepseek-official", "deepseek-tools"];
+    "google", "metaso", "deepseek-official", "deepseek-tools"];
   for (const id of paid) {
     assert.equal(DEFAULT_ALLOWED_ENGINES.includes(id), false, `${id} must not be pre-ticked`);
   }
@@ -141,7 +141,7 @@ check("the default chain only holds engines the default whitelist allows", () =>
 
   // 付费 / 需 key 的引擎不能默认在链上。
   assert.equal(chain.includes("brave"), false, "brave needs a key");
-  assert.equal(chain.includes("openai"), false, "openai is billed");
+  assert.equal(chain.includes("metaso"), false, "metaso is billed explicit-only");
   assert.ok(chain.length > 0, "the chain is not empty");
 });
 

@@ -1,23 +1,30 @@
-// Claude server-side web_search engine.
-import { stripTags, uniqueSources } from "./shared.js";
-import { stripTrackingParams } from "../url_norm.js";
-import { proxyFetch } from "../proxy_fetch.js";
-
+// Claude server-side web_search engine (optional extension package).
 const CLAUDE_DEFAULT_MODEL = "claude-sonnet-5-5";
-
 const CLAUDE_DEFAULT_BASE_URL = "https://api.anthropic.com/v1";
-
 const CLAUDE_DEFAULT_VERSION = "2023-06-01";
+
+function uniqueSources(sources, limit = 10) {
+  const seen = new Set();
+  const out = [];
+  for (const source of sources) {
+    if (source?.url && !seen.has(source.url)) {
+      seen.add(source.url);
+      out.push(source);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 
 function claudeMessagesUrl(baseUrl) {
   const base = (typeof baseUrl === "string" && baseUrl.trim() ? baseUrl.trim() : CLAUDE_DEFAULT_BASE_URL).replace(/\/+$/, "");
   return base.endsWith("/messages") ? base : base + "/messages";
 }
 
-export async function searchClaude(query, maxResults, apiKey, options, signal) {
+export async function searchClaude(query, maxResults, apiKey, options, signal, fetchImpl = globalThis.fetch) {
   if (!apiKey) throw new Error("Claude search requires ANTHROPIC_API_KEY");
-  const model = (typeof options?.claudeModel === "string" && options.claudeModel.trim()) || CLAUDE_DEFAULT_MODEL;
-  const response = await proxyFetch(claudeMessagesUrl(options?.claudeBaseUrl), {
+  const model = (typeof options?.model === "string" && options.model.trim()) || (typeof options?.claudeModel === "string" && options.claudeModel.trim()) || CLAUDE_DEFAULT_MODEL;
+  const response = await fetchImpl(claudeMessagesUrl(options?.baseUrl ?? options?.claudeBaseUrl), {
     method: "POST",
     redirect: "error",
     headers: {
@@ -48,7 +55,6 @@ export async function searchClaude(query, maxResults, apiKey, options, signal) {
   if (data?.error) {
     throw new Error("Claude response failed: " + (data.error.message ?? JSON.stringify(data.error).slice(0, 200)));
   }
-  // web_search 的结果块 + 正文里的 citations
   const sources = [];
   for (const block of data.content ?? []) {
     if (block?.type === "web_search_tool_result" && Array.isArray(block.content)) {
@@ -71,7 +77,21 @@ export async function searchClaude(query, maxResults, apiKey, options, signal) {
   return { sources: uniqueSources(sources, maxResults ?? 10), truncated: false };
 }
 
-// 火山引擎「联网搜索」（豆包搜索，AskEcho）：
-// key = DOUBAO_SEARCH_API_KEY（联网搜索控制台 / Ark Coding Plan；每月 500 次免费额度）
-// 注意：错误也返回 HTTP 200，必须解析 ResponseMetadata.Error。
-// 时间过滤：OneDay | OneWeek | OneMonth | OneYear | "YYYY-MM-DD..YYYY-MM-DD"
+export const freeSearchEngine = {
+  apiVersion: 1,
+  id: "claude",
+  label: { zh: "Claude · 模型内置", en: "Claude · Built-in search" },
+  link: "https://console.anthropic.com/settings/keys",
+  time: false,
+  explicitOnly: true,
+  requiresKey: ["ANTHROPIC_API_KEY"],
+  options: {
+    model: { config: "claudeModel", mcpEnv: "MCP_CLAUDE_MODEL" },
+    baseUrl: { config: "claudeBaseUrl", mcpEnv: "MCP_CLAUDE_BASE_URL" },
+  },
+  async search({ query, maxResults, keys, fetch, signal, options }) {
+    return searchClaude(query, maxResults, keys?.ANTHROPIC_API_KEY ?? "", options, signal, fetch);
+  },
+};
+
+export default freeSearchEngine;

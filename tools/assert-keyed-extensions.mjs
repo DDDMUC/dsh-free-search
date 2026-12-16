@@ -209,7 +209,7 @@ try {
     }
   });
 
-  await check("legacy config fields remain mapped for all seven moved engines", async () => {
+  await check("legacy config fields remain mapped for all moved engines", async () => {
     assert.deepEqual(LEGACY_EXTERNAL_KEY_FIELDS, {
       BRAVE_API_KEY: "braveApiKey",
       OUTCRAWL_API_KEY: "outcrawlApiKey",
@@ -218,6 +218,9 @@ try {
       BAIDU_API_KEY: "baiduApiKey",
       MOONSHOT_API_KEY: "kimiApiKey",
       DASHSCOPE_API_KEY: "aliyunApiKey",
+      OPENAI_API_KEY: "openaiApiKey",
+      GEMINI_API_KEY: "geminiApiKey",
+      ANTHROPIC_API_KEY: "claudeApiKey",
     });
     const indexSrc = fs.readFileSync(path.join(root, "lib", "index.js"), "utf8");
     assert.match(indexSrc, /resolveApiKey\(name, LEGACY_EXTERNAL_KEY_FIELDS\[name\] \?\? null\)/);

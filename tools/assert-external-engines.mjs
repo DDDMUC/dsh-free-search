@@ -212,7 +212,7 @@ await check("the context is narrow: no cfg, no settings, no credential center", 
     fetch: () => {},
     signal: undefined,
   });
-  assert.deepEqual(Object.keys(ctx).sort(), ["fetch", "key", "keys", "maxResults", "query", "signal", "timeRange"]);
+  assert.deepEqual(Object.keys(ctx).sort(), ["fetch", "key", "keys", "maxResults", "options", "query", "signal", "timeRange"]);
   assert.equal(ctx.key, "t", "the single-key shortcut matches the only declared credential");
   assert.deepEqual(ctx.keys, { WEBZ_API_TOKEN: "t" });
   assert.equal("cfg" in ctx, false);

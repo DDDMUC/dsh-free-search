@@ -23,15 +23,14 @@ check("the engine modules exist and are imported by the plugin", () => {
     "deepseek-official.js", "deepseek-tools.js", "serpbase.js", "serply.js", "specstream.js", "tapline.js", "searchapi.js", "serpapi.js", "google.js", "you.js",
     "doubao.js",
     "zhihu_shared.js", "zhihu_global.js", "zhihu_site.js",
-    "openai.js", "gemini.js", "claude.js",
   ];
   for (const file of modules) {
     assert.equal(fs.existsSync(new URL(`lib/engines/${file}`, root)), true, `missing lib/engines/${file}`);
   }
-  for (const file of ["ddg.js", "bing.js", "exa.js", "keenable.js", "zhihu_global.js", "openai.js"]) {
+  for (const file of ["ddg.js", "bing.js", "exa.js", "keenable.js", "zhihu_global.js"]) {
     assert.match(index, new RegExp(`from "\\./engines/${file}"`));
   }
-  for (const id of ["brave", "outcrawl", "tinyfish", "jina", "baidu", "kimi", "aliyun"]) {
+  for (const id of ["brave", "outcrawl", "tinyfish", "jina", "baidu", "kimi", "aliyun", "openai", "gemini", "claude"]) {
     assert.equal(meta.ALL_ENGINES.includes(id), false, `${id} must not stay in the core catalog`);
     assert.equal(fs.existsSync(new URL(`packages/${id}-engine/package.json`, root)), true, `missing ${id} extension package`);
     assert.equal(fs.existsSync(new URL(`packages/${id}-engine/lib/${id}.js`, root)), true, `missing ${id} extension entry`);
@@ -54,9 +53,9 @@ check("the settings client lists exactly the server engine ids", () => {
 });
 
 check("the catalog covers every wired engine", () => {
-  assert.equal(meta.ALL_ENGINES.length, 39);
+  assert.equal(meta.ALL_ENGINES.length, 36);
   assert.equal(meta.KEYLESS_ENGINES.length, 18);
-  assert.deepEqual(meta.EXPLICIT_ONLY_ENGINES, ["metaso", "yandex", "yuanbao", "specstream", "tapline", "searchapi", "serpapi", "openai", "gemini", "claude"]);
+  assert.deepEqual(meta.EXPLICIT_ONLY_ENGINES, ["metaso", "yandex", "yuanbao", "specstream", "tapline", "searchapi", "serpapi"]);
   assert.equal(new Set(meta.ALL_ENGINES).size, meta.ALL_ENGINES.length);
 });
 

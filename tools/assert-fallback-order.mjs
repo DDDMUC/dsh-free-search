@@ -34,7 +34,7 @@ await check("the switch, not the list, decides membership", () => {
   const onChain = enabledEngines([], [], []);
   assert.equal(onChain.length, DEFAULT_CHAIN_ENABLED.length, "only the default-on engines are on the chain");
   assert.equal(onChain.includes("baidu-html"), false);
-  assert.equal(onChain.includes("openai"), false);
+  assert.equal(onChain.includes("metaso"), false);
   assert.equal(onChain.includes("exa"), true);
 });
 
@@ -63,7 +63,7 @@ await check("reordering never loses an engine", () => {
 
 await check("the list holds every engine in a fixed order that can be rearranged", () => {
   // 任何已保存的顺序都只是「顺序」：清单永远是全部引擎。
-  for (const saved of [["sogou", "exa"], ["exa", "openai"], ["specstream", "metaso"]]) {
+  for (const saved of [["sogou", "exa"], ["exa", "metaso"], ["specstream", "metaso"]]) {
     const order = normalizeFallbackOrder(saved);
     assert.deepEqual(order.slice(0, saved.length), saved, "the saved head is respected");
     assert.equal(order.length, ALL_ENGINES.length, "and the catalog is never shorter");
@@ -71,13 +71,13 @@ await check("the list holds every engine in a fixed order that can be rearranged
 });
 
 await check("the switch decides whether a billed engine runs, not its presence in the list", () => {
-  assert.equal(DEFAULT_FALLBACK_ORDER.includes("openai"), false, "billed engines are off the default chain");
-  assert.equal(normalizeFallbackOrder(["exa", "openai"]).includes("openai"), true, "but they are always in the list");
+  assert.equal(DEFAULT_FALLBACK_ORDER.includes("metaso"), false, "billed explicit-only engines are off the default chain");
+  assert.equal(normalizeFallbackOrder(["exa", "metaso"]).includes("metaso"), true, "but they are always in the list");
 
   // 开关默认不开它们，所以自动搜索不会用到。
-  assert.equal(enabledEngines([], ["exa", "openai"], []).includes("openai"), false);
+  assert.equal(enabledEngines([], ["exa", "metaso"], []).includes("metaso"), false);
   // 明确打开之后才会。
-  assert.equal(enabledEngines([], ["exa", "openai"], [], ["exa", "openai"]).includes("openai"), true);
+  assert.equal(enabledEngines([], ["exa", "metaso"], [], ["exa", "metaso"]).includes("metaso"), true);
 });
 
 await check("hasCustomFallbackOrder compares against the full catalog", () => {

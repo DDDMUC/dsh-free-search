@@ -6,7 +6,7 @@
 npm test
 ```
 
-当前全量：**164 个脚本，2343 项检查**（1.3.2）。
+当前全量：**165 个脚本，2342 项检查**（1.3.3）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序运行 `tools/assert-*.mjs` 并汇总。单个文件也可以直接跑：
 
@@ -18,13 +18,15 @@ node tools/assert-parallel-ask.mjs
 
 ## 覆盖范围
 
-- **引擎目录与路由**：内置 39 个引擎、18 个免 key 引擎、7 个扩展引擎的边界；语言池、Auto 路由、意图重排、回退顺序、冷却与失败分类。
+- **引擎目录与路由**：内置 36 个引擎、18 个免 key 引擎、10 个扩展引擎（含 `openai` / `gemini` / `claude` 模型内置搜索）的边界；语言池、Auto 路由、意图重排、回退顺序、冷却与失败分类。
 - **各引擎实现**：`assert-engines.mjs`、`assert-brave.mjs`、`assert-baidu.mjs`、`assert-zhipu.mjs`、`assert-yandex.mjs`、`assert-yuanbao.mjs`、`assert-serp-engines.mjs`、`assert-searchapi.mjs`、`assert-serpapi.mjs`、`assert-tapline.mjs`、`assert-youcom.mjs` 等。
 - **扩展引擎**：
   - `assert-external-engines.mjs`：发现规则、manifest 校验、入口越界保护、坏包隔离、结果归一化；
   - `assert-webz-engine.mjs`：Webz 扩展包契约与请求/解析；
-  - `assert-keyed-extensions.mjs`（16 条）：7 个新扩展包的 manifest、id/label/time/requiresKey、核心移除、安装白名单、profile 发现/卸载清理、旧凭据字段映射；
-  - `assert-mcp-extensions.mjs`（6 条）：MCP 从目录发现 7 个扩展、schema enum、实际调用、缺 key、doctor、`MCP_EXTENSIONS_DIR`。
+  - `assert-keyed-extensions.mjs`（16 条）：7 个 keyed 扩展包的 manifest、id/label/time/requiresKey、核心移除、安装白名单、profile 发现/卸载清理、旧凭据字段映射；
+  - `assert-model-extensions.mjs`（9 条）：`openai` / `gemini` / `claude` 扩展包契约、请求/解析、非敏感 options、Gemini key 别名、显式专用路由、旧 key、MCP 扩展加载；
+  - `assert-engine-migrations.mjs`：升级迁移清单、版本边界、凭据探测、幂等、失败兜底与自动安装结果；
+  - `assert-mcp-extensions.mjs`（6 条）：MCP 从目录发现扩展、schema enum、实际调用、缺 key、doctor、`MCP_EXTENSIONS_DIR`。
 - **MCP**：`assert-mcp.mjs`（协议协商、14 工具 schema、显式付费引擎、错误处理）、`assert-mcp-response-cap.mjs`、`assert-parallel-mcp.mjs`、`assert-mcp-extensions.mjs`。
 - **抓取与安全**：`assert-fetch-*.mjs`、`assert-fetch-ssrf*.mjs`、`assert-fetch-proxy*.mjs`、`assert-fetch-pdf.mjs`、`assert-fetch-chain.mjs`、`assert-parallel-ask.mjs`（9 条）、`assert-parallel-fetch.mjs`（11 条）。
 - **学术**：`assert-scholar-*.mjs`、`assert-dblp-challenge.mjs`、`assert-domain-*.mjs`、`assert-vertical.mjs`。
