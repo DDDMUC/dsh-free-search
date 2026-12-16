@@ -33,6 +33,8 @@ Tavily 免费额度耗尽时返回 HTTP 432
 4. `attemptWithKeyRotation`（multi / free_search_test 路径）改用
    `keyRingLengthFor(engine)`（该引擎自己的 key 环长度），并同步给失败 key
    写冷却。
+5. 活动面板的独立失败分类器（`lib/activity.js` 的 `failureClassOf`）也把
+   HTTP 432 / plan usage limit 显示为 quota，避免日志说 quota 而面板说 unknown。
 
 ## 配置
 
