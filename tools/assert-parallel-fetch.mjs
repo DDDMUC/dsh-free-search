@@ -60,6 +60,9 @@ try {
     }, config);
     await assert.rejects(registered.fetch({ url: url + "#page=1" }), /could not fetch/);
     assert.equal(calls.length, 0, "the default must not send any URL to Parallel");
+    config.parallelFetch = "ask";
+    await assert.rejects(registered.fetch({ url: url + "#page=1" }), /could not fetch/);
+    assert.equal(calls.length, 0, "ask mode must never send automatically");
     config.parallelFetch = "keyless";
     const result = await registered.fetch({ url: url + "#page=1" });
     assert.deepEqual(result.body, { kind: "text", content: text });
@@ -204,8 +207,10 @@ try {
     const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
     assert.match(client, /const \[parallelFetch, setParallelFetch\] = react\.useState\("off"\)/);
     assert.match(client, /const fetchMode = v\.parallelFetch \?\? "off"/);
-    assert.match(client, /parallelFetchKeyless: "免 key（有额度限制）"/);
+    assert.match(client, /parallelFetchAsk: "每次询问（免 key）"/);
+    assert.match(client, /parallelFetchKeyless: "免 key 自动兜底（有额度限制）"/);
     assert.match(client, /parallelFetchHint: "默认关闭。/);
+    assert.match(client, /children: t\.parallelFetchAsk/);
   });
 } finally {
   mock.restoreAll();

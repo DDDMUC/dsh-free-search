@@ -127,7 +127,7 @@
 alt="提示词四段：状态 / 工具 / 约束 / 结果展示"
 ▲ 提示词四段：状态 / 工具 / 约束 / 结果展示；页 2 是内置中文页，工具行只读
 
-「工具」那一段是九个工具各一行：前面的勾选框决定这个工具给不给模型，后面的框里是写给模型的那句话，只读，跟插件更新走，不能改。这一段的右上角有中英切换，一下切换全部工具；工具列表最上面是一个「全选」勾选框，勾上就是全部交给模型，取消就是全部不交，只勾一部分时它显示为半选。取消勾选的工具不再交给模型，工具说明也一并从请求里去掉，那一段里也不会再列出它。想加自己的要求，写在「约束」那一段的自定义页里。
+「工具」那一段是十二个工具各一行：前面的勾选框决定这个工具给不给模型，后面的框里是写给模型的那句话，只读，跟插件更新走，不能改。这一段的右上角有中英切换，一下切换全部工具；工具列表最上面是一个「全选」勾选框，勾上就是全部交给模型，取消就是全部不交，只勾一部分时它显示为半选。取消勾选的工具不再交给模型，工具说明也一并从请求里去掉，那一段里也不会再列出它。想加自己的要求，写在「约束」那一段的自定义页里。
 
 ### 分区链接契约（与 dsh-url-router 对接）
 
@@ -441,7 +441,7 @@ fetchProviderForce: false # true = 连 DSH 搜索开关写进来的 deepseek-fet
 browserFetch: true           # 直连失败时用系统浏览器无头渲染
 allowFakeIpCidrs: []          # 显式放行的保留网段，例如 Clash/mihomo fake-ip 的 198.18.0.0/15
 fetchPrefer: exa             # exa | firecrawl —— 两者都失败后先试哪个 keyed 抓取层
-parallelFetch: off           # off | keyless | keyed（默认关闭；仅在其他抓取方式都失败时兜底）
+parallelFetch: off           # off | ask | keyless | keyed（默认关闭；仅在其他抓取方式都失败时兜底）
 deepseekFetchBaseUrl: ""    # 可选：DeepSeek 抓取端点。官方填 https://api.deepseek.com/v1/tools（代码补 /fetch；只写 https://api.deepseek.com 也会自动补成官方路径）；自建网关填 http://127.0.0.1:3000/v1 或完整 …/fetch。留空不启用；失败自动回落直连 / exa / firecrawl
 deepseekFetchApiKey: ...     # 可选：只给这个抓取端点用；留空依次复用工具 key、DEEPSEEK_API_KEY
 region: cn-zh               # DuckDuckGo 区域（可选）
@@ -569,9 +569,13 @@ Search engine test:
 - 支持超时和大小限制
 - ⚠️ 注意：`web_fetch` 默认拒绝回环、私网、链路本地和云元数据地址。若使用 Clash / mihomo TUN 的 fake-ip DNS，请把对应网段（常见 `198.18.0.0/15`）加入设置页的「额外允许的网段」，否则所有被代理域名都会被判成私网而抓取失败；只放行 fake-ip 网段，不要放行 RFC1918；IPv6 fake-ip 常用 ULA（如 `fdfe:dcba:9876::/64`），需要显式加入才会放行。
 
-**Parallel 免 key 兜底（默认关闭，需显式开启）**。在抓取设置里选择 `keyless`（或配置 `parallelFetch: "keyless"`）后，仅当直连、浏览器和已配置的服务都失败时，使用此抓取链的 `web_fetch`、`research` 和 `scholar_fulltext` 才会把原始网址发给 `https://mcp.parallel.ai/mcp` 读取全文（含 PDF）。跳过带查询参数、命中域名黑名单或返回 HTTP 401/407 的网址，移除片段。已有 HTML 但正文不足 300 字符时，可以用本地浏览器再试；仍然过短则保留原 HTML。
+**Parallel 兜底（默认关闭，需显式开启）**。在抓取设置里可以选择三种开启方式：
 
-默认是 `off`，不会把任何 URL 发给 Parallel。开启前请确认网址路径不含敏感信息；免 key 模式遇到限流也不会使用已保存的 key。只有显式选择 `keyed` 才会使用 Parallel API key，可能产生费用。插件尊重引擎启用列表和仅免 key / 仅用 key 的限制。独立 stdio 服务用 `MCP_PARALLEL_FETCH` 设置同样的三种模式，默认也是 `off`，付费模式读取 `PARALLEL_API_KEY`。
+- `ask`（每次询问）：仅当直连、浏览器和已配置的服务都失败，且当前模型步骤有 `ask_user_question` 工具时，插件会在失败的 `web_fetch` 结果后附加一条提示，让模型先询问用户是否允许把这个 URL 发给 Parallel。只有用户明确选择“允许”后，模型才能调用 `parallel_fetch`；授权只对当前会话的这个 URL 生效。用户拒绝、跳过、超时、提问失败或 `ask_user_question` 不可用时不会发送，也不会重复询问同一 URL。
+- `keyless`：仅当直连、浏览器和已配置的服务都失败时，使用此抓取链的 `web_fetch`、`research` 和 `scholar_fulltext` 自动把原始网址发给 `https://mcp.parallel.ai/mcp` 读取全文（含 PDF）。
+- `keyed`：同上，但使用 `PARALLEL_API_KEY`，可能产生费用。
+
+所有模式都跳过带查询参数、命中域名黑名单或返回 HTTP 401/407 的网址，并移除 `#` 片段；已有 HTML 但正文不足 300 字符时，可以用本地浏览器再试，仍然过短则保留原 HTML。默认是 `off`，不会把任何 URL 发给 Parallel。开启前请确认网址路径不含敏感信息；免 key 模式遇到限流也不会使用已保存的 key。插件尊重引擎启用列表和仅免 key / 仅用 key 的限制。独立 stdio 服务没有交互式回答者，用 `MCP_PARALLEL_FETCH` 设置 `off` / `keyless` / `keyed`，默认 `off`，付费模式读取 `PARALLEL_API_KEY`。
 
 #### MCP server（stdio）
 
@@ -715,7 +719,7 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 | `assert-tavily-endpoint.mjs` | Tavily 兼容端点（#153）：留空 = 官方地址、base 自动补 `/search`、query/hash 被剥离、非 http(s) 拒绝、key 只走 Authorization 头、401 点名端点、配置与设置页接线 | `node tools/assert-tavily-endpoint.mjs`（8） |
 | `assert-hint-card.mjs` | 长说明挂悬停卡片（`HintCard`），不留在字段下面当内联段落：18 个已转换字段逐个核对「只被引用一次、确实在 `<HintCard>` 里、不再有 `<p className="dshfs-hint">`」；Key 存储位置那种随下拉变化的说明也算（两种取值都进卡片）。另加卡片本身的行为契约——portaled 到 `document.body`、fixed 定位且不越视口、悬停 150ms 开、Escape 关、focus 开、blur 关、触屏点按、图标按钮不连动外层复选框 | `node tools/assert-hint-card.mjs`（28） |
 | `assert-field-row.mjs` | 单行字段排布：界面语言用 `fieldRow` 而不是独占一列、单行下拉不再撑满整行、密钥存储保持同一形态 | `node tools/assert-field-row.mjs`（3） |
-| `assert-tool-detail-preview.mjs` | 工具行「详情」展开区（只读预览）：内联文案覆盖 11 个工具 × 2 种语言、与服务端 `prompt_i18n` 的 description/参数说明逐字一致、预览不进提示词注入、展开状态是纯界面状态（不置 dirty、不写配置） | `node tools/assert-tool-detail-preview.mjs`（6） |
+| `assert-tool-detail-preview.mjs` | 工具行「详情」展开区（只读预览）：内联文案覆盖 12 个工具 × 2 种语言、与服务端 `prompt_i18n` 的 description/参数说明逐字一致、预览不进提示词注入、展开状态是纯界面状态（不置 dirty、不写配置） | `node tools/assert-tool-detail-preview.mjs`（6） |
 | `assert-segment-hint.mjs` | 分页编辑器说明的位置："第 1 页和第 2 页无法编辑和删除"挂在三个段标题的悬停卡片上、不再是悬在三段上方的独立段落、工具段（无内置页）不带这句话、中英文案原样保留 | `node tools/assert-segment-hint.mjs`（4） |
 | `assert-load-path.mjs` | 设置页加载路径：打开只读一次配置（卡片复用同一 promise）、写操作后绕过缓存重新读、describe 不再回传 schema（客户端从不读，8.9KB 冗余）、凭据状态一次并发而非 32 次串行 | `node tools/assert-load-path.mjs`（4） |
 | `assert-runtime-copy.mjs` | 运行时输出面板的每一条文字都从 `lib/` 源码抽取（`tools/lib/extract-runtime-copy.mjs`），再与 `client.js` 的内联副本双向逐字比对：置信度说明、回退 Note 模板、输出外壳（含工具名与 weather 三种语言表头）、空结果占位、`<untrusted-web-content>` 边界；`Confidence` 与空占位不许混进外壳；四类文字各自成段（不是一个块），只有置信度段带中/EN；位置描述必须是「结果列表之后」；改源码后忘重跑 `tools/gen-runtime-copy.mjs` 会直接失败 | `node tools/assert-runtime-copy.mjs`（9）；重生成用 `node tools/gen-runtime-copy.mjs` |
@@ -780,10 +784,11 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 | `assert-killtree-win32.mjs` | Windows 子进程树终止（#74）：不再依赖 `taskkill` | `node tools/assert-killtree-win32.mjs`（8） |
 | `assert-killtree-portable.mjs` | 跨平台 `killTree` 便携版契约 | `node tools/assert-killtree-portable.mjs`（5） |
 | `assert-parallel-mcp.mjs` | Parallel MCP 引擎：25 s 超时/调用方取消覆盖**响应体读取**、共享 SSE 解析器（通知/多行帧）、6 类错误路径、REST 精确时间过滤 | `node tools/assert-parallel-mcp.mjs`（15） |
+| `assert-parallel-ask.mjs` | Parallel 询问式兜底：`ask` 模式只在失败且工具可见时注入提示；拒绝/跳过/超时/自定义/失败提问都不算同意；授权仅限当前会话的该 URL；关闭模式后工具注销 | `node tools/assert-parallel-ask.mjs`（9） |
 | `assert-output-language.mjs` | 语言分支（#92）：`searchLanguage` 支持 zh/en/ja/ru/de/es/fr/ko 其余回退 en、`outputLanguage` 只输出 zh/en、天气文案 zh/en/ja（其它回退英文，含 WMO 描述与正文）、置信度说明随语言、失败备注随语言 | `node tools/assert-output-language.mjs`（10） |
 | `assert-uncertainty.mjs` | 输出契约：0/1 源为 low、2 源与同站为 medium、3 个不同域为 high、时间过滤无日期、失败备注、聚合站提示 | `node tools/assert-uncertainty.mjs`（8） |
 | `assert-youcom.mjs` | You.com 免 key 档（#90）：两档 URL 与请求头、无 key 不发 `X-API-Key`、`YDC_API_KEY` 别名、429/401/402/5xx 分类 | `node tools/assert-youcom.mjs`（23） |
-| `assert-prompt-language.mjs` | 提示词语言（en/zh）：语言回退、11 个工具双语文案、标识符不被翻译、占位符插值、切换时只重注册一次 | `node tools/assert-prompt-language.mjs`（7） |
+| `assert-prompt-language.mjs` | 提示词语言（en/zh）：语言回退、12 个工具双语文案、标识符不被翻译、占位符插值、切换时只重注册一次 | `node tools/assert-prompt-language.mjs`（7） |
 | `assert-tool-schema-size.mjs` | 工具 schema 体积（#94）：共享引擎 id 常量、`domain_search` 不内嵌逐引擎句子、三处合计 < 1.75k 字符 | `node tools/assert-tool-schema-size.mjs`（5） |
 | `assert-config-seat.mjs` | 配置入口（#101）：卡片同时挂在 `plugins.bundle.config`（key = 包名，渲染在包页）与 `plugins.row.config`（老入口），两者共用同一渲染器 | `node tools/assert-config-seat.mjs`（4） |
 `node tools/assert-prompt-injection.mjs`（15）
@@ -1318,7 +1323,7 @@ fetchProviderForce: false # true = also take over the deepseek-fetch-api written
 browserFetch: true           # use the system browser headless renderer when direct fetch fails
 allowFakeIpCidrs: []          # reserved ranges to allow explicitly, e.g. 198.18.0.0/15 for Clash/mihomo fake-ip
 fetchPrefer: exa             # exa | firecrawl — which keyed fetch tier to try first
-parallelFetch: off           # off | keyless | keyed (off by default; last fallback only)
+parallelFetch: off           # off | ask | keyless | keyed (off by default; last fallback only)
 deepseekFetchBaseUrl: ""    # optional DeepSeek fetch endpoint. Official: https://api.deepseek.com/v1/tools (the code appends /fetch; https://api.deepseek.com alone is auto-corrected). Gateway: http://127.0.0.1:3000/v1 or a full …/fetch. Empty = off; failures fall back to direct / exa / firecrawl
 deepseekFetchApiKey: ...     # optional: only for this fetch endpoint; empty reuses the tools key, then DEEPSEEK_API_KEY
 region: cn-zh               # DuckDuckGo region (optional)
@@ -1446,9 +1451,13 @@ After searching, the agent can **read full webpage content** (e.g., *"Open the f
 - Supports timeout and response size limits.
 - ⚠️ Note: `web_fetch` rejects loopback, private, link-local and cloud-metadata addresses by default. Under Clash / mihomo TUN fake-ip DNS, add the fake-ip range (usually `198.18.0.0/15`) to extra allowed networks in Settings, otherwise every proxied host resolves to a placeholder address and is rejected; only allow the fake-ip ranges, never RFC1918; IPv6 fake-ip often uses a ULA such as `fdfe:dcba:9876::/64`, which must be listed explicitly.
 
-**Parallel is an optional fallback (off by default).** With `parallelFetch: "keyless"` selected in Fetch settings, if direct fetch, the browser and all configured services fail, `web_fetch`, `research` and `scholar_fulltext` using this provider send the original URL to `https://mcp.parallel.ai/mcp` for full text, including PDFs. The fallback skips blocked domains, URLs with query strings and direct HTTP 401/407 responses. It strips fragments. If an accepted HTML page has fewer than 300 visible characters, the local browser can try again. A short result stays local.
+**Parallel is an optional fallback (off by default).** Fetch settings offer three ways to enable it:
 
-The default is `off`, so no URL is sent to Parallel until you turn it on. Before enabling it, make sure URL paths do not contain sensitive information. Keyless mode never spends a saved key, even after rate limiting. Only an explicit `keyed` selection can use your Parallel API key and incur charges. The plugin respects the engine allowlist and strict access policies. The standalone stdio server accepts the same three modes via `MCP_PARALLEL_FETCH`, also defaults to `off`, and reads `PARALLEL_API_KEY` only for keyed fetching.
+- `ask`: only after direct fetch, the browser and all configured services fail, and only when the current model step has the `ask_user_question` tool, the plugin appends a note to the failed `web_fetch` result asking the model to get user permission for this URL. Only an explicit approval lets the model call `parallel_fetch`; that approval applies to this URL in this session only. Refusal, skipping, timeout, a failed question or a missing `ask_user_question` tool sends nothing, and the same URL is not asked again.
+- `keyless`: when direct fetch, the browser and all configured services fail, `web_fetch`, `research` and `scholar_fulltext` using this provider automatically send the original URL to `https://mcp.parallel.ai/mcp` for full text, including PDFs.
+- `keyed`: same as above, using `PARALLEL_API_KEY`, which may incur charges.
+
+All modes skip blocked domains, URLs with query strings and direct HTTP 401/407 responses, and strip fragments. If an accepted HTML page has fewer than 300 visible characters, the local browser can try again; a short result stays local. The default is `off`, so no URL is sent to Parallel until you turn it on. Before enabling it, make sure URL paths do not contain sensitive information. Keyless mode never spends a saved key, even after rate limiting. The plugin respects the engine allowlist and strict access policies. The standalone stdio server has no interactive answerer; it accepts `off` / `keyless` / `keyed` via `MCP_PARALLEL_FETCH`, defaults to `off`, and reads `PARALLEL_API_KEY` only for keyed fetching.
 
 #### MCP server (stdio)
 
@@ -1600,10 +1609,11 @@ Restart `dsh web` after switching to apply changes.
 | `assert-killtree-win32.mjs` | Windows process-tree termination (#74): no longer relies on `taskkill` | `node tools/assert-killtree-win32.mjs` (8) |
 | `assert-killtree-portable.mjs` | portable `killTree` contract | `node tools/assert-killtree-portable.mjs` (5) |
 | `assert-parallel-mcp.mjs` | Parallel MCP engine: the 25 s timeout / caller abort covers the **body read**, shared SSE parser (notifications, multiline frames), six error paths, REST precise time filtering | `node tools/assert-parallel-mcp.mjs` (15) |
+| `assert-parallel-ask.mjs` | Parallel ask fallback: `ask` mode only injects after an eligible failed fetch when both tools are visible; refusal, skip, timeout, custom or failed questions never count as approval; approval is scoped to one URL and one session; disabling ask unregisters the tool | `node tools/assert-parallel-ask.mjs` (9) |
 | `assert-output-language.mjs` | language branches (#92): `searchLanguage` passes zh/en/ja/ru/de/es/fr/ko through and falls back to en, `outputLanguage` only returns zh/en, weather text has zh/en/ja (WMO descriptions and body; others fall back to English), and both confidence and failure notes follow the language | `node tools/assert-output-language.mjs` (10) |
 | `assert-uncertainty.mjs` | output contract: 0/1 source is low, two sources or a single site is medium, three distinct domains is high, time filter without dates, failure notes, aggregator caveat | `node tools/assert-uncertainty.mjs` (8) |
 | `assert-youcom.mjs` | You.com keyless tier (#90): both URLs and headers, no `X-API-Key` without a key, the `YDC_API_KEY` alias, and 429/401/402/5xx classification | `node tools/assert-youcom.mjs` (23) |
-| `assert-prompt-language.mjs` | Prompt language (en/zh): fallback rules, bilingual copy for all 11 tools, identifiers left untranslated, placeholder interpolation, and one re-registration per language change | `node tools/assert-prompt-language.mjs` (7) |
+| `assert-prompt-language.mjs` | Prompt language (en/zh): fallback rules, bilingual copy for all 12 tools, identifiers left untranslated, placeholder interpolation, and one re-registration per language change | `node tools/assert-prompt-language.mjs` (7) |
 | `assert-tool-schema-size.mjs` | Tool schema budget (#94): one shared engine-id constant, no per-engine sentences in `domain_search`, the three schemas under 1.75k chars combined | `node tools/assert-tool-schema-size.mjs` (5) |
 | `assert-config-seat.mjs` | Config entry point (#101): the card is registered on `plugins.bundle.config` (keyed by the package name, rendered on the bundle page) and on `plugins.row.config` (older entry), both sharing one renderer | `node tools/assert-config-seat.mjs` (4) |
 | `assert-prompt-injection.mjs` | Paged prompt (#102): two built-in pages first, user pages after, the current page is what gets injected, an empty page injects nothing, the generated page split into State/Tools/Constraints blocks, built-ins delivered with describe instead of a second request, tool switches wired into every registrar, and the seventh section UI | `node tools/assert-prompt-injection.mjs` (15) |
