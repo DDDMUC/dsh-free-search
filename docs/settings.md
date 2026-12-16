@@ -1,0 +1,250 @@
+# 设置、配置与抓取
+
+### 注入的系统提示词分四段
+
+设置页第七段「提示词」管理本插件注册的系统提示词，分成四段：状态、工具、约束、结果展示。每段都有自己的翻页器，页 1 是内置英文、页 2 是内置中文、页 3 是内置俄语，都按当前配置实时生成，不入盘，不能删也不能改；页 4 起是你自己加的页。发送时每段取你当前停的那一页，拼起来就是注入内容；四段都空则整段不注入。
+
+alt="提示词四段：状态 / 工具 / 约束 / 结果展示"
+▲ 提示词四段：状态 / 工具 / 约束 / 结果展示；页 2 是内置中文页，工具行只读
+
+「工具」那一段是十二个工具各一行：前面的勾选框决定这个工具给不给模型，后面的框里是写给模型的那句话，只读，跟插件更新走，不能改。这一段的右上角有中英切换，一下切换全部工具；工具列表最上面是一个「全选」勾选框，勾上就是全部交给模型，取消就是全部不交，只勾一部分时它显示为半选。取消勾选的工具不再交给模型，工具说明也一并从请求里去掉，那一段里也不会再列出它。想加自己的要求，写在「约束」那一段的自定义页里。
+
+### 分区链接契约（与 dsh-url-router 对接）
+
+规则见 `dsh-url-router/docs/panel-sections.md`（数量不限，当前 7 段：engines / fallback / pools / behavior / fetch / performance / prompt）：
+
+- 页面根发布**恰好一个** `data-dsh-panel-section="<id>"` = 读者正在看的那一节（跟着滚动走，不做“到底=最后一节”的猜测）
+- 每个分区容器带 `data-dsh-section="<id>"`（滚动目标）
+- 侧栏每项是 `<a data-dsh-section="<id>" href="#/panel/plugins/dsh-free-search/<id>">`
+- 本插件**不写 URL**：`location.hash` / `history.pushState` / `replaceState` 一律不碰，地址栏唯一写者是 dsh-url-router；地址栏里出现本页分区链接时（`hashchange`）插件负责把它滚进视野
+
+加新分区只需三步：容器加 `data-dsh-section="<新id>"`、`NAV_ITEMS` 加一条（侧栏锚点自动生成，href 由 `item.id` 拼）、`assert-rail-section` 的 id 列表加一项。
+
+### 使用
+
+#### 网页设置（推荐）
+
+安装后打开配置页（DSH 0.2.1-rc.2+）：
+
+- 左侧 **插件** 页 → **已安装** 分组 → `free-search` → 点击组件行 `web-search-free`（行内"配置"入口）
+
+配置页提供：
+
+- **Search engine**：下拉框切换引擎，保存即生效
+- **API keys**：为 Exa / Tavily / Keenable / Firecrawl / Parallel / Perplexity / DeepSeek / SerpBase / Serply / Outcrawl / SpecStream / Tapline / SearchApi / SerpApi / Google CSE / Metaso / Yandex / Yuanbao / You.com 填写 key（密码框，保存后只显示"已配置"；Exa / Tavily / Keenable / Firecrawl / Parallel / You.com 不填也可免 key 使用）
+  - **推荐**：付费引擎 key 建议写入 harness 凭据中心 `~/.dsh/.credentials.yaml`（如 `DEEPSEEK_API_KEY: sk-...`，与官方 LLM provider 一致，一处管理所有 key）。插件读取优先级：凭据中心 > 设置页 > 环境变量，设置页填的 key 仅作为遗留兼容。
+- **Test engine**：直测当前引擎可用性（不走回退链，付费引擎无 key 会明确报错）
+- **Use Bing default**：把当前搜索引擎切回稳定的免费 Bing；`Discard` 只撤销尚未保存的编辑
+- **Platform search**：勾选启用 GitHub / V2EX / Bilibili / Reddit / Hacker News / Stack Overflow / 维基百科 / npm / YouTube / Vimeo / 掘金 / 豆瓣 / Qiita / X (Twitter) 平台搜索（`platform_search` 工具按此过滤）
+- **界面语言 / Interface language**：选择「跟随应用 / Follow app」、English 或中文。默认（`uiLang` 未设置、空字符串或 `auto`）实时跟随 DSH 当前界面语言；已有 `en` / `zh` 设置继续固定语言。卡片预览不丢失未保存编辑，保存后侧栏、插件摘要和斜杠命令文案使用该设置，撤销则恢复已保存值。界面文案只有中英两套（其它语言回落英文），标题保留已有多语言翻译。旧宿主没有 locale 服务时回落浏览器语言，再回落英文；服务稍后可用时自动接入。不会修改搜索 `lang`、Bing 市场、provider 或提示词语言。
+
+<table align="center" style="border: none; border-collapse: collapse;">
+  <tr style="border: none;">
+    <td align="center" width="50%" style="border: none; padding: 6px;">
+      <a href="https://raw.githubusercontent.com/DDDMUC/dsh-free-search/master/assets/ui-engines.png">
+        <img src="https://raw.githubusercontent.com/DDDMUC/dsh-free-search/master/assets/ui-engines.png" alt="引擎与白名单" width="100%" />
+      </a>
+      <br>
+      <sub>▲ <b>引擎与白名单</b>（绿色 FREE / 橙色 API KEY 徽章）</sub>
+    </td>
+    <td align="center" width="50%" style="border: none; padding: 6px;">
+      <a href="https://raw.githubusercontent.com/DDDMUC/dsh-free-search/master/assets/ui-apikeys.png">
+        <img src="https://raw.githubusercontent.com/DDDMUC/dsh-free-search/master/assets/ui-apikeys.png" alt="回退优先级与 API key" width="100%" />
+      </a>
+      <br>
+      <sub>▲ <b>回退优先级与 API key</b>（逐引擎填写，已配置会脱敏）</sub>
+    </td>
+  </tr>
+</table>
+
+#### 聊天框切换引擎（/free-search-engine）
+
+不用进设置页也能切换引擎：在聊天框输入 `/free-search-engine`，**弹出引擎选择窗口**（和 `/model` 选模型一样的交互），点选即切换，当前引擎会标记出来。等效于设置页切换 + 保存，且界面语言跟随设置页（中文/英文）。
+
+命令只改首选引擎配置，搜索仍走 `web_search` + 统一回退链：即使首选引擎挂了也会自动换其他引擎，永不直接失败。系统提示词同步刷新。
+
+#### 引擎开关、回退优先级与 Multi 模式
+
+设置页有这些块（都会保存进条目 config）：
+
+- **全局启用的搜索引擎（n/m）**：`n` 是已勾选数量、`m` 是当前版本引擎总数（不含 Auto / Multi），标题会随勾选实时变化。这就是启用白名单本身，勾选即启用、取消即禁用；未启用的引擎会从普通 `web_search` 回退链、Auto 智能路由、`advanced_search`、`multi_search` 和引擎测试中**全局排除**。引擎按凭据档位分组（免 KEY / 选 KEY / 需 KEY / 模型内置 / 生成摘要 / 网页抓取），外部扩展并入对应档位，只保留 `EXT` 角标，不再单独分组。至少要保留一个引擎，新版本新增的引擎默认不启用。
+- **按次计费引擎入池（#152）**：语言池默认只接受普通引擎，按次计费的 10 个引擎（OpenAI / Gemini / Claude / Metaso / Yandex / Yuanbao / SpecStream / Tapline / SearchApi / SerpApi）既不出现也不生效。设置页可切三档：`off`（默认，保持现状）/ `auto`（只允许 Auto 路由使用，每次最多挑一个、计费一次）/ `multi`（Auto 与 Multi 都允许，Multi 会并发整池，每次搜索每个引擎各计费一次）。非 `off` 档会显示按次计费提示。
+- **全局回退优先级**：用 ↑↓ 调整先后顺序，下方的下拉框可以把**任意引擎**（含 HTML 家族和按次计费的 OpenAI / Gemini / Claude / Metaso / Yandex / Yuanbao / SpecStream / Tapline / SearchApi / SerpApi）加进链里，每行右侧的 − 可以移出（至少保留一个）。已保存的顺序就是权威链，删掉的引擎不会被默认链自动补回。首选引擎仍先尝试；Auto 保留"语言/时间"路由规则，但自定义后同一分组内及后续回退按此顺序。被禁用的引擎保留在列表里（标记「已禁用」）但不执行；「恢复默认顺序」一键还原。
+- **中文查询池（zhPool）/ 英文查询池（enPool）**：Auto 路由的起始组，也是 Multi 模式的并发池。按查询语言自动二选一（检测到中日韩文字走中文池，其余走英文池）；两池都可用 ↑↓ 排序、下拉添加引擎、「−」移除（**每池最低 2 个引擎，无上限**）。默认中文池 `bing / baidu / aliyun / anysearch`，默认英文池 `bing / exa / tavily`；禁用/冷却/缺 key 的引擎运行时自动跳过。
+- **搜索引擎下拉里的 `Multi Search`**：选中后 `web_search` 会并发查询**查询语言对应池的全部**已启用引擎（不再是前 3 个），URL 去重合并、跨源命中的结果排前面。注意整池并发会成倍消耗额度（池里含按额度计费引擎时尤其注意）；Multi 失败时会自动退回普通单引擎回退链并在结果里注明。
+
+#### 失败分类与引擎冷却（Failure-aware fallback）
+
+回退链不再把所有失败一视同仁，而是先给失败分类（issue #36）：
+
+- **`quota`（额度/预算耗尽，HTTP 402 / `NO_MORE_CREDITS` / SerpBase 免费额度用尽）**：立即切换，并把该引擎**在本进程内冷却**——后续搜索不再尝试它，避免反复撞墙；
+- **`auth`（401/403、key 无效或未配置）**：同上，冷却到本会话结束（改好 key 重载插件即恢复）；
+- **`bot-wall`（如 DDG 反爬挑战）**：冷却一小段（默认 60s）后再自动放回链中；
+- **`transient`（超时 / 5xx / 网络 / 429 限流）**：**同一引擎重试一次**再回退，避免一次抖动就丢掉好引擎；
+- **`invalid-response`（解析失败 / 结构变化 / 返回 0 结果）**：照常回退，但归类为插件侧问题，不冷却引擎。
+
+回退结果的 `Note:` 现在会给出具体类别，例如 `Note: exa is out of quota, using doubao.`、`Note: perplexity is misconfigured (API key rejected), using doubao.`、`Note: bing failed (transient), using doubao.`。`free_search_test` 也会为每个失败引擎附上类别（`failureClass`）。
+
+冷却只作用于本进程（重载插件或重启即清空），且**对配置的首选引擎同样适用**：若它正在冷却，本轮会跳过并回退，结果里注明 `is cooling down`；冷却中的引擎一旦成功即自动解冻。
+
+`fallbackOn` 控制哪些失败类别**允许**触发回退：默认勾选全部六类，即当前的「搜索永不直接失败」；取消某类后，遇到该类失败会**停下并把该引擎的错误报出**，不再换引擎（例如去掉 `invalid-response`：首选引擎返回空/解析失败时直接报错，而不是静默退回低质引擎）。设为空数组 `[]` 则任何失败都立即中止。注意**缺 key、被禁用、不支持时间过滤不算失败**，无论怎样都照常换引擎。设置页有对应勾选框，也可在 config 写 `fallbackOn: [quota, auth, bot-wall, transient, invalid-response, unknown]`。
+
+#### 安全搜索（safeSearch）
+
+`safeSearch` 控制内置来源是否额外套一层安全过滤，默认 `off`（不加参数，保持引擎自身默认行为）：
+
+| 值 | 含义 |
+|---|---|
+| `off`（默认） | 不加过滤参数，保持引擎默认行为 |
+| `moderate` | 过滤成人内容 |
+| `strict` | 最严格过滤 |
+
+作用于 **Bing**（`adlt`）、**DuckDuckGo HTML**（`adlt`）、**DuckDuckGo Lite**（`adlt`）；其它引擎没有对应参数，不受影响。设置页有下拉框，也可直接在 config 里写 `safeSearch: moderate`。
+
+#### fetch provider 接管（与其它 fetch 插件冲突）
+
+插件运行时会尝试接管 `web.fetchProvider`：
+
+- 未设置、或仍是出厂默认 `http` → 接管为 `fs-quality-fetch`（DeepSeek 兼容抓取端点（可选）→ 直连 → exa contents → firecrawl → crawl4ai）；
+- 已被**显式指向其它 provider**（例如 `playwright`）→ **不抢占**，只记一条日志（进程内只打一次）。
+
+如果你同时装了也会注册 fetch provider 的插件（例如 `dsh-web-fetch-playwright`、`dsh-chatgpt-subscription`），**请在 profile 的 `cordis.patch.yml` 里明确让一方退出**：
+
+```yaml
+- id: web
+  config:
+    fetchProvider: playwright   # 用别人的 fetch；本插件只接管 search
+```
+
+否则启动阶段可能出现「互相写 `web` config → web 服务重建 → 插件重复 apply」的循环（见 issue #82）。
+
+如果你**特意** pin 了 `fetchProvider: http`（只想要内置抓取），把 `fetchProviderTakeover` 设为 `false` 即可：本插件不再把 `http` 当成「出厂默认」去接管，但仍会在完全未设置时补上。
+
+DSH 的搜索开关会把 `fetchProvider` 写成 `deepseek-fetch-api`，默认同样让路。要把抓取抢回来又不想改 YAML，打开 `fetchProviderForce`（设置页「抓取」段的「强制接管」）：它忽略上面那条判据，保存后立即把 `web.fetchProvider` 写回 `fs-quality-fetch`。
+
+`searchProvider` 的规则相同：未设置或仍是当前版本的官方默认（`deepseek-search-api` / `deepseek-official`）时接管，显式指定其它 provider 时不抢占。
+
+#### 配置文件
+
+从 DSH 0.1.7-rc.1 起（当前版本要求 0.2.1-rc.2+），配置跟随 profile 的插件条目保存：设置页与 `/free-search-engine` 都会写入当前 profile 的 `cordis.patch.yml` 中 `web-search-free`（`dsh-free-search`）条目的 `config`。
+
+旧版 `~/.dsh/settings.yaml` 的 `free-search:` 段**不会被 DSH 核心自动导入**（核心的 `importLegacyDocument` 只为 `ui-developer-tools` / `ui-onboarding` / `shell` 三个段提供了映射），原文件在导入其它段后会被改名为 `settings.yaml.imported`，该段的值只留在那里。插件会在启动时检测 `settings.yaml.imported`（或仍存在的 `settings.yaml`）中的 `free-search:` 段，把可识别的字段**一次性补种**进当前 profile 的条目 `config`（写一次后不再重复，可在启动日志看到 `free-search: migrated N field(s)…`）。如果你想手动处理，也可以照着 `settings.yaml.imported` 里的值在插件页行配置中填一遍。
+
+```yaml
+# profiles/<profile>/cordis.patch.yml 中该条目的 config：
+provider:                   # 留空 = 地区默认（不是 Auto 路由；中国出口 bing，其它 parallel）；也可写 ddg / bing / auto / multi 等
+fallbackOn: [quota, auth, bot-wall, transient, invalid-response, unknown]   # 允许触发回退的失败类别；[] = 任何失败都立即中止（默认全部）
+lang: zh                    # 搜索语言池/本地化（zh / en / ru …，不再被设置页强行改写）
+#   lang 决定：Bing 的 mkt/Accept-Language、Wikipedia 子域（ja → ja.wikipedia.org）、地理编码语言；
+#   我们自己渲染的文案只有中文/英文两套，其它语言（ja/ru/de…）一律走英文，避免回答前先塞一段中文（#92）；
+#   weather 例外，另有日文（ja 得到日文天气，ru/de… 仍走英文）。
+#   web_fetch（fs-quality-fetch）的 Accept-Language 同样跟随 lang，不再固定中文（#92）。
+uiLang: ""                  # 界面语言（zh / en）；未设置、空字符串或 auto 跟随 DSH 界面语言
+promptLanguage: en          # 注入给模型的系统提示词与工具描述语言（en / zh）；只翻叙述文字，工具名/参数/枚举保持英文
+# 提示词分四段：状态 / 工具 / 约束 / 结果展示。每段页 1 是内置英文、页 2 是内置中文、页 3 是内置俄语（都不入盘），页 4 起是你写的。
+promptStatePages: []
+promptStateIndex: 0
+promptToolsPages: []
+promptToolsIndex: 0
+promptConstraintsPages: []
+promptConstraintsIndex: 0
+promptDisplayPages: []       # 第四段「结果展示」的用户页；页 1/2/3 是内置英文/中文/俄语
+promptDisplayIndex: 0        # 当前注入第几页（0 = 内置英文，1 = 内置中文，2 = 内置俄语，3+ = 你的页）
+promptToolsLang: ""          # the language of the tool lines, zh or en; empty follows promptLanguage
+promptToolsLang: ""          # 工具段那句话的语言，zh 或 en；留空跟随 promptLanguage
+disabledTools: []           # 关掉的工具不再注册（例如 [domain_search]），schema 一并从上下文消失
+bingMarket: zh-CN           # Bing 市场；留空 = 自动（不发送 mkt）
+fetchProviderTakeover: true # false = 保留你显式 pin 的 fetchProvider: http
+fetchProviderForce: false # true = 连 DSH 搜索开关写进来的 deepseek-fetch-api 也接管（#142）
+browserFetch: true           # 直连失败时用系统浏览器无头渲染
+allowFakeIpCidrs: []          # 显式放行的保留网段，例如 Clash/mihomo fake-ip 的 198.18.0.0/15
+fetchPrefer: exa             # exa | firecrawl —— 两者都失败后先试哪个 keyed 抓取层
+parallelFetch: off           # off | ask | keyless | keyed（默认关闭；仅在其他抓取方式都失败时兜底）
+deepseekFetchBaseUrl: ""    # 可选：DeepSeek 抓取端点。官方填 https://api.deepseek.com/v1/tools（代码补 /fetch；只写 https://api.deepseek.com 也会自动补成官方路径）；自建网关填 http://127.0.0.1:3000/v1 或完整 …/fetch。留空不启用；失败自动回落直连 / exa / firecrawl
+deepseekFetchApiKey: ...     # 可选：只给这个抓取端点用；留空依次复用工具 key、DEEPSEEK_API_KEY
+region: cn-zh               # DuckDuckGo 区域（可选）
+searxngInstances:           # 自定义 SearXNG 实例（可选）
+  - https://your-instance.example
+searxngBearerToken: ...      # 可选：发送 Authorization: Bearer <token>（设置页「SearXNG Bearer Token」同款）
+degoogInstances:            # 自建 degoog 实例（可选，例如 https://search.example.com）
+  - https://search.example.com
+degoogApiKey: ...           # 可选：实例开启 API Key 时使用的 Bearer 密钥
+safeSearch: off              # 安全搜索：off（默认）/ moderate / strict，作用于 bing / ddg / ddg-lite
+blockedDomains:              # 域名黑名单（可选）：命中的域名不会进入结果
+  - spam-example.com
+allowedEngines: [...ALL]      # 唯一启用列表；默认全部当前引擎，升级新增的引擎需手动加入
+multiMaxEngines: 0           # multi 并发上限（0 = 不限，跑完整语言池）；设置页有 Fast/Balanced/Deep 档位
+multiMinSources: 1           # multi 目标成功源数（只用于触发补跑，不是硬下限）
+multiMaxResults: 20          # multi 合并去重后的结果上限（1-100）
+exaApiKey: ...              # 或通过设置页填写
+tavilyApiKey: ...           # 或通过设置页填写
+keenableApiKey: ...         # 或通过设置页填写
+firecrawlApiKey: ...        # 或通过设置页填写
+parallelApiKey: ...         # 或通过设置页填写
+perplexityApiKey: ...
+serpbaseApiKey: ...         # 或通过设置页填写
+serplyApiKey: ...           # 或通过设置页填写
+outcrawlApiKey: ...         # 或通过设置页填写
+specstreamApiKey: ...       # 或通过设置页填写
+taplineApiKey: ...          # 或通过设置页填写
+searchapiApiKey: ...        # 或通过设置页填写
+serpapiApiKey: ...          # 或通过设置页填写
+googleCseApiKey: ...        # Google Custom Search API key
+googleCseId: "..."         # Programmable Search Engine 的 cx
+metasoApiKey: ...          # Metaso API key (metaso.cn/api)
+metasoScope: webpage       # webpage | document | scholar
+yandexApiKey: ...          # Yandex Search API key (AI Studio)
+yandexFolderId: "..."      # folder the key was created in
+yandexSearchType: auto     # auto | ru | tr | com | kk | be | uz
+deepseekApiKey: ...
+deepseekToolsApiKey: ...   # optional key for the custom endpoint
+deepseekToolsBaseUrl: ""    # custom /v1/tools/search endpoint or base; empty = api.deepseek.com
+```
+
+### 抓取正文抽取（可选）
+
+`web_fetch` / `research` 的 T1 直连与 T1.5 浏览器拿到的是整页 HTML：导航、侧栏、页脚、评论区都会一起交给宿主转 Markdown，既占 token，也可能把正文尾部挤出截断预算。
+
+设置页打开 **「抓取时提取正文」**（`extract: "simple"`）后，`slimHtml()` 之后会再做一次正文识别：
+
+- 优先 `<article>` / `<main>`，没有就退回 `<body>`；剔除导航、侧栏、页脚、评论、推荐位
+- 解析器是栈式的，不是在 HTML 字符串上跑正则 —— 嵌套容器不会漏删，也不会留下残标签
+- 抽出来不足 300 字符、结构异常或抛错 → 原样返回未抽取的内容，最坏等于没开
+- **默认关闭**。论坛、多栏布局、需要完整结构的页面建议保持关闭
+
+这一层是零依赖的手写实现（`lib/html_extract.js`），不引入 readability 之类的外部包。
+
+### 代理说明（国内用户）
+本插件有两条独立的出网路径，代理由两处设置分别控制：
+
+1. **搜索**（`web_search` / `multi_search` / `advanced_search` / `platform_search` / `video_search` 等）走 `globalThis.fetch`（undici），是否代理由 undici 的全局 dispatcher 决定 → 设置页 **搜索代理**（`searchProxy`），支持 `http` / `https` / `socks5`。
+2. **抓取正文**（`web_fetch` 与 `research` 的 T1 直连、T1.5 无头浏览器，以及 exa / firecrawl / crawl4ai 的云端调用）用 `node:https` 与子进程，走 HTTP `CONNECT` 隧道 → 设置页 **抓取代理**（`fetchProxy`）。**这一层看不到 `searchProxy`** —— 两边是两套传输，undici 的 dispatcher 管不到 `node:https`（#197）。
+
+抓取层按这个顺序取代理：
+
+1. `fetchProxy` 有值 → 用它
+2. 否则勾选了「抓取层沿用搜索代理」→ 用 `searchProxy`
+3. 否则 → 代理环境变量（`http_proxy` / `https_proxy` / `all_proxy` / `no_proxy`）
+
+「沿用」默认**关**：搜索走代理、抓取直连是一种合理部署，插件不替你改。容器里不导出全局代理、只想在设置页配一处时，填 `fetchProxy` 或把这个开关打开即可，不需要再 `export`。
+
+环境变量方式（上面两步都留空时生效）：
+
+```sh
+export HTTPS_PROXY=http://127.0.0.1:7897   # 你的代理地址
+export HTTP_PROXY=http://127.0.0.1:7897
+export NO_PROXY=localhost,127.0.0.1,::1    # 可选
+```
+
+- 抓取层只支持 `http://` / `https://` 代理（可带 Basic 认证）。它的隧道没有 SOCKS 客户端，所以 `socks5://` 在抓取层**会明确报错并说明原因**，不会静默降级成直连（这正是 #197 里最难查的那种情况）。
+- **无头浏览器（T1.5）有它自己的第四种代理来源**：不传参数时 Chromium 会读桌面 / 系统代理 —— KDE 的 `~/.config/kioslaverc`、GNOME 的 GSettings、Windows 的系统代理、macOS 的网络设置。这跟上面的抓取代理是两回事，所以设置页单独给了一项「浏览器层的代理」：**跟随系统**（默认，保持原行为）/ **强制直连** / **跟随抓取代理**（没配就直连）。容器和 CI 上没有桌面代理，默认档就是直连，行为会跟桌面机不一样 —— 需要一致时选后两档（#201）。
+- 浏览器的 `--proxy-server` **不遵守 `no_proxy`**：这一层从来就没有按域名绕过，只有 T1 直连和云端 tier 会看那套规则。
+- `http://` 目标同样走代理：隧道建立后直接用明文 socket，不会对不支持 TLS 的站点叠一层 TLS 握手。
+- loopback 地址（`localhost`、`127.0.0.1`、`::1`、`127.0.0.0/8`）恒直连；`no_proxy` 对设置页填的代理同样生效。
+- `NO_PROXY` 支持逗号分隔的域名、`host:port` 与 `*`。
+- 走代理时域名由代理端解析，`lookup` 钩子失效；因此重定向的每一跳都会先显式过一遍 SSRF 校验，`allowFakeIpCidrs` 等设置继续生效。
+- 抓取全挂时的报错会把两层分开写：`fetch proxy: none` 是抓取层没走代理，`browser egress: system` 表示浏览器层交给了系统 / 桌面代理，`direct (forced)` 则是被设置强制直连。凭据一律打码。
+- 代理不可达时按原有逻辑降级到云端 tier，错误信息里会带 `proxy <host> refused CONNECT ...` 之类的具体原因。
+- 不依赖 Node 24 的 `NODE_USE_ENV_PROXY`，Node ≥ 22 即可；该变量只影响 undici 那条路径。
+
+Windows 用户：桌面快捷方式已内置 `NODE_USE_ENV_PROXY=1` + `HTTPS_PROXY`（`set NODE_USE_ENV_PROXY=1&& set HTTPS_PROXY=...`）。
