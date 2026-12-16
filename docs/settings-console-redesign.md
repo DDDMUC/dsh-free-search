@@ -62,5 +62,8 @@
   - 交互实测：概览「查看 →」跳到卡片并聚焦开关；关闭开关 → 卡片中性化并显示
     「已关闭 · 未保存」与关闭说明；点击「撤销」→ 回到「已开启」。`cordis.patch.yml` 未写入
     `quotaKeyFailover`，默认 true 保持生效。
+  - 冷却到期后的真实搜索：耗尽的 key 自动再试一次 → 日志 `key rested` / `retrying
+    with the next API key` → 活动记录 `tavily failed (quota)` 后 `tavily ok
+    (authenticated)`；同一请求切到可用 key 成功，冷却时间重新记为 45 分钟。
 - 验证限制：暗色主题仅按 CSS 规则和源码覆盖审查，未切换系统主题截图；未在窄屏
   做真机截图（移动端样式由既有 `assert-mobile-layout` 与其规则覆盖）。
