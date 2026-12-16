@@ -1,0 +1,27 @@
+{
+  "name": "dsh-free-search-engine-openai",
+  "version": "0.1.0",
+  "description": "OpenAI Responses web_search engine for dsh-free-search (optional install)",
+  "type": "module",
+  "main": "./lib/openai.js",
+  "exports": {
+    ".": "./lib/openai.js"
+  },
+  "dsh": {
+    "freeSearch": "./lib/openai.js"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-free-search",
+    "openai",
+    "web-search"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -3,15 +3,22 @@
 [![ci](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml/badge.svg)](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml)
 
 **DeepSeek Harness 的多引擎网页搜索与抓取插件：免 key 免费引擎开箱即可用，也支持可选扩展引擎、学术检索和独立 MCP server。**
+**Multi-engine web search and fetching for DeepSeek Harness: keyless engines work out of the box, with optional keyed extensions, academic search and a standalone MCP server.**
 
-[中文](./README.md) · [English](./README.en.md)
+[中文](#中文) · [English](#english)
 
 ![设置页总览](assets/ui-overview.png)
 
-## 主要特性
+![扩展引擎](assets/ui-extensions.png)
 
-- **核心内置 39 个引擎**：18 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、5 个 HTML SERP 引擎等）和 21 个需要 key 的引擎。
-- **7 个可选扩展引擎**：`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun` 按需安装，不再默认打进核心。
+---
+
+## 中文
+
+### 主要特性
+
+- **核心内置 36 个引擎**：18 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、5 个 HTML SERP 引擎等）和 18 个需要 key 的引擎。
+- **10 个可选扩展引擎**：7 个 keyed 搜索（`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun`）与 3 个模型内置搜索（`openai`、`gemini`、`claude`）按需安装，不默认打进核心。
 - **自动回退与冷却**：搜索失败会按失败类别（quota / auth / bot-wall / transient / invalid-response）分类，自动换下一个引擎并做进程内冷却；支持 `fallbackOn` 控制。
 - **工具**：核心 `web_search` / `web_fetch`，插件提供 `advanced_search`、`multi_search`、`research`、`cache_search`、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`weather`、`free_search_test`、`parallel_fetch`。
 - **工具箱模式（toolbox）**：打开后长尾工具（weather、video_search、domain_search、multi_search、research、cache_search、platform_search、free_search_test、scholar_fulltext、scholar_citations）不再各自向模型声明 schema，改由一个 `extra_search({ mode, args })` 工具到达；调用仍由被映射工具自己的定义执行，行为不变。`advanced_search` 保持独立工具。详见 [docs/tools.md](./docs/tools.md)。
@@ -20,7 +27,7 @@
 - **网页设置页**：引擎切换、API key、多 key、白名单/回退顺序、语言池、安全搜索、提示词四段分页、扩展安装/卸载、诊断与升级。
 - **MCP server（stdio）**：独立 npx 运行，14 个工具，支持加载可选扩展引擎包，详见 [docs/mcp.md](./docs/mcp.md)。
 
-## 安装
+### 安装
 
 要求 **DSH 0.2.1-rc.2 到 0.3.x**（`engines.dsh` = `>=0.2.1-rc.2 <0.4.0-0`）。
 
@@ -41,34 +48,38 @@ dsh web
 
 插件会对未设置或仍是官方默认的 `web.searchProvider` / `web.fetchProvider` 自动接管；如果你显式指定了其他 provider，它不会抢占。卸载前请清理 profile 里 `web` 条目的 provider 配置，详见 [docs/settings.md](./docs/settings.md)。
 
-## 可选扩展引擎
+### 可选扩展引擎
 
-以下 7 个 keyed 引擎以独立 npm 扩展包提供，可在设置页「扩展」区安装/卸载，也可以用一条命令装核心 + 多个扩展：
+以下 10 个需要 key 的引擎以独立 npm 扩展包提供，可在设置页「扩展」区安装/卸载，也可以用一条命令装核心 + 多个扩展：
 
-| id | 扩展包 | 需要凭据 | 时间过滤 |
-|---|---|---|---|
-| `brave` | `dsh-free-search-engine-brave` | `BRAVE_API_KEY` | 支持 |
-| `outcrawl` | `dsh-free-search-engine-outcrawl` | `OUTCRAWL_API_KEY` | 不支持 |
-| `tinyfish` | `dsh-free-search-engine-tinyfish` | `TINYFISH_API_KEY` | 支持 |
-| `jina` | `dsh-free-search-engine-jina` | `JINA_API_KEY` | 不支持 |
-| `baidu` | `dsh-free-search-engine-baidu` | `BAIDU_API_KEY` | 支持 |
-| `kimi` | `dsh-free-search-engine-kimi` | `MOONSHOT_API_KEY` | 不支持 |
-| `aliyun` | `dsh-free-search-engine-aliyun` | `DASHSCOPE_API_KEY` | 不支持 |
+| id | 扩展包 | 需要凭据 | 时间过滤 | 说明 |
+|---|---|---|---|---|
+| `brave` | `dsh-free-search-engine-brave` | `BRAVE_API_KEY` | 支持 | Brave 官方 Search API |
+| `outcrawl` | `dsh-free-search-engine-outcrawl` | `OUTCRAWL_API_KEY` | 不支持 | Outcrawl 网页搜索 |
+| `tinyfish` | `dsh-free-search-engine-tinyfish` | `TINYFISH_API_KEY` | 支持 | TinyFish 搜索 |
+| `jina` | `dsh-free-search-engine-jina` | `JINA_API_KEY` | 不支持 | Jina Search |
+| `baidu` | `dsh-free-search-engine-baidu` | `BAIDU_API_KEY` | 支持 | 百度千帆 AI 搜索 |
+| `kimi` | `dsh-free-search-engine-kimi` | `MOONSHOT_API_KEY` | 不支持 | Kimi（Moonshot）搜索 |
+| `aliyun` | `dsh-free-search-engine-aliyun` | `DASHSCOPE_API_KEY` | 不支持 | 阿里云百炼 EnhancedSearch |
+| `openai` | `dsh-free-search-engine-openai` | `OPENAI_API_KEY` | 不支持 | OpenAI Responses `web_search`，按次计费，显式专用 |
+| `gemini` | `dsh-free-search-engine-gemini` | `GEMINI_API_KEY`（兼容 `GOOGLE_API_KEY`） | 不支持 | Gemini Grounding with Google Search，按次计费，显式专用 |
+| `claude` | `dsh-free-search-engine-claude` | `ANTHROPIC_API_KEY` | 不支持 | Claude 服务端 `web_search`，按次计费，显式专用 |
 
 ```sh
 # 核心 + 单个扩展
 dsh plugin --profile web add dsh-free-search dsh-free-search-engine-brave
 
-# 核心 + 多个扩展
-dsh plugin --profile web add dsh-free-search dsh-free-search-engine-brave dsh-free-search-engine-baidu dsh-free-search-engine-kimi
+# 核心 + 多个扩展（含模型内置搜索扩展）
+dsh plugin --profile web add dsh-free-search dsh-free-search-engine-openai dsh-free-search-engine-gemini dsh-free-search-engine-claude
 ```
 
-- 1.3.0 起这 7 个引擎默认不在核心中；安装对应扩展后自动发现，设置页显示 `EXT` 标记。
+- 1.3.0 起 `brave` / `outcrawl` / `tinyfish` / `jina` / `baidu` / `kimi` / `aliyun` 默认不在核心中；1.3.3 起 `openai` / `gemini` / `claude` 也改为扩展包。安装对应扩展后自动发现，设置页显示 `EXT` 标记。
+- **模型内置搜索扩展**：`openai` / `gemini` / `claude` 标记为显式专用，即使安装也不进默认回退链、Auto 路由、语言池或自动 Multi，必须显式选择；支持 `openaiModel` / `openaiBaseUrl`、`geminiModel` / `geminiBaseUrl`、`claudeModel` / `claudeBaseUrl` 旧配置字段透传。
 - **升级自动迁移**：后续版本把某个内置引擎移出核心时，只要新版包内的迁移清单声明了对应扩展，插件内一键升级会在核心升级成功后检查凭据中心 / 旧设置字段 / 环境变量：已为该引擎配置过 key 的，会自动在同一个 profile 安装对应扩展；安装失败不阻断核心升级，可在扩展区手动补装。迁移只在跨过该引擎的 `movedIn` 版本时触发一次，主动卸载后不会再被自动装回。
-- **旧 key 兼容**：`BRAVE_API_KEY`→`braveApiKey`、`OUT`→`outcrawlApiKey`、`TINYFISH_API_KEY`→`tinyfishApiKey`、`JINA_API_KEY`→`jinaApiKey`、`BAIDU_API_KEY`→`baiduApiKey`、`MOONSHOT_API_KEY`→`kimiApiKey`、`DASHSCOPE_API_KEY`→`aliyunApiKey` 等旧配置字段仍会被外部引擎读取，无需重新填 key。
+- **旧 key 兼容**：`BRAVE_API_KEY`→`braveApiKey`、`OUTCRAWL_API_KEY`→`outcrawlApiKey`、`TINYFISH_API_KEY`→`tinyfishApiKey`、`JINA_API_KEY`→`jinaApiKey`、`BAIDU_API_KEY`→`baiduApiKey`、`MOONSHOT_API_KEY`→`kimiApiKey`、`DASHSCOPE_API_KEY`→`aliyunApiKey`、`OPENAI_API_KEY`→`openaiApiKey`、`GEMINI_API_KEY`→`geminiApiKey`、`ANTHROPIC_API_KEY`→`claudeApiKey` 等旧配置字段仍会被外部引擎读取，无需重新填 key。
 - 完整引擎列表、额度分层和扩展安装细节见 [docs/engines.md](./docs/engines.md)。
 
-## MCP server（stdio）
+### MCP server（stdio）
 
 同仓库自带独立 MCP server，不依赖 DSH 运行时：
 
@@ -78,21 +89,22 @@ npx -y -p dsh-free-search dsh-free-search-mcp
 
 提供 14 个工具：`web_search`、`advanced_search`、`web_fetch`、`multi_search`、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`research`、`cache_search`、`free_search_test`、`doctor`、`weather`。
 
-### MCP 扩展引擎
+#### MCP 扩展引擎
 
 MCP server 会从自身旁边的 `node_modules` 或 `MCP_EXTENSIONS_DIR` 发现带 `dsh.freeSearch` 的扩展包，并把扩展引擎加入工具 schema 和路由：
 
 ```sh
 npx -y -p dsh-free-search -p dsh-free-search-engine-brave dsh-free-search-mcp
+npx -y -p dsh-free-search -p dsh-free-search-engine-openai dsh-free-search-mcp
 ```
 
 ```sh
 MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-free-search-mcp
 ```
 
-扩展引擎缺 key 时只报该引擎缺少凭据，不阻断其他引擎。Claude Desktop 配置、环境变量列表和扩展发现规则见 [docs/mcp.md](./docs/mcp.md)。
+扩展引擎缺 key 时只报该引擎缺少凭据，不阻断其他引擎；模型内置搜索扩展需要显式指定 engine。Claude Desktop 配置、环境变量列表和扩展发现规则见 [docs/mcp.md](./docs/mcp.md)。
 
-## 文档
+### 文档
 
 | 文档 | 内容 |
 |---|---|
@@ -105,12 +117,125 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 | [docs/engine-quota-tiers.md](./docs/engine-quota-tiers.md) | 逐引擎额度事实与默认池建议 |
 | [docs/prompt-injection-preview.html](./docs/prompt-injection-preview.html) | 提示词注入预览 |
 
-## 快速提示
+### 快速提示
 
 - 初装默认优先免 key 引擎，无需任何 API key 即可搜索。
 - 需要付费/模型内置引擎时在设置页填 key 或写入凭据中心 `~/.dsh/.credentials.yaml`；凭据优先级：凭据中心 > 设置页 > 环境变量。
 - 修改 `web-search-free` 的配置请优先用设置页或 `/free-search-engine`，避免手改 YAML 出错。
-- 测试：`npm test`（164 scripts, 2343 checks）；发布前会跑全量隐私扫描。
+- 测试：`npm test`（165 scripts, 2342 checks）；发布前会跑全量隐私扫描。
+
+---
+
+## English
+
+### Highlights
+
+- **36 built-in engines**: 18 keyless engines (DuckDuckGo HTML/Lite, Bing, SearXNG, Degoog, AnySearch, Exa, Tavily, Keenable, Firecrawl, Parallel, You.com, Antigravity CLI, 5 HTML SERP engines, etc.) and 18 keyed engines.
+- **10 optional extension engines**: 7 keyed search engines (`brave`, `outcrawl`, `tinyfish`, `jina`, `baidu`, `kimi`, `aliyun`) and 3 model-built-in search engines (`openai`, `gemini`, `claude`), installed only when needed.
+- **Automatic fallback and cooldown**: failures are classified (quota / auth / bot-wall / transient / invalid-response), fallback moves to the next engine and cools failing engines per process; configurable with `fallbackOn`.
+- **Tools**: core `web_search` / `web_fetch`; plugin tools `advanced_search`, `multi_search`, `research`, `cache_search`, `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `weather`, `free_search_test`, `parallel_fetch`.
+- **One-Tool Toolbox (`toolbox`)**: with the option on, the long-tail tools (weather, video_search, domain_search, multi_search, research, cache_search, platform_search, free_search_test, scholar_fulltext, scholar_citations) no longer declare their schemas to the model one by one; a single `extra_search({ mode, args })` tool reaches them, and each call still runs the mapped tool's own definition, so behaviour is unchanged. `advanced_search` stays a top-level tool (see [docs/tools.md](./docs/tools.md), Chinese).
+- **Academic search**: `domain_search engine=scholar` aggregates OpenAlex / Crossref / arXiv / Semantic Scholar / PubMed / Europe PMC / OpenAIRE / DOAJ / ChinaXiv; `scholar_fulltext` and `scholar_citations` cover open-access full text and citation graphs (see [docs/academic.md](./docs/academic.md), Chinese).
+- **Fetch quality chain**: direct → browser → Exa/Firecrawl/Crawl4AI → optional DeepSeek-compatible endpoint. `web_fetch` includes SSRF protection, proxy support and PDF handling. The Parallel fallback is `off` by default; optional `ask` mode asks the user after a failed fetch before sending the URL.
+- **Web settings**: engine switching, API keys, multi-key, allowlist/fallback order, language pools, safe search, paged prompt editing, extension install/uninstall, diagnostics and upgrade.
+- **MCP server (stdio)**: standalone via npx, 14 tools, loads optional extension engine packages (see [docs/mcp.md](./docs/mcp.md), Chinese).
+
+### Installation
+
+Requires **DSH 0.2.1-rc.2 through 0.3.x** (`engines.dsh` = `>=0.2.1-rc.2 <0.4.0-0`).
+
+```sh
+# From npm
+dsh plugin --profile web add dsh-free-search
+
+# Or from a local checkout
+git clone https://github.com/DDDMUC/dsh-free-search.git
+dsh plugin --profile web add /path/to/dsh-free-search
+```
+
+Restart afterwards:
+
+```sh
+dsh web
+```
+
+The plugin takes over an unset or still-default `web.searchProvider` / `web.fetchProvider`; an explicitly selected other provider is left alone. Clean provider references from the profile before uninstalling (see [docs/settings.md](./docs/settings.md), Chinese).
+
+### Optional extension engines
+
+These 10 keyed engines ship as separate npm extension packages. Install them from the Settings → Extensions area or with one command:
+
+| id | Package | Credential | Time filter | Notes |
+|---|---|---|---|---|
+| `brave` | `dsh-free-search-engine-brave` | `BRAVE_API_KEY` | yes | Official Brave Search API |
+| `outcrawl` | `dsh-free-search-engine-outcrawl` | `OUTCRAWL_API_KEY` | no | Outcrawl web search |
+| `tinyfish` | `dsh-free-search-engine-tinyfish` | `TINYFISH_API_KEY` | yes | TinyFish search |
+| `jina` | `dsh-free-search-engine-jina` | `JINA_API_KEY` | no | Jina Search |
+| `baidu` | `dsh-free-search-engine-baidu` | `BAIDU_API_KEY` | yes | Baidu Qianfan AI Search |
+| `kimi` | `dsh-free-search-engine-kimi` | `MOONSHOT_API_KEY` | no | Kimi (Moonshot) search |
+| `aliyun` | `dsh-free-search-engine-aliyun` | `DASHSCOPE_API_KEY` | no | Aliyun Bailian EnhancedSearch |
+| `openai` | `dsh-free-search-engine-openai` | `OPENAI_API_KEY` | no | OpenAI Responses `web_search`, billed per search, explicit-only |
+| `gemini` | `dsh-free-search-engine-gemini` | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) | no | Gemini Grounding with Google Search, billed per search, explicit-only |
+| `claude` | `dsh-free-search-engine-claude` | `ANTHROPIC_API_KEY` | no | Claude server-side `web_search`, billed per search, explicit-only |
+
+```sh
+# Core + one extension
+dsh plugin --profile web add dsh-free-search dsh-free-search-engine-brave
+
+# Core + several extensions (including model-built-in search extensions)
+dsh plugin --profile web add dsh-free-search dsh-free-search-engine-openai dsh-free-search-engine-gemini dsh-free-search-engine-claude
+```
+
+- Since 1.3.0 these 7 engines are not bundled in the core; since 1.3.3 `openai`, `gemini` and `claude` are extensions too. Install the matching extension and it is discovered automatically (shown with an `EXT` badge).
+- **Model-built-in search extensions**: `openai` / `gemini` / `claude` are marked explicit-only; even when installed they stay out of the default fallback chain, Auto routing, language pools and automatic Multi routing. Legacy `openaiModel` / `openaiBaseUrl`, `geminiModel` / `geminiBaseUrl` and `claudeModel` / `claudeBaseUrl` config fields are forwarded as non-secret options.
+- **Automatic migration on upgrade**: when a later release moves a built-in engine out of core and its package manifest declares the replacement extension, the in-plugin upgrade checks the credential center, legacy settings fields and environment variables after the core upgrade; if the engine's key is configured, it installs the extension into the same profile automatically. A failed extension install does not fail the core upgrade and can be retried from the Extensions area. Migration only triggers when crossing that engine's `movedIn` version, so a manually removed extension is not reinstalled later.
+- Existing saved keys keep working through legacy config fields (`braveApiKey`, `baiduApiKey`, `openaiApiKey`, `geminiApiKey`, `claudeApiKey`, etc.).
+- Full engine list, quota tiers and extension details: [docs/engines.md](./docs/engines.md) (Chinese).
+
+### MCP server (stdio)
+
+The repo ships a standalone stdio MCP server that does not need the DSH runtime:
+
+```sh
+npx -y -p dsh-free-search dsh-free-search-mcp
+```
+
+Tools (14): `web_search`, `advanced_search`, `web_fetch`, `multi_search`, `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `research`, `cache_search`, `free_search_test`, `doctor`, `weather`.
+
+#### MCP extension engines
+
+The MCP server discovers extension packages with `dsh.freeSearch` from its sibling `node_modules` or `MCP_EXTENSIONS_DIR`, and adds them to tool schemas and routing:
+
+```sh
+npx -y -p dsh-free-search -p dsh-free-search-engine-brave dsh-free-search-mcp
+npx -y -p dsh-free-search -p dsh-free-search-engine-openai dsh-free-search-mcp
+```
+
+```sh
+MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-free-search-mcp
+```
+
+A missing key for one extension only fails that engine. Model-built-in search extensions stay explicit-only. Claude Desktop config, environment variables and discovery rules: [docs/mcp.md](./docs/mcp.md) (Chinese).
+
+### Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/engines.md](./docs/engines.md) | Built-in and extension engines, quota tiers, links |
+| [docs/settings.md](./docs/settings.md) | Settings page, config file, prompts, failure classes, fetch takeover, extraction, proxy |
+| [docs/tools.md](./docs/tools.md) | Search/fetch/research/platform/video/cache tools, time filters, local switcher |
+| [docs/academic.md](./docs/academic.md) | Academic sources, `scholar` aggregation, `scholar_fulltext`, `scholar_citations` |
+| [docs/mcp.md](./docs/mcp.md) | MCP tools, environment variables, extension loading |
+| [docs/tests.md](./docs/tests.md) | Offline assertions and coverage |
+| [docs/engine-quota-tiers.md](./docs/engine-quota-tiers.md) | Per-engine quota facts and default pool guidance |
+| [docs/prompt-injection-preview.html](./docs/prompt-injection-preview.html) | Prompt injection preview |
+
+### Quick notes
+
+- First install uses keyless engines; no API key is required to search.
+- Credential priority: credentials center (`~/.dsh/.credentials.yaml`) > settings page > environment variables.
+- Prefer the settings page or `/free-search-engine` over editing YAML by hand.
+- Tests: `npm test` (165 scripts, 2342 checks); a full privacy scan runs before pushes/releases.
 
 [![dshq](https://raw.githubusercontent.com/DDDMUC/dsh-free-search/gh-pages/dshq.svg)](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml)
 

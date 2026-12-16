@@ -34,9 +34,6 @@
 | `doubao` | 火山引擎联网搜索（豆包搜索） | 免费额度 | 否 | 需 `DOUBAO_SEARCH_API_KEY`（联网搜索控制台开通，**每月 500 次免费**，超出按量付费）；中文时效内容强，支持时间/站点过滤，返回千字级摘要 |
 | `zhihu_global` | 知乎全网搜索（开放平台 MCP） | 免费额度 | 否 | 需 `ZHIHU_API_KEY`；**每日 5,000 次试用额度**（试用结束需另行开通）；支持时间过滤（`publish_time`）；无 key 时自动跳过 |
 | `zhihu_site` | 知乎站内搜索（开放平台 MCP） | 免费额度 | 否 | 需 `ZHIHU_API_KEY`；**每日 5,000 次试用额度**（与 `zhihu_global` 共享）；不支持时间过滤 |
-| `openai` | OpenAI 模型内置搜索 | 付费 | 否 | 需 `OPENAI_API_KEY`；走 Responses API 的 `web_search` 工具，返回带引用的回答。**按次计费，仅在显式选中时使用**（不参与自动回退/auto）；默认 `gpt-6-luna`，模型与端点可配（`openaiModel` / `openaiBaseUrl`） |
-| `gemini` | Gemini Grounding with Google Search | 付费 | 否 | 需 `GEMINI_API_KEY`（兼容 `GOOGLE_API_KEY`）；走官方推荐的 **Interactions API**（`POST /v1beta/interactions`，`tools:[{type:"google_search"}]`），从 `steps[].content[].annotations` 取引用。**按次计费，仅在显式选中时使用**；默认 `gemini-3.8-flash`，模型与端点可配（`geminiModel` / `geminiBaseUrl`） |
-| `claude` | Claude 服务端 web_search | 付费 | 否 | 需 `ANTHROPIC_API_KEY`；结果来自 `web_search_tool_result`。**按次计费，仅在显式选中时使用**；默认 `claude-sonnet-5-5`，模型与端点可配（`claudeModel` / `claudeBaseUrl`） |
 | `baidu-html` | 百度网页（HTML） | 免费 | 是 | 中文网页结果最全的一档；连续请求 2–3 次容易触发验证码，触发后家族冷却 10 分钟。API 版百度见 `baidu`（千帆） |
 | `so360` | 360 搜索 | 免费 | 是 | 中文网页；反爬最严，多数网络下直接返回验证码页，命中 `bot-wall` |
 | `sogou` | 搜狗 | 免费 | 是 | 中文网页；`/link?url=…` 签名跳转链会解包成真实地址（一次 `redirect: manual`，不抓正文） |
@@ -66,7 +63,7 @@
 
 #### 可选扩展引擎（需安装）
 
-以下 7 个需要 key 的引擎已移出核心，按需安装对应扩展包后才会出现在引擎列表和 MCP 中。未安装时核心仍保留全部 18 个免 key 引擎及其余 21 个内置引擎。
+以下 10 个需要 key 的引擎已移出核心，按需安装对应扩展包后才会出现在引擎列表和 MCP 中。未安装时核心仍保留全部 18 个免 key 引擎及其余 18 个内置引擎（共 36 个）。
 
 | id | 扩展包 | 需要凭据 | 时间过滤 | 说明 |
 |---|---|---|---|---|
@@ -77,6 +74,9 @@
 | `baidu` | `dsh-free-search-engine-baidu` | `BAIDU_API_KEY` | 支持 | 百度千帆 AI 搜索 |
 | `kimi` | `dsh-free-search-engine-kimi` | `MOONSHOT_API_KEY` | 不支持 | Kimi（Moonshot）搜索 |
 | `aliyun` | `dsh-free-search-engine-aliyun` | `DASHSCOPE_API_KEY` | 不支持 | 阿里云百炼 EnhancedSearch |
+| `openai` | `dsh-free-search-engine-openai` | `OPENAI_API_KEY` | 不支持 | OpenAI Responses `web_search`，按次计费，显式专用 |
+| `gemini` | `dsh-free-search-engine-gemini` | `GEMINI_API_KEY`（兼容 `GOOGLE_API_KEY`） | 不支持 | Gemini Grounding with Google Search，按次计费，显式专用 |
+| `claude` | `dsh-free-search-engine-claude` | `ANTHROPIC_API_KEY` | 不支持 | Claude 服务端 `web_search`，按次计费，显式专用 |
 
 安装方式：
 
@@ -92,9 +92,10 @@ dsh plugin --profile web add dsh-free-search dsh-free-search-engine-brave dsh-fr
 
 升级说明：
 
-- 1.3.0 起这 7 个引擎不再内置于核心；需要对应扩展包。安装后模块会被自动发现并进入设置页引擎列表（带 `EXT` 标记）。
-- **后续搬引擎的升级迁移**：核心包内含 `lib/engine_migrations.json` 清单（当前版本为空），条目字段为 `engine`、`packageName`（必须是 `dsh-free-search-engine-*`）、`movedIn`（x.y.z）、`requiresKey`（凭据环境变量名数组）、`legacyConfigFields`（env→旧配置字段映射）。插件内升级会读取**新装核心包**里的清单；当升级跨过 `movedIn`、扩展尚未安装且用户已配置对应 key 时，自动在当前 profile 安装该扩展。搬引擎版本需先/同时发布扩展包，并保留旧凭据映射；通用迁移逻辑必须在此前一个小版本先发布，才能覆盖从旧版本升级的用户。
-- 兼容旧凭据配置字段：`BRAVE_API_KEY`→`braveApiKey`、`OUTCRAWL_API_KEY`→`outcrawlApiKey`、`TINYFISH_API_KEY`→`tinyfishApiKey`、`JINA_API_KEY`→`jinaApiKey`、`BAIDU_API_KEY`→`baiduApiKey`、`MOONSHOT_API_KEY`→`kimiApiKey`、`DASHSCOPE_API_KEY`→`aliyunApiKey`；之前保存过 key 的用户无需重新填写。
+- 1.3.0 起这 7 个引擎不再内置于核心；`openai`、`gemini`、`claude` 从 1.3.3 起也不再内置于核心，均需要安装对应扩展包。安装后模块会被自动发现并进入设置页引擎列表（带 `EXT` 标记）。
+- **模型内置搜索扩展**：`openai` / `gemini` / `claude` 以 `explicitOnly: true` 扩展加载，即使安装也不进默认回退链、Auto 路由、语言池或自动 Multi，必须显式选择；按次计费提示仍保留。扩展协议支持非敏感的 `options`（`openaiModel` / `openaiBaseUrl` 等插件配置字段，以及 `MCP_OPENAI_MODEL` / `MCP_OPENAI_BASE_URL` 等 MCP 环境变量）和 `keyFallbacks`（Gemini 的 `GEMINI_API_KEY` → `GOOGLE_API_KEY`）。
+- **后续搬引擎的升级迁移**：核心包内含 `lib/engine_migrations.json` 清单，1.3.3 已包含 `openai` / `gemini` / `claude` 三条 `movedIn: "1.3.3"` 条目。条目字段为 `engine`、`packageName`（必须是 `dsh-free-search-engine-*`）、`movedIn`（x.y.z）、`requiresKey`（凭据环境变量名数组）、`legacyConfigFields`（env→旧配置字段映射）。插件内升级会读取**新装核心包**里的清单；当升级跨过 `movedIn`、扩展尚未安装且用户已配置对应 key 时，自动在当前 profile 安装该扩展。搬引擎版本需先/同时发布扩展包，并保留旧凭据映射；通用迁移逻辑已在 1.3.2 先行发布。
+- 兼容旧凭据配置字段：`BRAVE_API_KEY`→`braveApiKey`、`OUTCRAWL_API_KEY`→`outcrawlApiKey`、`TINYFISH_API_KEY`→`tinyfishApiKey`、`JINA_API_KEY`→`jinaApiKey`、`BAIDU_API_KEY`→`baiduApiKey`、`MOONSHOT_API_KEY`→`kimiApiKey`、`DASHSCOPE_API_KEY`→`aliyunApiKey`、`OPENAI_API_KEY`→`openaiApiKey`、`GEMINI_API_KEY`→`geminiApiKey`、`ANTHROPIC_API_KEY`→`claudeApiKey`；之前保存过 key 的用户无需重新填写。
 - 独立 MCP server 同样支持这些扩展包，详见 [MCP 说明](./mcp.md)。
 
 #### 引擎额度分层
@@ -107,7 +108,7 @@ dsh plugin --profile web add dsh-free-search dsh-free-search-engine-brave dsh-fr
 | ② 匿名额度（不配 key 也能跑） | `exa` / `tavily` / `keenable` / `firecrawl` / `parallel` / `you`（每天 100 次） | 配 key 提额 |
 | ③ 免费额度（需 key） | `zhihu_global` / `zhihu_site`（每日 5,000 次试用）、`doubao`（每月 500 次）、`baidu`（每日 50 次）、`aliyun`（新用户 200 次包）、`brave`（每月 $5 额度 ≈ 1,000 次）、`serpapi`（每月 250 次，显式专用） | 按量后付费 |
 | ④ 付费升级（需 key 才有产出） | `serpbase`（注册送 100 次）/ `serply`（30 天 2,500 次）/ `outcrawl`（每月 1,000 credits）/ `specstream`（显式专用）/ `tapline`（显式专用）/ `searchapi`（显式专用）/ `perplexity` / `deepseek-official` / `deepseek-tools` / `kimi` | 按量 / 按次 |
-| ⑤ 按次计费（模型内置，显式-only） | `openai` / `gemini` / `claude` | 按 token + 每次搜索 |
+| ⑤ 按次计费（模型内置扩展，显式-only） | `openai` / `gemini` / `claude`（需安装扩展包） | 按 token + 每次搜索 |
 
 选默认池的经验：**① 打底 + ③ 打主力**；② 可以进但要知道它在烧匿名额度；④ 只在你确实需要该源时显式选用；⑤ 永不入池。完整的逐引擎额度事实与默认池提案见 [docs/engine-quota-tiers.md](./engine-quota-tiers.md)。
 

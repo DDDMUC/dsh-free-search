@@ -450,7 +450,7 @@ await check("the whitelist merges external engines into the credential groups", 
   assert.match(fn, /toggleEngineEnabled/, "both built-in and external engines go through the same toggle");
   assert.match(fn, /isExternalEngine\(id\)/, "the EXT badge is decided by the same predicate");
   assert.match(fn, /dshfs-pillExt/, "external engines keep a visible EXT badge");
-  assert.match(client, /isExternalEngine\(id\)\) return \(catalogEngine\(id\)\?\.requiresKey\?\.length \?\? 0\) > 0/, "a keyed external engine joins the keyed group");
+  assert.match(client, /isExternalEngine\(id\)\) return !isModelSearchEngine\(id\) && \(catalogEngine\(id\)\?\.requiresKey\?\.length \?\? 0\) > 0/, "a keyed external engine joins the keyed group unless it is a model-search engine");
   assert.match(client, /isExternalEngine\(id\)\) return \(catalogEngine\(id\)\?\.requiresKey\?\.length \?\? 0\) === 0/, "a keyless external engine joins the free group");
 });
 

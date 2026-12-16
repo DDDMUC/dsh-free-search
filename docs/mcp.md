@@ -47,11 +47,11 @@ Server 不监听端口，协议消息走 stdout，诊断日志走 stderr。
 
 ## 引擎
 
-MCP 内置核心的 39 个引擎。`web_search` 默认只自动调用免 key 的 Bing / DuckDuckGo；`MCP_SEARCH_ENGINE` 或参数里显式点名时才会调用需要 key 或有额度限制的引擎。`anysearch` / `searxng` / `exa` / `tavily` / `keenable` / `firecrawl` / `parallel` / `you` 可显式选择，且有免 key 档；`degoog` 需要 `MCP_DEGOOG_INSTANCES`；`baidu-html` / `so360` / `sogou` / `wechat` / `toutiao` 是默认关闭的 HTML SERP 抓取引擎。
+MCP 内置核心的 36 个引擎。`web_search` 默认只自动调用免 key 的 Bing / DuckDuckGo；`MCP_SEARCH_ENGINE` 或参数里显式点名时才会调用需要 key 或有额度限制的引擎。`anysearch` / `searxng` / `exa` / `tavily` / `keenable` / `firecrawl` / `parallel` / `you` 可显式选择，且有免 key 档；`degoog` 需要 `MCP_DEGOOG_INSTANCES`；`baidu-html` / `so360` / `sogou` / `wechat` / `toutiao` 是默认关闭的 HTML SERP 抓取引擎。
 
 ### 加载扩展引擎包
 
-1.3.0 起，`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun` 已移出核心，以独立扩展包提供。MCP server 支持在启动时发现这些扩展包：
+1.3.0 起 `brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun` 移出核心，1.3.3 起 `openai`、`gemini`、`claude` 也改为独立扩展包提供（共 10 个可选扩展）。MCP server 支持在启动时发现这些扩展包：
 
 - 与 `dsh-free-search` 同级的 `node_modules` 顶层（例如 npm/npx 同时安装的包）；
 - `MCP_EXTENSIONS_DIR` 指定的目录（支持路径分隔符分隔多个路径；可以指向 profile 目录或 `node_modules` 目录）。
@@ -59,13 +59,16 @@ MCP 内置核心的 39 个引擎。`web_search` 默认只自动调用免 key 的
 发现规则与 DSH 插件一致：读取包内 `package.json` 的 `dsh.freeSearch`，加载导出 `freeSearchEngine`（`apiVersion: 1`）的模块。发现成功后：
 
 - `web_search` / `advanced_search` / `multi_search` / `free_search_test` / `doctor` 的引擎列表与 JSON Schema enum 会包含扩展引擎；
-- `MCP_KEYED_ENGINES` / `doctor` 会按扩展声明的 `requiresKey` 检查环境变量；
+- `MCP_KEYED_ENGINES` / `doctor` 会按扩展声明的 `requiresKey`（含 `keyFallbacks` 别名，如 Gemini 的 `GOOGLE_API_KEY`）检查环境变量；
+- 扩展声明的非敏感 `options` 只按白名单读取对应 `MCP_*` 环境变量并透传（例如 `MCP_OPENAI_MODEL` / `MCP_OPENAI_BASE_URL`、`MCP_GEMINI_MODEL` / `MCP_GEMINI_BASE_URL`、`MCP_CLAUDE_MODEL` / `MCP_CLAUDE_BASE_URL`）；
+- `explicitOnly` 扩展（`openai` / `gemini` / `claude`）不会进入 `auto` 候选，必须显式指定引擎；
 - 缺 key 只让该扩展引擎报错或被跳过，不阻断其他引擎。
 
 一条 npx 命令同时带核心和扩展：
 
 ```sh
 npx -y -p dsh-free-search -p dsh-free-search-engine-brave dsh-free-search-mcp
+npx -y -p dsh-free-search -p dsh-free-search-engine-openai dsh-free-search-mcp
 ```
 
 Claude Desktop 配置示例（核心 + Brave + 百度扩展）：
@@ -121,14 +124,15 @@ MCP_EXTENSIONS_DIR=/path/to/node_modules npx -y -p dsh-free-search dsh-free-sear
 - `SERPBASE_API_KEY`、`SERPER_API_KEY`、`SERPLY_API_KEY`
 - `DOUBAO_SEARCH_API_KEY`、`ZHIHU_API_KEY`
 - `SPECSTREAM_API_KEY`、`TAPLINE_API_KEY`、`SEARCHAPI_API_KEY`、`SERPAPI_API_KEY`
-- `DEEPSEEK_API_KEY`、`OPENAI_API_KEY` / `MCP_OPENAI_MODEL` / `MCP_OPENAI_BASE_URL`
-- `GEMINI_API_KEY`（兼容 `GOOGLE_API_KEY`）/ `MCP_GEMINI_MODEL` / `MCP_GEMINI_BASE_URL`
-- `ANTHROPIC_API_KEY` / `MCP_CLAUDE_MODEL` / `MCP_CLAUDE_BASE_URL`
+- `DEEPSEEK_API_KEY`
 - `OPENALEX_API_KEY`、`SEMANTIC_SCHOLAR_API_KEY`（学术源可选）
 
-扩展引擎凭据：
+扩展引擎凭据与选项：
 
 - `BRAVE_API_KEY`、`OUTCRAWL_API_KEY`、`TINYFISH_API_KEY`、`JINA_API_KEY`
 - `BAIDU_API_KEY`、`MOONSHOT_API_KEY`、`DASHSCOPE_API_KEY`
+- `OPENAI_API_KEY` / `MCP_OPENAI_MODEL` / `MCP_OPENAI_BASE_URL`
+- `GEMINI_API_KEY`（兼容 `GOOGLE_API_KEY`）/ `MCP_GEMINI_MODEL` / `MCP_GEMINI_BASE_URL`
+- `ANTHROPIC_API_KEY` / `MCP_CLAUDE_MODEL` / `MCP_CLAUDE_BASE_URL`
 
 免 key 档可选凭据：`ANYSEARCH_API_KEY`、`MCP_SEARXNG_INSTANCES` / `MCP_SEARXNG_BEARER_TOKEN`、`EXA_API_KEY`、`TAVILY_API_KEY`、`KEENABLE_API_KEY`、`FIRECRAWL_API_KEY`、`PARALLEL_API_KEY`、`YDC_API_KEY`（旧名 `YOUCOM_API_KEY` 亦可）。

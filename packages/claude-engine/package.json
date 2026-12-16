@@ -1,0 +1,28 @@
+{
+  "name": "dsh-free-search-engine-claude",
+  "version": "0.1.0",
+  "description": "Claude server-side web_search engine for dsh-free-search (optional install)",
+  "type": "module",
+  "main": "./lib/claude.js",
+  "exports": {
+    ".": "./lib/claude.js"
+  },
+  "dsh": {
+    "freeSearch": "./lib/claude.js"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-free-search",
+    "claude",
+    "anthropic",
+    "web-search"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  }
+}

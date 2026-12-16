@@ -1,21 +1,42 @@
-// Gemini Interactions web_search engine.
-import { stripTags, uniqueSources } from "./shared.js";
-import { stripTrackingParams } from "../url_norm.js";
-import { proxyFetch } from "../proxy_fetch.js";
-
+// Gemini Interactions web_search engine (optional extension package).
 const GEMINI_DEFAULT_MODEL = "gemini-3.8-flash";
-
 const GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
+
+function stripTags(html) {
+  return String(html ?? "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function uniqueSources(sources, limit = 10) {
+  const seen = new Set();
+  const out = [];
+  for (const source of sources) {
+    if (source?.url && !seen.has(source.url)) {
+      seen.add(source.url);
+      out.push(source);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 
 function geminiInteractionsUrl(baseUrl) {
   const base = (typeof baseUrl === "string" && baseUrl.trim() ? baseUrl.trim() : GEMINI_DEFAULT_BASE_URL).replace(/\/+$/, "");
   return base.endsWith("/interactions") ? base : base + "/interactions";
 }
 
-export async function searchGemini(query, maxResults, apiKey, options, signal) {
+export async function searchGemini(query, maxResults, apiKey, options, signal, fetchImpl = globalThis.fetch) {
   if (!apiKey) throw new Error("Gemini search requires GEMINI_API_KEY");
-  const model = (typeof options?.geminiModel === "string" && options.geminiModel.trim()) || GEMINI_DEFAULT_MODEL;
-  const response = await proxyFetch(geminiInteractionsUrl(options?.geminiBaseUrl), {
+  const model = (typeof options?.model === "string" && options.model.trim()) || (typeof options?.geminiModel === "string" && options.geminiModel.trim()) || GEMINI_DEFAULT_MODEL;
+  const response = await fetchImpl(geminiInteractionsUrl(options?.baseUrl ?? options?.geminiBaseUrl), {
     method: "POST",
     redirect: "error",
     headers: {
@@ -44,7 +65,6 @@ export async function searchGemini(query, maxResults, apiKey, options, signal) {
   if (data?.error) {
     throw new Error("Gemini response failed: " + (data.error.message ?? JSON.stringify(data.error).slice(0, 200)));
   }
-  // Interactions API：结果在 steps[] 里；model_output 步骤的 text 块带 url_citation 注解
   const steps = Array.isArray(data?.steps) ? data.steps : [];
   let answer = typeof data?.output_text === "string" ? data.output_text : "";
   const sources = [];
@@ -66,3 +86,23 @@ export async function searchGemini(query, maxResults, apiKey, options, signal) {
   }
   return { sources: uniqueSources(sources, maxResults ?? 10), truncated: false };
 }
+
+export const freeSearchEngine = {
+  apiVersion: 1,
+  id: "gemini",
+  label: { zh: "Gemini · 模型内置", en: "Gemini · Built-in search" },
+  link: "https://aistudio.google.com/apikey",
+  time: false,
+  explicitOnly: true,
+  requiresKey: ["GEMINI_API_KEY"],
+  keyFallbacks: { GEMINI_API_KEY: ["GOOGLE_API_KEY"] },
+  options: {
+    model: { config: "geminiModel", mcpEnv: "MCP_GEMINI_MODEL" },
+    baseUrl: { config: "geminiBaseUrl", mcpEnv: "MCP_GEMINI_BASE_URL" },
+  },
+  async search({ query, maxResults, keys, fetch, signal, options }) {
+    return searchGemini(query, maxResults, keys?.GEMINI_API_KEY ?? "", options, signal, fetch);
+  },
+};
+
+export default freeSearchEngine;

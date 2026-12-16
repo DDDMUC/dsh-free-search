@@ -1,0 +1,27 @@
+{
+  "name": "dsh-free-search-engine-gemini",
+  "version": "0.1.0",
+  "description": "Gemini Grounding with Google Search engine for dsh-free-search (optional install)",
+  "type": "module",
+  "main": "./lib/gemini.js",
+  "exports": {
+    ".": "./lib/gemini.js"
+  },
+  "dsh": {
+    "freeSearch": "./lib/gemini.js"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-free-search",
+    "gemini",
+    "google-search"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  }
+}
