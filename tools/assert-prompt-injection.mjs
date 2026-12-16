@@ -142,6 +142,7 @@ check("the tools segment only lists the tools that are switched on", () => {
     "domain_search",
     "scholar_fulltext",
     "scholar_citations",
+    "parallel_fetch",
   ]);
   const all = buildBuiltinPromptBlocks({ provider: "bing", promptLanguage: "zh" }).tools.zh;
   const off = buildBuiltinPromptBlocks({
