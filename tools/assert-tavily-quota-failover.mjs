@@ -198,7 +198,10 @@ try {
     assert.match(client, /path: \["quotaKeyFailover"\], value: quotaKeyFailover !== false/);
     assert.match(client, /className: "dshfs-switch dshfs-switchLg"/);
     assert.match(client, /children: sx\.keyFailoverTitle/);
-    assert.match(client, /children: quotaKeyFailover \? sx\.keyFailoverStateOn : sx\.keyFailoverStateOff/);
+    assert.match(client, /children: \(quotaKeyFailover \? sx\.keyFailoverStateOn : sx\.keyFailoverStateOff\) \+ \(\(quotaKeyFailover !== false\) !== failoverSaved \? " · " \+ t\.unsaved : ""\)/);
+    assert.match(client, /id: "dshfs-keyfailover-switch"/);
+    assert.match(client, /"aria-controls": "dshfs-anchor-keyfailover"/);
+    assert.match(client, /children: sx\.overviewJumpLabel \+ " →"/);
   });
 
   check("retry count comes from the engine's own key ring, not the global longest ring", () => {
