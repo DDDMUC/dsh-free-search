@@ -87,16 +87,16 @@ for (const engine of Object.keys(REQUIRED_CREDENTIALS)) {
     && descs.every((d) => typeof d.env === "string" && d.env && (typeof d.settings === "string" || d.settings === null)));
 }
 check("credentialRequirement 返回副本（外部改动不污染清单）",
-  (() => { const a = credentialRequirement("baidu"); a.push({ env: "X", settings: null }); return credentialRequirement("baidu").length === 1; })());
+  (() => { const a = credentialRequirement("zhipu"); a.push({ env: "X", settings: null }); return credentialRequirement("zhipu").length === 1; })());
 check("免 key 引擎的 credentialRequirement 为 null", credentialRequirement("bing") === null);
 
 // 池子实测：正是出问题那一幕
 {
-  const pool = ["bing", "baidu", "aliyun", "anysearch"];
+  const pool = ["bing", "zhipu", "doubao", "anysearch"];
   const onlyThese = (...ok) => (engine) => ok.includes(engine);
   const { eligible, missing } = partitionByCredentials(pool, onlyThese("bing", "anysearch"));
   check("出问题那一幕：bing/anysearch 通过凭据资格（无 key 也能跑）", eligible.join() === "bing,anysearch");
-  check("被滤掉的正是 baidu/aliyun（占名额的元凶）", missing.join() === "baidu,aliyun");
+  check("被滤掉的正是 zhipu/doubao（占名额的元凶）", missing.join() === "zhipu,doubao");
   check("滤完再套上限 3，唯一可用引擎 anysearch 不再被切掉",
     selectEngines(eligible, 3).includes("anysearch"));
   check("滤完再套上限 1，退化成 Fast 语义", selectEngines(eligible, 1).join() === "bing");
@@ -105,7 +105,7 @@ check("免 key 引擎的 credentialRequirement 为 null", credentialRequirement(
   check("全没 key 时只留免 key/兜底引擎",
     partitionByCredentials(pool, noneAvailable).eligible.join() === "bing,anysearch");
   check("eligible+missing 覆盖全池且不改顺序",
-    partitionByCredentials(pool, onlyThese("baidu")).eligible.join() === "bing,baidu,anysearch");
+    partitionByCredentials(pool, onlyThese("zhipu")).eligible.join() === "bing,zhipu,anysearch");
 }
 
 check("分区：空输入不抛", partitionByCredentials([], noneAvailable).eligible.length === 0);

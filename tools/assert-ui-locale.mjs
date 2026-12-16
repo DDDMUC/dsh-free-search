@@ -506,7 +506,7 @@ await check("all engine UI surfaces follow the host and retain Chinese labels an
   noCjk(optionsEn.map((option) => option.label));
   assert.deepEqual(clone(optionsEn.map((option) => option.id).sort()), [...engineIds].sort());
   const originalIds = engineOptions(r.card).map((node) => node.props.value);
-  assert.ok(englishLabels.some((label) => label.includes("Baidu · Qianfan")), "Chinese pool/fallback rows are localized");
+  assert.ok(englishLabels.some((label) => label.includes("Zhipu · Search")), "Chinese pool/fallback rows are localized");
   assert.ok(englishLabels.some((label) => label.includes("Tencent Yuanbao · Search")), "explicit-only rows are localized");
   assert.ok(englishLabels.some((label) => label.includes("OpenAI · Built-in search")), "model-only rows are localized");
   assert.ok(englishLabels.includes("Drag to reorder"));
@@ -515,9 +515,9 @@ await check("all engine UI surfaces follow the host and retain Chinese labels an
   const expectedZh = {
     auto: "Auto · 智能路由", multi: "Multi Search · 多引擎", searxng: "SearXNG · 元搜索", degoog: "Degoog · 自建聚合",
     zhipu: "Zhipu · 智谱搜索", google: "Google · 自定义搜索", metaso: "Metaso · 秘塔搜索", yandex: "Yandex · 搜索 API",
-    yuanbao: "腾讯元宝 · 搜索", baidu: "Baidu · 百度千帆", "baidu-html": "Baidu · 百度网页", so360: "360 搜索",
-    sogou: "搜狗", wechat: "微信文章 · 搜狗", toutiao: "今日头条", aliyun: "Aliyun · 百炼", doubao: "Doubao · 豆包搜索",
-    jina: "Jina · 搜索", zhihu_global: "Zhihu · 知乎全网", zhihu_site: "Zhihu · 知乎站内",
+    yuanbao: "腾讯元宝 · 搜索", "baidu-html": "Baidu · 百度网页", so360: "360 搜索",
+    sogou: "搜狗", wechat: "微信文章 · 搜狗", toutiao: "今日头条", doubao: "Doubao · 豆包搜索",
+    zhihu_global: "Zhihu · 知乎全网", zhihu_site: "Zhihu · 知乎站内",
     openai: "OpenAI · 内置搜索", gemini: "Gemini · 内置搜索", claude: "Claude · 内置搜索",
   };
   for (const [id, label] of Object.entries(expectedZh)) {
@@ -540,7 +540,7 @@ for (const uiLang of ["en", "zh"]) {
     const before = engineUiText(r.card);
     const options = await f.command("free-search-engine").ui.options();
     if (uiLang === "en") { noCjk(before); noCjk(options.map((option) => option.label)); }
-    else assert.ok(before.some((label) => label.includes("百度千帆")));
+    else assert.ok(before.some((label) => label.includes("腾讯元宝")));
     await act(async () => f.switchLocale("fr"));
     assert.deepEqual(engineUiText(r.card), before);
     assert.deepEqual(await f.command("free-search-engine").ui.options(), options);
@@ -572,7 +572,7 @@ for (const active of ["en", "zh"]) {
       const parts = (i) => Array.from(pair(i).props.children, (c) => String(c.props.children));
       assert.equal(parts(0).join(""), "1/1", "first row is chain position 1 of list position 1");
       assert.equal(pair(0).props.disabled, false);
-      assert.match(pair(0).props["aria-label"], active === "en" ? /Position 1 in the chain, 1 of 46 in the list/ : /回退链第 1 位，清单第 1 位，共 46 位/);
+      assert.match(pair(0).props["aria-label"], active === "en" ? /Position 1 in the chain, 1 of 39 in the list/ : /回退链第 1 位，清单第 1 位，共 39 位/);
 
       // 点击进入编辑，输入 3 并回车。
       await act(async () => pair(0).props.onClick());
@@ -593,11 +593,11 @@ for (const active of ["en", "zh"]) {
       // Enter 和紧随其后的 blur 读的是同一份旧 props，若不去重就会移动两行。
 
       const order = rows().map((row) => nodeText(row));
-      assert.equal(order.length, 46, "the list always holds every engine");
+      assert.equal(order.length, 39, "the list always holds every engine");
       assert.match(order[0], /DuckDuckGo/, "the row that was below is now first");
       assert.match(order[1], /Exa/, "the middle row is untouched");
       assert.match(order[2], /Bing/, "the row that was first is now third");
-      assert.equal(new Set(order).size, 46, "no duplicates after the move");
+      assert.equal(new Set(order).size, 39, "no duplicates after the move");
       assert.match(order[2], /Bing/, "moved exactly once: Bing sits at 3, not shifted again");
       assert.equal(f.mutations.length, 0, "reordering is draft-only");
     } finally { await r.close(); }
@@ -641,8 +641,8 @@ for (const active of ["en", "zh"]) {
       // Clearing brings the rows back, draggable again.
       const clear = fallbackField().findAllByProps({ className: "dshfs-btn dshfs-filterClear" })[0];
       await act(async () => clear.props.onClick());
-      assert.equal(rowsIn(fallbackField()).length, 46, "clearing restores the whole list");
-      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 46);
+      assert.equal(rowsIn(fallbackField()).length, 39, "clearing restores the whole list");
+      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 39);
       assert.equal(f.mutations.length, 0);
 
       // A filter that matches nothing says so instead of showing an empty list.
@@ -688,7 +688,7 @@ await check("an installed external engine joins the keyed group with an EXT badg
     assert.ok(keyed, "the keyed group is present");
     assert.match(nodeText(keyed), /Webz\.io News/, "the extension pill is inside the keyed group");
     assert.match(nodeText(keyed), /EXT/, "the extension pill keeps its EXT badge");
-    assert.match(nodeText(keyed), /1\s*\/\s*25/, "the keyed count includes the installed extension");
+    assert.match(nodeText(keyed), /1\s*\/\s*18/, "the keyed count includes the installed extension");
   } finally { await r.close(); }
 });
 // The fallback trigger conditions belong to the fallback chain: they decide when
@@ -719,11 +719,11 @@ await check("the fallback list holds every engine, and a switch governs chain me
   try {
     const fallback = r.card.root.findByProps({ id: "dshfs-anchor-fallback" });
     const rows = fallback.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
-    assert.equal(rows.length, 46, "the list lists every engine - all 46, not just the default chain");
+    assert.equal(rows.length, 39, "the list lists every engine - all 39, not just the default chain");
 
     // 每行一个开关，一个开关一个引擎。
     const switches = fallback.findAll((n) => n.props.role === "switch");
-    assert.equal(switches.length, 46, "one switch per row, one per engine");
+    assert.equal(switches.length, 39, "one switch per row, one per engine");
 
     // 默认开关与默认白名单一致：许可开了、链上却在外面，那张表就是死的。
     // 默认链是 11 个（白名单 16 个里，5 个 HTML 引擎按设计不入 auto 链）。
@@ -777,7 +777,7 @@ await check("the fallback list cannot gain or lose members", async () => {
 
     // 拖动仍然可用：整行 draggable。
     const draggable = fallback.findAll((n) => n.props.draggable === true);
-    assert.equal(draggable.length, 46, "every row is still draggable");
+    assert.equal(draggable.length, 39, "every row is still draggable");
   } finally { await r.close(); }
 });
 // const 声明有暂时性死区：在定义之前调用会抛 ReferenceError，而设置页的加载

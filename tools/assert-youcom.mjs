@@ -115,9 +115,8 @@ try {
   // ---------- F. 回退链位置 ----------
   section("F. 回退链");
   assert(
-    DEFAULT_FALLBACK_ORDER.indexOf("you") === DEFAULT_FALLBACK_ORDER.indexOf("deepseek-official") + 1 &&
-      DEFAULT_FALLBACK_ORDER.indexOf("baidu") === DEFAULT_FALLBACK_ORDER.indexOf("you") + 1,
-    "you 保持原有回退位置（deepseek-official 与 baidu 之间），不改变默认回退顺序"
+    DEFAULT_FALLBACK_ORDER.indexOf("you") === DEFAULT_FALLBACK_ORDER.indexOf("deepseek-official") + 1,
+    "you 保持原有回退位置（紧跟 deepseek-official），不改变默认回退顺序"
   );
 } finally {
   globalThis.fetch = realFetch;

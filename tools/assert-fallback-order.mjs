@@ -94,8 +94,8 @@ await check("auto routing stays inside the chain", () => {
   // 语言池决定起点顺序，链决定成员：英文池 bing/exa，所以 bing 先。
   assert.deepEqual(routed, ["bing", "exa"], "the pool decides the head");
 
-  const zh = routeEngines("可转债 套利", { fallbackOrder: ["baidu", "bing"], chainEnabled: ["baidu", "bing"] });
-  assert.deepEqual(new Set(zh), new Set(["baidu", "bing"]));
+  const zh = routeEngines("可转债 套利", { fallbackOrder: ["zhipu", "bing"], chainEnabled: ["zhipu", "bing"] });
+  assert.deepEqual(new Set(zh), new Set(["zhipu", "bing"]));
 
   // 关掉的引擎不参与，哪怕它在池里。
   const off = routeEngines("deepseek harness", { fallbackOrder: ["exa", "bing"], chainEnabled: ["bing"] });

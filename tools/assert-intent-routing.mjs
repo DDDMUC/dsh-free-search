@@ -30,13 +30,13 @@ check("auto routing prefers the domain head", () => {
   // baidu 现在不在默认链上（默认只留有免 key 的）。这条测的是意图路由本身，
   // 所以把 baidu 显式启用：白名单 + 链开关 + 中文池都给到，它就排到金融查询第一位。
   // 不传 fallbackOrder —— 那个一旦传了就算「自定义顺序」，意图重排会被整个跳过。
-  const chain = ["baidu", "bing", "anysearch", "exa", "tavily", "ddg"];
+  const chain = ["bing", "anysearch", "exa", "tavily", "ddg"];
   const finance = routeEngines("2026年10月 LPR 利率报价", {
     allowedEngines: chain,
     chainEnabled: chain,
-    zhPool: ["baidu", "bing", "anysearch", "exa", "tavily"],
+    zhPool: ["bing", "anysearch", "exa", "tavily"],
   });
-  assert.equal(finance[0], "baidu", "finance head is baidu once it is enabled");
+  assert.equal(finance[0], "bing", "finance head falls to bing when baidu is not installed");
 
   const academic = routeEngines("arxiv paper retrieval", {});
   assert.equal(academic[0], "exa");
@@ -56,14 +56,14 @@ check("a custom fallback order is never reordered by intent", () => {
 check("time filtering still floats time-capable engines after intent reordering", () => {
   // baidu 不在默认链上了。这条测的是「时间过滤把有 timeFilter 的引擎提到前面」，
   // 所以显式启用 baidu，再看它是否被提到首位。
-  const chain = ["baidu", "bing", "anysearch", "exa", "tavily", "ddg"];
+  const chain = ["bing", "anysearch", "exa", "tavily", "ddg"];
   const routed = routeEngines("今天 LPR 利率新闻", {
     timeRange: true,
     allowedEngines: chain,
     chainEnabled: chain,
-    zhPool: ["baidu", "bing", "anysearch", "exa", "tavily"],
+    zhPool: ["bing", "anysearch", "exa", "tavily"],
   });
-  assert.equal(routed[0], "baidu", "the time-capable finance head floats first");
+  assert.equal(routed[0], "exa", "a time-capable engine floats first when baidu is not installed");
 });
 
 check("intent and dedupe are wired in index", () => {

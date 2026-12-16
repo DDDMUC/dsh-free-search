@@ -251,13 +251,16 @@ await check("multi_search merges duplicate URLs and reports partial engine failu
 });
 
 await check("keyed engines are explicit and include the new providers", async () => {
-  for (const id of ["google", "baidu", "brave", "metaso", "yandex", "yuanbao", "deepseek-tools", "zhipu"]) {
+  for (const id of ["google", "metaso", "yandex", "yuanbao", "deepseek-tools", "zhipu"]) {
     assert.ok(MCP_ENGINE_IDS.includes(id), id);
     assert.ok(MCP_KEYED_ENGINES.includes(id), id);
   }
-  for (const id of ["perplexity", "serpbase", "serply", "outcrawl", "tinyfish", "jina", "kimi", "aliyun", "doubao", "zhihu_global", "zhihu_site", "specstream", "deepseek-official", "openai", "gemini", "claude"]) {
+  for (const id of ["perplexity", "serpbase", "serply", "doubao", "zhihu_global", "zhihu_site", "specstream", "deepseek-official", "openai", "gemini", "claude"]) {
     assert.ok(MCP_ENGINE_IDS.includes(id), id);
     assert.ok(MCP_KEYED_ENGINES.includes(id), id);
+  }
+  for (const id of ["baidu", "brave", "outcrawl", "tinyfish", "jina", "kimi", "aliyun"]) {
+    assert.equal(MCP_ENGINE_IDS.includes(id), false, `${id} is an extension engine in MCP`);
   }
   assert.ok(MCP_ENGINE_IDS.includes("degoog"));
   assert.ok(MCP_ENGINE_IDS.includes("agy"));

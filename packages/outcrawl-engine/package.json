@@ -1,0 +1,27 @@
+{
+  "name": "dsh-free-search-engine-outcrawl",
+  "version": "0.1.0",
+  "description": "Outcrawl search engine for dsh-free-search (optional install)",
+  "type": "module",
+  "main": "./lib/outcrawl.js",
+  "exports": {
+    ".": "./lib/outcrawl.js"
+  },
+  "dsh": {
+    "freeSearch": "./lib/outcrawl.js"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-free-search",
+    "outcrawl",
+    "search"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  }
+}

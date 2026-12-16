@@ -1,0 +1,27 @@
+{
+  "name": "dsh-free-search-engine-aliyun",
+  "version": "0.1.0",
+  "description": "Aliyun Bailian EnhancedSearch engine for dsh-free-search (optional install)",
+  "type": "module",
+  "main": "./lib/aliyun.js",
+  "exports": {
+    ".": "./lib/aliyun.js"
+  },
+  "dsh": {
+    "freeSearch": "./lib/aliyun.js"
+  },
+  "files": [
+    "lib/",
+    "README.md"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-free-search",
+    "aliyun",
+    "search"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,9 +1,18 @@
-// Aliyun Bailian search engine.
-import { TINYFISH_URL, JINA_URL, DOUBAO_SEARCH_URL, snippetCap, stripTags, uniqueSources } from "./shared.js";
-import { TIME_ENGINES } from "../engine_meta.js";
-import { proxyFetch } from "../proxy_fetch.js";
+// Aliyun Bailian search engine (optional extension package).
+function uniqueSources(sources, limit = 10) {
+  const seen = new Set();
+  const out = [];
+  for (const source of sources) {
+    if (source?.url && !seen.has(source.url)) {
+      seen.add(source.url);
+      out.push(source);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 
-export async function searchAliyun(query, maxResults, apiKey, timeRange, signal) {
+export async function searchAliyun(query, maxResults, apiKey, timeRange, signal, fetchImpl = globalThis.fetch) {
   if (!apiKey) throw new Error("Aliyun search requires DASHSCOPE_API_KEY");
   const trimmed = String(query).trim();
   const q = trimmed.length < 2 ? `${trimmed} ` : trimmed.slice(0, 500);
@@ -24,7 +33,7 @@ export async function searchAliyun(query, maxResults, apiKey, timeRange, signal)
   signal?.addEventListener("abort", onAbort);
   let response;
   try {
-    response = await proxyFetch("https://dashscope.aliyuncs.com/api/v1/mcps/EnhancedSearch/mcp", {
+    response = await fetchImpl("https://dashscope.aliyuncs.com/api/v1/mcps/EnhancedSearch/mcp", {
       method: "POST",
       redirect: "error",
       headers: {
@@ -57,12 +66,11 @@ export async function searchAliyun(query, maxResults, apiKey, timeRange, signal)
   try {
     envelope = JSON.parse(rawText);
   } catch {
-    // 处理可能的 SSE 帧 (data: { ... })
     const dataLine = rawText.split("\n").find((l) => l.startsWith("data:"));
     if (dataLine) {
       try {
         envelope = JSON.parse(dataLine.slice(5).trim());
-      } catch (e) {
+      } catch {
         throw new Error(`Aliyun MCP response SSE parse failed: ${rawText.slice(0, 200)}`);
       }
     } else {
@@ -94,7 +102,7 @@ export async function searchAliyun(query, maxResults, apiKey, timeRange, signal)
   let inner;
   try {
     inner = JSON.parse(textItem.text);
-  } catch (err) {
+  } catch {
     throw new Error(`Aliyun inner content JSON parse error: ${textItem.text.slice(0, 200)}`);
   }
 
@@ -115,11 +123,16 @@ export async function searchAliyun(query, maxResults, apiKey, timeRange, signal)
   return { sources: uniqueSources(sources, maxResults ?? 10), truncated: false };
 }
 
+export const freeSearchEngine = {
+  apiVersion: 1,
+  id: "aliyun",
+  label: { zh: "Aliyun · 百炼", en: "Aliyun · Model Studio" },
+  link: "https://bailian.console.aliyun.com",
+  time: false,
+  requiresKey: ["DASHSCOPE_API_KEY"],
+  async search({ query, maxResults, timeRange, keys, fetch, signal }) {
+    return searchAliyun(query, maxResults, keys?.DASHSCOPE_API_KEY ?? "", timeRange, signal, fetch);
+  },
+};
 
-// ── 知乎开放平台 MCP（developer.zhihu.com/api/mcp/v1）─────────────────────────
-// 两个引擎共用一套 MCP 适配器（lib/mcp_adapter.js，方案 v4.3 §2.7）：
-//   zhihu_global → tools/call global_search（全网，filter 支持 publish_time>=unix秒 → 入 TIME_ENGINES）
-//   zhihu_site   → tools/call zhihu_search（站内，未验证时间过滤 → 不入 TIME_ENGINES）
-// 服务端为无状态 streamable-http：实测直连 tools/call 即可（initialize 非必需，也无 session 头），
-// 响应可能是纯 JSON 或 SSE 帧——两种格式由适配器统一解析。
-// key = ZHIHU_API_KEY（凭据中心 → 本条目 config zhihuApiKey → 环境变量，三级解析；无 key 时引擎跳过不阻断回退链）
+export default freeSearchEngine;
