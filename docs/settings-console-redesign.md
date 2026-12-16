@@ -31,7 +31,8 @@
 
 - `lib/index.js`：`quotaKeyFailover` 配置项与两处 failover 判定门控。
 - `lib/client.js`：`SETTINGS_EXPERIENCE_COPY`、hero、overview 指标卡、章首
-  `sectionIntro()`、`dshfs-failoverCard`、append-only 设计覆盖 CSS。
+  `sectionIntro()`、`dshfs-failoverCard`、append-only 设计覆盖 CSS；样式注入
+  改为复用已有 `<style>` 并刷新 `textContent`，插件热重载后不再停留在旧 CSS。
 - `tools/assert-tavily-quota-failover.mjs`：补开关关闭行为与 UI 接线断言。
 
 ## 验证
@@ -39,5 +40,14 @@
 - `163 scripts, 2333 checks, all passed`（`node tools/run-assertions.mjs`）。
 - `assert-ui-locale.mjs` 的 React render / 保存 diff / locale 切换测试通过，
   渲染无 key 警告。
-- 视觉截图验证：见后续记录（若浏览器控制不可用，以 React 渲染测试 + 源码
-  规则校验为准，不伪造截图）。
+- 真机视觉验证：在 DSH NEXT（Windows，1920×1020，浅色主题，中文界面）从左侧
+  「免费搜索」打开页面并实际滚动。
+  - [overview.png](screenshots/overview.png)：Hero、四张概览指标卡、`01 引擎与凭据`
+    章首、胶囊式右侧目录。
+  - [key-failover.png](screenshots/key-failover.png)：回退触发条件后的 Key 容灾
+    卡片（图里为开启状态）。
+  - 交互实测：关闭开关 → 卡片显示「已关闭 · 原版回退」并出现关闭说明；点击
+    「撤销」→ 回到「已开启 · 自动接管」。`cordis.patch.yml` 未写入
+    `quotaKeyFailover`，默认 true 保持生效。
+- 验证限制：暗色主题仅按 CSS 规则和源码覆盖审查，未切换系统主题截图；未在窄屏
+  做真机截图（移动端样式由既有 `assert-mobile-layout` 与其规则覆盖）。
