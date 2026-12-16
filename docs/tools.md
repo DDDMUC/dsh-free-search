@@ -153,6 +153,16 @@ Search engine test:
 - **存储位置与清理**：默认写入 `~/.cache/dsh-free-search/research.db`，可用环境变量 `RESEARCH_CACHE_DIR` 换成别的目录（指向备份盘、或想随项目走时用）。**清理方式**：删除该目录即可，没有后台任务残留、没有注册表项。缓存 7 天后过期，查询时惰性清理，过期行不占检索结果。
 - **`node:sqlite` 不可用时降级**：无法加载 `node:sqlite` 时缓存整体禁用（no-op）——`research` 正常运行，`cache_search` 返回空数组，插件不会因此报错。`node:sqlite` 自 v22.13.0 / v23.4.0 起免 flag；22.5–22.12 需以 `--experimental-sqlite` 启动，否则同样走 no-op。
 
+#### 工具箱模式（extra_search）
+
+打开 `toolbox: true` 后，长尾工具不再各自向模型声明 schema，而是收进一个 `extra_search({ mode, args })` 工具：模型按 mode 选工具、把参数放进 `args`，调用由被映射工具自己的定义执行（execute / render / finalizeContent 原样复用，行为与独立工具一致）。`advanced_search` 不受影响，仍是独立工具；`deep_research`（装了深度研究扩展才注册）也不收进来。
+
+- **mode 列表**（wire 顺序）：`weather`、`video`、`domain`、`multi`、`research`、`cache`、`platform`、`diagnose`、`paper`、`citations`，分别对应 weather、video_search、domain_search、multi_search、research、cache_search、platform_search、free_search_test、scholar_fulltext、scholar_citations。
+- **参数校验**：`args` 先按被映射工具的 schema 校验（含未知键检查），不通过时把该 schema 一并返回，方便模型重试。
+- **与 disabledTools 的互动**：被关掉的工具对应的 mode 从 enum 里消失；全部关掉时 `extra_search` 也不注册。
+- **提示词**：工具段不再列出被收进来的工具，改为 `extra_search` 一行；「搜索与抓取」约束里的 research 一句改指向 `extra_search` 的 research 模式。
+- **非 volatile**：`toolbox` 改动会重启插件、重新注册全部工具，设置保存后即时生效。
+
 ### 本地引擎切换工具（tools/）
 
 `tools/` 目录附带了一个本地切换小工具（零依赖）：
