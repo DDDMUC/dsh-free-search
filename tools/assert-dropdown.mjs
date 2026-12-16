@@ -25,7 +25,9 @@ check("every dropdown goes through the custom component", () => {
   // #201 加了「浏览器层的代理」三档，多一个；
   // #69 加了「搜索强度」四档，再多一个；
   // #210 的按引擎访问策略在 map 里复用同一个 Dropdown（源码只有一处，运行时 7 个）。
-  assert.equal(uses, 12, `expected 12 Dropdown usages, found ${uses}`);
+  // Parallel 抓取兜底的三档选择。
+  assert.equal(uses, 13, `expected 13 Dropdown usages, found ${uses}`);
+  assert.match(client, /jsx[s]?\(Dropdown, \{\s*value: parallelFetch,/);
 });
 
 check("the component keeps the select contract", () => {
