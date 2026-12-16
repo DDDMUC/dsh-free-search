@@ -93,6 +93,7 @@ dsh plugin --profile web add dsh-free-search dsh-free-search-engine-brave dsh-fr
 升级说明：
 
 - 1.3.0 起这 7 个引擎不再内置于核心；需要对应扩展包。安装后模块会被自动发现并进入设置页引擎列表（带 `EXT` 标记）。
+- **后续搬引擎的升级迁移**：核心包内含 `lib/engine_migrations.json` 清单（当前版本为空），条目字段为 `engine`、`packageName`（必须是 `dsh-free-search-engine-*`）、`movedIn`（x.y.z）、`requiresKey`（凭据环境变量名数组）、`legacyConfigFields`（env→旧配置字段映射）。插件内升级会读取**新装核心包**里的清单；当升级跨过 `movedIn`、扩展尚未安装且用户已配置对应 key 时，自动在当前 profile 安装该扩展。搬引擎版本需先/同时发布扩展包，并保留旧凭据映射；通用迁移逻辑必须在此前一个小版本先发布，才能覆盖从旧版本升级的用户。
 - 兼容旧凭据配置字段：`BRAVE_API_KEY`→`braveApiKey`、`OUTCRAWL_API_KEY`→`outcrawlApiKey`、`TINYFISH_API_KEY`→`tinyfishApiKey`、`JINA_API_KEY`→`jinaApiKey`、`BAIDU_API_KEY`→`baiduApiKey`、`MOONSHOT_API_KEY`→`kimiApiKey`、`DASHSCOPE_API_KEY`→`aliyunApiKey`；之前保存过 key 的用户无需重新填写。
 - 独立 MCP server 同样支持这些扩展包，详见 [MCP 说明](./mcp.md)。
 

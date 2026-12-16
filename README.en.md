@@ -64,6 +64,7 @@ dsh plugin --profile web add dsh-free-search dsh-free-search-engine-brave dsh-fr
 ```
 
 - Since 1.3.0 these 7 engines are not bundled in the core; install the matching extension and it is discovered automatically (shown with an `EXT` badge).
+- **Automatic migration on upgrade**: when a later release moves a built-in engine out of core and its package manifest declares the replacement extension, the in-plugin upgrade checks the credential center, legacy settings fields and environment variables after the core upgrade; if the engine's key is configured, it installs the extension into the same profile automatically. A failed extension install does not fail the core upgrade and can be retried from the Extensions area. Migration only triggers when crossing that engine's `movedIn` version, so a manually removed extension is not reinstalled later.
 - Existing saved keys keep working through legacy config fields (`braveApiKey`, `baiduApiKey`, etc.).
 - Full engine list, quota tiers and extension details: [docs/engines.md](./docs/engines.md) (Chinese).
 
@@ -109,7 +110,7 @@ A missing key for one extension only fails that engine. Claude Desktop config, e
 - First install uses keyless engines; no API key is required to search.
 - Credential priority: credentials center (`~/.dsh/.credentials.yaml`) > settings page > environment variables.
 - Prefer the settings page or `/free-search-engine` over editing YAML by hand.
-- Tests: `npm test` (162 scripts, 2320 checks).
+- Tests: `npm test` (164 scripts, 2343 checks).
 
 [![dshq](https://raw.githubusercontent.com/DDDMUC/dsh-free-search/gh-pages/dshq.svg)](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml)
 

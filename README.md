@@ -64,6 +64,7 @@ dsh plugin --profile web add dsh-free-search dsh-free-search-engine-brave dsh-fr
 ```
 
 - 1.3.0 起这 7 个引擎默认不在核心中；安装对应扩展后自动发现，设置页显示 `EXT` 标记。
+- **升级自动迁移**：后续版本把某个内置引擎移出核心时，只要新版包内的迁移清单声明了对应扩展，插件内一键升级会在核心升级成功后检查凭据中心 / 旧设置字段 / 环境变量：已为该引擎配置过 key 的，会自动在同一个 profile 安装对应扩展；安装失败不阻断核心升级，可在扩展区手动补装。迁移只在跨过该引擎的 `movedIn` 版本时触发一次，主动卸载后不会再被自动装回。
 - **旧 key 兼容**：`BRAVE_API_KEY`→`braveApiKey`、`OUT`→`outcrawlApiKey`、`TINYFISH_API_KEY`→`tinyfishApiKey`、`JINA_API_KEY`→`jinaApiKey`、`BAIDU_API_KEY`→`baiduApiKey`、`MOONSHOT_API_KEY`→`kimiApiKey`、`DASHSCOPE_API_KEY`→`aliyunApiKey` 等旧配置字段仍会被外部引擎读取，无需重新填 key。
 - 完整引擎列表、额度分层和扩展安装细节见 [docs/engines.md](./docs/engines.md)。
 
@@ -109,7 +110,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 - 初装默认优先免 key 引擎，无需任何 API key 即可搜索。
 - 需要付费/模型内置引擎时在设置页填 key 或写入凭据中心 `~/.dsh/.credentials.yaml`；凭据优先级：凭据中心 > 设置页 > 环境变量。
 - 修改 `web-search-free` 的配置请优先用设置页或 `/free-search-engine`，避免手改 YAML 出错。
-- 测试：`npm test`（162 scripts, 2320 checks）。
+- 测试：`npm test`（164 scripts, 2343 checks）。
 
 [![dshq](https://raw.githubusercontent.com/DDDMUC/dsh-free-search/gh-pages/dshq.svg)](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml)
 

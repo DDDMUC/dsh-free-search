@@ -249,3 +249,12 @@ export NO_PROXY=localhost,127.0.0.1,::1    # 可选
 - 不依赖 Node 24 的 `NODE_USE_ENV_PROXY`，Node ≥ 22 即可；该变量只影响 undici 那条路径。
 
 Windows 用户：桌面快捷方式已内置 `NODE_USE_ENV_PROXY=1` + `HTTPS_PROXY`（`set NODE_USE_ENV_PROXY=1&& set HTTPS_PROXY=...`）。
+
+### 插件内升级与引擎扩展自动迁移
+
+设置页底部的一键升级除了把 `dsh-free-search` 升到 registry 最新版，还会读取新装核心包里的 `lib/engine_migrations.json` 迁移清单：
+
+- 清单条目声明某个内置引擎在 `movedIn` 版本被移到哪个 `dsh-free-search-engine-*` 扩展包、需要哪些凭据环境变量（`requiresKey`）以及旧设置字段映射（`legacyConfigFields`）。
+- 仅当本次升级跨过 `movedIn`（旧版本早于它、新版本不早于它）、扩展尚未安装，且用户在凭据中心、旧设置字段或环境变量中已经配置了该引擎的 key 时，才会在当前 profile 自动执行 `pnpm add <扩展包>`。
+- 自动安装按包逐个执行；某个扩展安装失败不会把核心升级判为失败，升级结果会分别列出已安装/失败的扩展，可在扩展区手动安装。迁移触发的版本边界只经过一次，用户之后主动卸载不会被再次装回。
+- 升级后旧 key 继续通过扩展的旧字段映射生效；重启 DSH 后新扩展才会加载。当前小版本先发布空的迁移清单和通用逻辑，后续搬引擎的版本只需补清单和扩展包。
