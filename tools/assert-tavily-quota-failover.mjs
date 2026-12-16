@@ -16,6 +16,7 @@ try {
   const { apply, ALL_ENGINES, classifyFailure, engineCooldowns } = await import("../lib/index.js");
   const { keyCooldownId } = await import("../lib/cooldown.js");
   const { cooldownDelayFor } = await import("../lib/cooldown.js");
+  const { snapshot: activitySnapshot } = await import("../lib/activity.js");
   let checks = 0;
   const check = (name, fn) => {
     fn();
@@ -107,6 +108,11 @@ try {
     assert.equal(result.sources.length, 1);
     assert.equal(result.sources[0].url, "https://example.com/a");
     assert.match(provider.warnings.join("\n"), /tavily retrying with the next API key/);
+    const latest = activitySnapshot("").latest;
+    assert.equal(latest.engines[0].id, "tavily");
+    assert.equal(latest.engines[0].status, "failed");
+    assert.equal(latest.engines[0].failureClass, "quota", "the activity panel must label 432 as quota");
+    assert.equal(latest.engines[1].status, "ok");
   });
   check("only the spent key is cooled, as quota, and the cooldown is persisted", () => {
     assert.equal(engineCooldowns.isCooling(deadId), true);
