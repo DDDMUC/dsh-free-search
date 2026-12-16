@@ -6,7 +6,7 @@
 npm test
 ```
 
-当前全量：**164 个脚本，2343 项检查**（1.4.0）。
+当前全量：**164 个脚本，2343 项检查**（1.3.2）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序运行 `tools/assert-*.mjs` 并汇总。单个文件也可以直接跑：
 
