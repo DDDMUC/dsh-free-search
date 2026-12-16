@@ -46,6 +46,13 @@ check("HTTP 429 + quota markers classify as quota, not transient", () => {
   assert.equal(generic.class, "quota");
 });
 
+check("Tavily HTTP 432 plan usage limit classifies as quota", () => {
+  const failure = classifyFailure(
+    new Error('Tavily API error (HTTP 432): {"detail":{"error":"This request exceeds your plan\'s set usage limit."}}')
+  );
+  assert.equal(failure.class, "quota");
+});
+
 check("a plain 429 stays transient and carries rateLimited", () => {
   const failure = classifyFailure(new Error("Tavily API error (HTTP 429): too many requests"));
   assert.equal(failure.class, "transient");
