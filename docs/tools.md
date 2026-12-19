@@ -59,25 +59,35 @@ Search engine test:
   手填下面的数字即为「自定义」，不会有档位按钮处于选中态。
 - **并发上限**（`multiMaxEngines`，默认 `0` = **不限**，跑完整语言池）：这是**天花板**，不是下限——实际并发数取「上限」与「凭据合格引擎数」的较小值；凭据判定在截断**之前**完成，缺 key 的引擎不会白占名额（所以 3 个可用引擎 + 上限 6 仍然全部跑）。
 - **目标成功源数**（`multiMinSources`，默认 `1`）：**不是硬下限**。只用来触发补跑——已返回源数不足时，按域名轮转顺序**串行补跑**剩余的合格引擎；补跑跑完或时间到就返回已有结果（拿不满不报错）。
-- **总预算 30 秒**（`SEARCH_BUDGET_MS`）：并发扇出 + 全部补跑共享同一个 deadline，到点即停并返回**已经拿到的结果**，不会因为某个慢引擎把整次搜索拖死。
+- **总预算**：默认 30 秒；可用 `searchBudgetMs` 显式配置（1000–120000 毫秒），或设为 `0` 按 `searchProfile` 取默认（`fast` 8 秒、`balanced` 15 秒、`deep` / `off` 30 秒）。串行回退链与 multi 并发/补跑共用同一个 deadline，到点用取消信号中止剩余引擎并返回**已经拿到的结果**或明确超时错误，不会因为某个慢引擎把整次搜索拖死。
 - **去重与合并**：按规范化 URL 去重（去掉结尾斜杠与已审计的 tracking 参数），多引擎共同命中的条目优先置顶并附带 `seenIn` 命中来源清单（如 `[seen in: bing, exa]`）；**同站判定用 eTLD+1**——`a.example.co.uk` 与 `b.example.co.uk` 视为同一站点，域外多样性轮转在**站点**粒度上做，不会被多个子域刷屏。
 - **不可信边界与清洗**：严格遵守 `<untrusted-web-content>` 数据边界，正文 snippet 统一清洗。
 - ⚠️ 注：多源并发会消耗更多 API 配额，建议在需要多角度核验时按需使用。
 
-#### 输出契约（meta.uncertainty）
+#### 输出契约（meta.uncertainty / 质量 / 可观测）
 
-`advanced_search` 与 `multi_search` 的输出多了一个可选字段 `meta.uncertainty`，用来告诉 agent「这次结果有多可信」，不影响原有 `provider` / `content` / `sources`：
+`advanced_search` 与 `multi_search` 的输出多了可选 `meta` 字段，用来告诉 agent「这次结果有多可信、走了哪条路」，不影响原有 `provider` / `content` / `sources`：
 
 ```json
 { "provider": "multi", "sources": [ ... ],
-  "meta": { "uncertainty": { "level": "medium", "notes": ["只有 2 个来源"] } } }
+  "meta": {
+    "uncertainty": { "level": "medium", "notes": ["只有 2 个来源"] },
+    "quality": { "level": "high", "reasons": [] },
+    "engineUsed": "bing",
+    "latencyMs": 420,
+    "degraded": false,
+    "fallbackChain": ["bing"],
+    "failureReason": "…",
+    "resultCount": 2
+  } }
 ```
 
-- `level`：`high` / `medium` / `low`，按来源数量、站点是否同一家、带时间过滤却无发布时间、是否包含聚合站、是否有引擎失败等启发式判定；
-- `notes`：具体原因（中文）；`high` 时通常为空；
-- 渲染文本在非 `high` 时会追加一行 `Confidence: …`。
+- `uncertainty`：`level`（`high` / `medium` / `low`）+ `notes`，按来源数量、同站、时间过滤无日期、聚合站、引擎失败等启发式判定；渲染文本在非 `high` 时追加 `Confidence: …`。
+- `quality`：结果质量门控（`high` / `medium` / `low` + `reasons`）。空结果、查询词覆盖率过低（`low-relevance`）、高度重复（`duplicate`）、全部命中明显垃圾域名（`spam`）会判为低置信；阈值保守，避免误杀。
+- **低置信结果**：还有候选引擎且 `fallbackOn` 允许 `invalid-response` 时，当前引擎结果不返回，继续尝试下一个候选；全部候选都低置信时仍返回已拿到的结果，但附 `Note: low-confidence results (...)`，且**不写缓存**。命中缓存的旧结果也会带 `quality`。
+- `engineUsed` / `latencyMs` / `degraded` / `fallbackChain` / `failureReason` / `resultCount`：统一观测字段；`degraded` 表示发生过回退、跳过、低置信或失败重试。宿主 `web_search` 的返回结构固定，这些信息只影响内部回退与活动面板（引擎记录带可选 `lowConfidence`），不改宿主 schema。
 
-这是**小步版**：只新增字段，旧解析不受影响。
+这是小步扩展：只新增字段，旧解析不受影响。
 #### 抓取网页内容（web_fetch）
 
 搜索到 URL 后，可以让 agent **读取网页全文**（如"打开第一个链接看看内容"）。`web_fetch` 工具已启用（官方 `dsh-web-fetch-http` provider）：
