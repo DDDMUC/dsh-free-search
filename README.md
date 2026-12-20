@@ -243,4 +243,4 @@ A missing key for one extension only fails that engine. Model-built-in search ex
 
 ## License
 
-MIT
+[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE)

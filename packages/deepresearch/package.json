@@ -10,9 +10,10 @@
   "files": [
     "lib",
     "methods.md",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "https://github.com/DDDMUC/dsh-free-search.git",
