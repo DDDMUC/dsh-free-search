@@ -176,7 +176,10 @@ await checkAsync("the tunnel sends CONNECT <host>:<port> to the proxy", async ()
       assert.deepEqual(seen.map((entry) => entry.url), ["example.com:443"]);
       assert.equal(seen[0].auth, `Basic ${Buffer.from("user:pass").toString("base64")}`);
       const provider = fs.readFileSync(new URL("../lib/fetch_provider.js", import.meta.url), "utf8");
-      assert.match(provider, /browserProxyArgs\(proxyMode, proxy\)/);
+      // #232：浏览器层不再直接把 browserProxyArgs 交给 Chrome，而是统一走本地守卫代理；
+      // 上游出口由守卫代理按 browserProxy 模式选择。
+      assert.match(provider, /browserGuardProxyArgs\(guard\.url\)/);
+      assert.match(provider, /createBrowserGuardProxy\(\{ allowedCidrs, proxyMode \}\)/);
       // #197：浏览器层的「没输出」要带上本次代理，否则会读成「浏览器没装」。
       assert.match(provider, /browser: no output \(fetch proxy: \$\{proxyNote\}; browser egress: \$\{egress\}/);
       // 聚合错误同样带上代理和目标；缺了它，用户只剩一句「全挂」。
