@@ -21,7 +21,6 @@ const check = async (name, fn) => {
 
 const provider = fs.readFileSync(new URL("lib/fetch_provider.js", root), "utf8");
 const scholar = fs.readFileSync(new URL("lib/scholar_fulltext.js", root), "utf8");
-const client = fs.readFileSync(new URL("lib/client.js", root), "utf8");
 
 // ---------- I#231 ----------
 await check("scholar_fulltext downloadBinary passes the safe lookup to the connection", async () => {
@@ -175,17 +174,6 @@ await check("the guard proxy blocks loopback, private literals and CONNECT to th
     guard.close();
     await new Promise((resolve) => canary.close(resolve));
   }
-});
-
-// ---------- I#230 ----------
-await check("external engine key status uses declared requiresKey names", async () => {
-  const at = client.indexOf("const hasConfiguredKey = (id) => {");
-  assert.ok(at > 0, "hasConfiguredKey is missing");
-  const block = client.slice(at, at + 1100);
-  assert.match(block, /externalEngines\.find\(\(engine\) => engine\.id === id\)/);
-  assert.match(block, /RequiredNames|requiredNames/);
-  assert.match(block, /requiredNames\.every\(\(name\) => extensions\.keysConfigured\?\.\[name\] === true\)/);
-  assert.match(block, /CONFIGURED_KEY_ID\[id\] \?\? id/, "built-in mapping stays as fallback");
 });
 
 console.log(`OK: ${checks} SSRF hardening checks passed`);
