@@ -12,7 +12,8 @@
   },
   "files": [
     "lib/",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "keywords": [
     "dsh",
@@ -20,7 +21,7 @@
     "openai",
     "web-search"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "node": ">=22"
   }
