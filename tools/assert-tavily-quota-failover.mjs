@@ -173,6 +173,18 @@ try {
     assert.equal(engineCooldowns.isCooling(deadId), true);
   });
 
+  // 5) quotaKeyFailover:false restores the legacy quota path: one key attempt,
+  // no per-key cooldown, engine-level quota rest before the fallback chain moves on.
+  calls.length = 0;
+  stubTavily(() => reply(432, body432));
+  provider = onlyTavily(keys.join("\n"), { quotaKeyFailover: false });
+  await assert.rejects(provider.search({ query: "failover switch off" }), /HTTP 432/);
+  check("quotaKeyFailover:false disables same-request key rotation", () => {
+    assert.deepEqual(calls, [keys[0]]);
+    assert.equal(engineCooldowns.isCooling(deadId), false, "no per-key cooldown when the switch is off");
+    assert.equal(engineCooldowns.isCooling("tavily"), true, "the engine takes the normal quota rest");
+  });
+
   check("retry count comes from the engine's own key ring, not the global longest ring", () => {
     const source = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
     assert.equal(source.includes("maxKeyRingLength"), false);

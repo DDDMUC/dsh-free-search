@@ -136,6 +136,7 @@ DSH 的搜索开关会把 `fetchProvider` 写成 `deepseek-fetch-api`；这属�
 # profiles/<profile>/cordis.patch.yml 中该条目的 config：
 provider:                   # 留空 = 地区默认（不是 Auto 路由；中国出口 bing，其它 parallel）；也可写 ddg / bing / auto / multi 等
 fallbackOn: [quota, auth, bot-wall, transient, invalid-response, unknown]   # 允许触发回退的失败类别；[] = 任何失败都立即中止（默认全部）
+quotaKeyFailover: true      # true = 配额耗尽时冷却单把 key 并在同一请求内换下一把；false = 不按 key 轮换，整台引擎冷却后走普通回退
 lang: zh                    # 搜索语言池/本地化（zh / en / ru …，不再被设置页强行改写）
 #   lang 决定：Bing 的 mkt/Accept-Language、Wikipedia 子域（ja → ja.wikipedia.org）、地理编码语言；
 #   我们自己渲染的文案只有中文/英文两套，其它语言（ja/ru/de…）一律走英文，避免回答前先塞一段中文（#92）；
