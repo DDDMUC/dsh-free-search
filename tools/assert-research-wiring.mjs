@@ -16,7 +16,7 @@ const check = (name, fn) => {
 };
 
 check("research discovery runs alongside engine discovery", () => {
-  assert.match(index, /import \{ INSTALLABLE_RESEARCH, discoverResearchProviders, installableResearch \}/);
+  assert.match(index, /import \{(?=[^}]*\bINSTALLABLE_RESEARCH\b)(?=[^}]*\bdiscoverResearchProviders\b)(?=[^}]*\binstallableResearch\b)[^}]*\}/);
   assert.match(index, /const researchState = \{ providers: \[\], failures: \[\] \}/);
   assert.match(index, /discoverResearchProviders\(\{ profileDir, logger \}\)/);
   assert.match(index, /void discoverResearchExtensions\(\);/);
@@ -24,7 +24,7 @@ check("research discovery runs alongside engine discovery", () => {
 });
 
 check("the deep research tool is registered and refreshed after discovery", () => {
-  assert.match(index, /import \{ registerDeepResearchTool \} from "\.\/deep_research\.js"/);
+  assert.match(index, /import \{[^}]*\bregisterDeepResearchTool\b[^}]*\} from ["']\.\/deep_research\.js["']/);
   assert.match(index, /registerDeepResearchTool\(ctx, \{/);
   assert.match(index, /getProviders: \(\) => researchState\.providers/);
   assert.match(index, /refreshDeepResearch = deepResearch\.refresh;/);

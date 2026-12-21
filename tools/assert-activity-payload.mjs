@@ -126,7 +126,7 @@ check("clearing a session drops its payloads too", () => {
 
 check("the host wires both the capture hook and the bridge route", () => {
   assert.match(index, /sctx\.on\("tools\/result", \(exec, result\) =>/, "tools/result subscriber");
-  assert.match(index, /activityAttachResult\(exec\?\.callId, text\)/, "and it stores by callId");
+  assert.match(index, /(?:activityAttachResult|attachResult)\(exec\?\.callId, text\)/, "and it stores by callId");
   assert.match(index, /BRIDGE_PREFIX\}\/activity-payload/, "the panel fetches text on demand");
   assert.match(index, /callId: exec\?\.callId/, "the scope carries the call id");
 });

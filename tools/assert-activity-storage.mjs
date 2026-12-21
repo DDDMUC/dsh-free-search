@@ -287,8 +287,8 @@ await check("the switch is applied when the plugin loads, not on the first searc
   // 以前只在搜索入口里设。启动后第一次是 domain_search 时，标志还是默认的 true，
   // 记录会先落盘一次（#202）。
   const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
-  assert.match(index, /activitySetPersistEnabled\(effectiveActivityPersist\(config\)\)/, "applied in apply()");
-  assert.match(index, /sctx\.on\("settings\/document-updated"[\s\S]{0,1500}activitySetPersistEnabled\(effectiveActivityPersist\(current\(\)\)\)/, "and again on settings changes");
+  assert.match(index, /(?:activitySetPersistEnabled|setPersistEnabled)\(effectiveActivityPersist\(config\)\)/, "applied in apply()");
+  assert.match(index, /sctx\.on\("settings\/document-updated"[\s\S]{0,1500}(?:activitySetPersistEnabled|setPersistEnabled)\(effectiveActivityPersist\(current\(\)\)\)/, "and again on settings changes");
 
   const store = fs.readFileSync(new URL("lib/payload_store.js", root), "utf8");
   assert.match(store, /import \{ isPersistEnabled \} from "\.\/persist_flag\.js"/);

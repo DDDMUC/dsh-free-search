@@ -118,7 +118,7 @@ await check("the server wires both bridge routes and the upgrade command", () =>
   assert.match(index, /path: `\$\{BRIDGE_PREFIX\}\/update`/);
   assert.match(index, /async checkUpdate\(\)/);
   assert.match(index, /async updatePlugin\(\)/);
-  assert.match(index, /import \{ exec, execFile \} from "node:child_process";/);
+  assert.match(index, /import \{[^}]*\bexecFile\b[^}]*\} from ["']node:child_process["'];/);
   // 升级不再直接 exec("pnpm …")：桌面版的 pnpm 在 dsh-runtimes 下，不在 PATH 上。
   // 断言钉住「先解析再启动」这个结构，而不是具体命令字符串。
   assert.match(index, /resolvePnpm\(\{ dshHome: dshHomeDir\(\) \}\)/, "the upgrade resolves pnpm like the installer does");

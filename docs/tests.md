@@ -1,14 +1,16 @@
 # 测试与离线自检
 
-所有断言都在 `tools/assert-*.mjs` 中，零外部测试框架、无网络依赖：
+所有离线断言都在 `tools/assert-*.mjs` 中，无网络依赖：
 
 ```sh
-npm test
+npm test          # 离线断言（并行进程池）
+npm run test:e2e  # Playwright 离线浏览器 E2E（需 Chromium）
+npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 ```
 
-当前全量：**173 个脚本，2399 项检查**（1.4.0）。
+当前全量：**175 个脚本，2406 项检查**（1.4.0）。
 
-`npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序运行 `tools/assert-*.mjs` 并汇总。单个文件也可以直接跑：
+`npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发约 4，可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
 ```sh
 node tools/assert-keyed-extensions.mjs
@@ -32,6 +34,16 @@ node tools/assert-parallel-ask.mjs
 - **学术**：`assert-scholar-*.mjs`、`assert-dblp-challenge.mjs`、`assert-domain-*.mjs`、`assert-vertical.mjs`。
 - **设置页与提示词**：`assert-prompt-*.mjs`、`assert-tool-language.mjs`、`assert-tool-detail-preview.mjs`、`assert-ui-locale.mjs`、`assert-mobile-layout.mjs`、`assert-multikey-layout.mjs` 等。
 - **打包与发布**：`assert-package-files.mjs` 检查 `files` 白名单不会漏掉被 import 的模块；`assert-upgrade-version.mjs`、`assert-upgrade-version.mjs`、`tools/release.mjs` 覆盖版本升级。
+
+## 浏览器 E2E
+
+`npm run test:e2e` 运行 `tools/e2e/run.mjs`：用 esbuild 打包 React harness，本地静态服务器加载真实的 `lib/client.js`，在 headless Chromium 中通过假 DSH 宿主（`tools/e2e/harness.js`）验证设置页保存、嵌入插件详情页底栏贴底、三语切换、扩展安装/卸载以及热重载样式复用。E2E 不访问真实宿主或网络，CI 中作为独立 `e2e` job 运行。
+
+## 源码与构建产物
+
+- 源码位于 `src/client/**`（客户端，拆为 prompt / styles / i18n / copy / catalog / bridge / components / activity / settings / state / entry）与 `src/server/**`（服务端，拆为 uncertainty / config / prompt / legacy-config / bridge / index）。
+- `npm run build`（`tools/build.mjs`）用 Rollup 生成发布产物 `lib/client.js`（保留 DSH `window.__ModuleLoader__.load` 包装与 React 外部依赖）和 `lib/index.js`（保留其它 `lib/*.js` 模块为外部引用）；`__PLUGIN_VERSION__` 从 `package.json` 注入。
+- `tools/assert-build-fresh.mjs` 纳入 `npm test`，源码改了但没重新构建会直接失败；`tools/release.mjs` 在发布提交前自动重建并提交两份产物。
 
 ## 数据安全
 

@@ -53,7 +53,7 @@ await check("the panel registers even when it is already enabled at load", () =>
   const seatAt = client.indexOf("activitySeatReady = true;");
   assert.ok(seatAt > 0, "the seat flag is set");
   assert.match(client.slice(seatAt, seatAt + 1200), /mountActivity\(\);/, "the panel mounts at load");
-  assert.match(client, /activityPanelController = \(enabled\) => \{/);
+  assert.match(client, /(?:activityPanelController = |setActivityPanelController\()\(enabled\) => \{/);
 });
 
 await check("the tab id is shared by the type, the body and the title", () => {
@@ -175,11 +175,11 @@ await check("the multi_search tool opens its own activity run", () => {
   const entry = src.slice(at, at + 1100);
 
   // 1) 入口处必须 begin，且包在 runWith 里，否则 engineStart/End 拿不到 run。
-  assert.match(entry, /activityBegin\(/, "the multi entry point begins a run");
-  assert.match(entry, /activityRunWith\(/, "the run is installed as the async context");
+  assert.match(entry, /(?:activityBegin|begin)\(/, "the multi entry point begins a run");
+  assert.match(entry, /(?:activityRunWith|runWith)\(/, "the run is installed as the async context");
 
   // 2) 从 provider.search 进来时已经有 run，不能开第二条。
-  assert.match(entry, /const existing = activityCurrentRun\(\)/, "it checks for an existing run");
+  assert.match(entry, /const existing = (?:activityCurrentRun|currentRun)\(\)/, "it checks for an existing run");
 
   // 3) 判空必须用宽松比较。AsyncLocalStorage.getStore() 在没有 store 时返回
   //    undefined，不是 null：写成 `existing !== null` 会让「没有 run」也走复用
@@ -206,13 +206,13 @@ await check("the direct-engine tools open their own activity run", () => {
   const vertical = fs.readFileSync(new URL("lib/vertical.js", root), "utf8");
 
   for (const [file, body] of [["lib/index.js", src], ["lib/vertical.js", vertical]]) {
-    const count = (body.match(/return activityScoped\(\{/g) ?? []).length;
+    const count = (body.match(/return (?:activityScoped|scoped)\(\{/g) ?? []).length;
     assert.ok(count >= 1, `${file} must wrap at least one direct-engine tool`);
   }
   // 三个工具各一处
-  assert.match(src, /activityScoped\(\{ query: args\?\.query, engine: args\?\.platform, mode: "platform" \}/, "platform_search");
-  assert.match(src, /activityScoped\(\{ query: args\?\.query, engine: \(res\) => res\?\.provider, mode: "video" \}/, "video_search");
-  assert.match(vertical, /activityScoped\(\{ query: args\.query, engine: args\.engine, mode: "domain" \}/, "domain_search");
+  assert.match(src, /(?:activityScoped|scoped)\(\{ query: args\?\.query, engine: args\?\.platform, mode: "platform" \}/, "platform_search");
+  assert.match(src, /(?:activityScoped|scoped)\(\{ query: args\?\.query, engine: \(res\) => res\?\.provider, mode: "video" \}/, "video_search");
+  assert.match(vertical, /(?:activityScoped|scoped)\(\{ query: args\.query, engine: args\.engine, mode: "domain" \}/, "domain_search");
 });
 
 await check("a tool scope is not mistaken for an active run", async () => {
@@ -293,11 +293,11 @@ await check("provider.search reuses the run it was called inside", () => {
   assert.ok(from > 0 && to > from, "could not locate provider.search");
   const body = index.slice(from, to);
 
-  assert.match(body, /const outerRun = activityCurrentRun\(\);/, "must look for an outer run");
-  assert.match(body, /const activity = outerRun \?\? activityBegin\(/, "and reuse it instead of opening another");
+  assert.match(body, /const outerRun = (?:activityCurrentRun|currentRun)\(\);/, "must look for an outer run");
+  assert.match(body, /const activity = outerRun \?\? (?:activityBegin|begin)\(/, "and reuse it instead of opening another");
   // 成功和失败两个出口都要跳过 finish，否则会把外层的记录提前收掉。
   assert.equal(
-    (body.match(/if \(outerRun === undefined\) activityFinish\(/g) ?? []).length,
+    (body.match(/if \(outerRun === undefined\) (?:activityFinish|finish)\(/g) ?? []).length,
     2,
     "both exits must skip finish when the run belongs to an outer tool",
   );
@@ -329,8 +329,8 @@ await check("the multi engine fan-out reports each engine to the panel", () => {
   const src = fs.readFileSync(new URL("lib/index.js", root), "utf8");
   // 并发扇出里每个引擎都要 start/end，否则面板只剩「引擎 暂无」。
   const fanOut = src.slice(src.indexOf("const runEngine = async (engine) =>"), src.indexOf("await Promise.race("));
-  assert.match(fanOut, /activityEngineStart\(act, engine\)/, "each engine is started");
-  assert.match(fanOut, /activityEngineEnd\(/, "and ended");
+  assert.match(fanOut, /(?:activityEngineStart|engineStart)\(act, engine\)/, "each engine is started");
+  assert.match(fanOut, /(?:activityEngineEnd|engineEnd)\(/, "and ended");
 });
 
 console.log(`OK: ${checks} activity wiring checks passed`);

@@ -50,8 +50,8 @@ check("the sticky bottom bar stays pinned in standalone and embedded page modes"
   assert.match(footer, /bottom:var\(--dshfs-footer-bottom-offset,0\)/);
   assert.match(
     rule(".dshfs-card.dshfs-pageMode"),
-    /margin-bottom:0/,
-    "embedded page-mode cards must end at the sticky footer edge",
+    /margin-bottom:var\(--dshfs-card-bottom-offset,0\)/,
+    "embedded page-mode cards must cancel the host bottom padding at the sticky footer edge",
   );
 });
 

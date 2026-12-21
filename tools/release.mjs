@@ -12,6 +12,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { buildAll } from "./build.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
@@ -68,35 +69,27 @@ try {
 }
 
 console.log("\n== offline assertions");
-const files = fs
-  .readdirSync(path.join(root, "tools"))
-  .filter((name) => /^assert-.*\.mjs$/.test(name))
-  .sort();
-for (const name of files) {
-  run(process.execPath, [path.join("tools", name)]);
-}
-console.log(`\n${files.length} assertion scripts passed`);
+run(process.execPath, ["tools/run-assertions.mjs"]);
+console.log("\nall offline assertions passed");
 
 console.log("\n== bump version");
 const packagePath = path.join(root, "package.json");
-const clientPath = path.join(root, "lib", "client.js");
 const pkg = JSON.parse(fs.readFileSync(packagePath, "utf8"));
 pkg.version = version;
 fs.writeFileSync(packagePath, JSON.stringify(pkg, null, 2) + "\n");
-const client = fs.readFileSync(clientPath, "utf8");
-const nextClient = client.replace(/(const PLUGIN_VERSION = ")\d+\.\d+\.\d+(";)/, `$1${version}$2`);
-if (nextClient === client) {
-  console.error("could not update PLUGIN_VERSION in lib/client.js");
+await buildAll();
+const builtClient = fs.readFileSync(path.join(root, "lib", "client.js"), "utf8");
+if (!builtClient.includes(`const PLUGIN_VERSION = "${version}";`)) {
+  console.error("build did not inject PLUGIN_VERSION into lib/client.js");
   process.exit(1);
 }
-fs.writeFileSync(clientPath, nextClient);
 
 // pnpm-lock.yaml 不记录项目自身的 version（只有依赖版本），所以这里不需要
 // 同步锁文件。npm 会写，那是 npm 的行为，本项目不用 npm。
-console.log(`version -> ${version}`);
+console.log(`version -> ${version} (lib/client.js and lib/index.js rebuilt)`);
 
 console.log("\n== commit and tag");
-git("add", "package.json", "lib/client.js");
+git("add", "package.json", "lib/client.js", "lib/index.js");
 git("commit", "-m", `release ${version}`);
 git("tag", tag);
 

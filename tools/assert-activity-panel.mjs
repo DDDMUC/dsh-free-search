@@ -173,7 +173,7 @@ check("the tab registers a body, a title and a guide entry", () => {
 check("the bridge routes are POST-only and session-scoped", () => {
   assert.match(indexSrc, /path: `\$\{BRIDGE_PREFIX\}\/activity`/);
   assert.match(indexSrc, /path: `\$\{BRIDGE_PREFIX\}\/activity-clear`/);
-  assert.match(indexSrc, /activitySnapshot\(body\?\.sessionId \?\? ""\)/);
+  assert.match(indexSrc, /(?:activitySnapshot|snapshot)\(body\?\.sessionId \?\? ""\)/);
   // Both routes sit behind the same guard as the settings bridge.
   const guardUses = (indexSrc.match(/if \(!guard\(req, res\)\) return;/g) || []).length;
   assert.ok(guardUses >= 10, "the activity routes must use the shared guard");
@@ -186,7 +186,7 @@ check("tool dispatch carries the session so the chain can attribute a search", (
   assert.match(indexSrc, /agent\.id/);
   // The hook now carries session + turn + callId through the tool scope.
   // callId is what ties a record to the exact text the tool handed back.
-  assert.match(indexSrc, /activityWithToolScope\(\{ sessionId, turn, callId: exec\?\.callId \}/);
+  assert.match(indexSrc, /(?:activityWithToolScope|withToolScope)\(\{ sessionId, turn, callId: exec\?\.callId \}/);
 });
 
 check("the panel polls only while mounted and stops on unmount", () => {
@@ -246,7 +246,7 @@ check("the diagnostics line is out of the UI but stats stays on the route", () =
   // 需要时还能看。
   assert.equal(clientSrc.includes("dsfs-act-diag"), false, "the diagnostics line is gone from the panel");
   assert.equal(clientSrc.includes("diagText"), false, "and its builder is gone too");
-  assert.match(indexSrc, /stats: activityStats\(/, "the activity route still reports stats");
+  assert.match(indexSrc, /stats: (?:activityStats|stats)\(/, "the activity route still reports stats");
 });
 
 check("source links open in the sidebar browser when the host has one", () => {
@@ -272,7 +272,7 @@ check("source links open in the sidebar browser when the host has one", () => {
     "the lookup cannot abort the mount",
   );
   // 没有这个服务的宿主上不能把点击变哑：拿不到就退回系统浏览器。
-  assert.match(clientSrc, /if \(openInSidebarBrowser === null\) return;/, "it falls back when the service is missing");
+  assert.match(clientSrc, /if \((?:openInSidebarBrowser|getOpenInSidebarBrowser\(\)) === null\) return;/, "it falls back when the service is missing");
   assert.match(clientSrc, /event\.preventDefault\(\);\s*\n\s*\} catch \{/, "a throw leaves the default click intact");
 });
 

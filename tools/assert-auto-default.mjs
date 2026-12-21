@@ -113,7 +113,7 @@ await check("the panel gets the effective default and the bundle stops pinning o
   const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
   const patch = fs.readFileSync(new URL("cordis.patch.yml", root), "utf8");
   assert.match(index, /const GEO_SOURCES = \[/);
-  assert.match(index, /effectiveProvider: getConfig\(\)\.provider \|\| autoDefaultProvider,/);
+  assert.match(index, /effectiveProvider: getConfig\(\)\.provider \|\| autoDefaultProvider(?:\$\d+)?,/);
   assert.match(index, /void resolveAutoDefaultProvider\(\)\.then/);
   assert.equal(/^\s+provider: bing$/m.test(patch), false);
 });

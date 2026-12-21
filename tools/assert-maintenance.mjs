@@ -34,7 +34,7 @@ check("npm test runs the whole offline suite", () => {
 
 check("the release script bumps, verifies and can publish", () => {
   const release = fs.readFileSync(new URL("tools/release.mjs", root), "utf8");
-  assert.match(release, /assert-.*\.mjs/);
+  assert.match(release, /run-assertions\.mjs/);
   assert.match(release, /PLUGIN_VERSION/);
   assert.match(release, /--publish/);
   assert.match(release, /\["publish"/);

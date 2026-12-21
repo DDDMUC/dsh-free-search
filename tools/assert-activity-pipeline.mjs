@@ -137,8 +137,8 @@ check("the bridge routes exist and are POST-only behind the guard", () => {
   const index = fs.readFileSync(new URL("lib/index.js", repo), "utf8");
   assert.match(index, /\$\{BRIDGE_PREFIX\}\/activity`/);
   assert.match(index, /\$\{BRIDGE_PREFIX\}\/activity-clear`/);
-  assert.match(index, /activitySnapshot\(body\?\.sessionId \?\? ""\)/);
-  assert.match(index, /activityClear\(body\?\.sessionId \?\? ""\)/);
+  assert.match(index, /(?:activitySnapshot|snapshot)\(body\?\.sessionId \?\? ""\)/);
+  assert.match(index, /(?:activityClear|clear)\(body\?\.sessionId \?\? ""\)/);
   // Both routes call the shared guard before doing anything.
   for (const route of ["activity", "activity-clear"]) {
     const at = index.indexOf(`\${BRIDGE_PREFIX}/${route}\``);
