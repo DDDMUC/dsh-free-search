@@ -41,21 +41,18 @@ const matchingBrace = (start) => {
 const footerAt = client.indexOf(`className: "dshfs-footer"`);
 const starAt = client.indexOf(`className: "dshfs-star"`);
 
-check("the sticky bottom bar is scoped to the standalone page", () => {
+check("the sticky bottom bar stays pinned in standalone and embedded page modes", () => {
   const footer = rule(".dshfs-footer");
   assert.ok(footer, ".dshfs-footer rule missing");
-  // 嵌入宿主的插件页（plugins.row.config / plugins.bundle.config）渲染的是同一个卡片，
-  // 但没有 .dshfs-page 包裹，滚动的是宿主页面自己的 body。基础规则若带 sticky，
-  // 底栏会钉在视口底部、盖住设置项，并随滚动在内容上漂移。
-  assert.doesNotMatch(
-    footer,
-    /position:\s*sticky/,
-    "the base footer must stay in normal flow so embedded cards keep the bar at the end of the card",
+  // 独立页和插件详情页（plugins.row.config / plugins.bundle.config）都渲染 dshfs-pageMode，
+  // 两处都需要保存栏常驻，所以 sticky 留在基础规则上。
+  assert.match(footer, /position:sticky/);
+  assert.match(footer, /bottom:0/);
+  assert.match(
+    rule(".dshfs-card.dshfs-pageMode"),
+    /margin-bottom:0/,
+    "embedded page-mode cards must end at the sticky footer edge",
   );
-  const pageFooter = rule(".dshfs-page .dshfs-footer");
-  assert.ok(pageFooter, ".dshfs-page .dshfs-footer rule missing");
-  assert.match(pageFooter, /position:sticky/);
-  assert.match(pageFooter, /bottom:0/);
 });
 
 check("the star prompt renders inside the footer, not beside it", () => {
@@ -95,7 +92,7 @@ check("the mobile block still overrides the star layout", () => {
 // 页模式必须改成「内边距归零 + 外边距归零」，让底栏正好压在卡片底边上。
 check("the page-mode footer is not lifted off the scroll container's edge", () => {
   const footer = rule(".dshfs-footer");
-  assert.match(rule(".dshfs-page .dshfs-footer"), /position:sticky/);
+  assert.match(footer, /position:sticky/);
   assert.match(footer, /margin:4px -20px -20px/, "base rule still cancels the body padding with a negative margin");
   assert.match(
     rule(".dshfs-pageMode .dshfs-footer"),
