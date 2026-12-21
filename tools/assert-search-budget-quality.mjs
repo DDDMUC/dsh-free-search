@@ -322,6 +322,10 @@ try {
     assert.equal(typeof value.meta.latencyMs, "number");
     assert.equal(typeof value.meta.degraded, "boolean");
     assert.ok(value.meta.quality && typeof value.meta.quality.level === "string");
+    // #235：内部追踪 Symbol 不能出现在工具输出里。之前对象展开会把它复制进来，
+    // 宿主因此以非 lossless JSON 拒绝整条结果。
+    assert.deepEqual(Object.getOwnPropertySymbols(value), [], "multi_search output must not expose internal trace symbols");
+    assert.deepEqual(JSON.parse(JSON.stringify(value)), value, "multi_search output must round-trip as lossless JSON");
   });
 
   await checkAsync("low-confidence-only results are returned but never cached", async () => {
