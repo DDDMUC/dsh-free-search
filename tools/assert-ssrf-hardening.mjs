@@ -24,8 +24,8 @@ const scholar = fs.readFileSync(new URL("lib/scholar_fulltext.js", root), "utf8"
 
 // ---------- I#231 ----------
 await check("scholar_fulltext downloadBinary passes the safe lookup to the connection", async () => {
-  assert.match(scholar, /import \{ assertPublicUrl, makeSafeLookup \} from "\.\/ssrf\.js"/);
-  assert.match(scholar, /const lookup = makeSafeLookup\(\[\]\)/);
+  assert.match(scholar, /import \{ createNetGuard \} from "\.\/net_guard\.js"/);
+  assert.match(scholar, /guard\.route\(rawUrl\)/);
   assert.match(scholar, /\.\.\.\(agent \? \{ agent \} : \{ lookup \}\)/);
 
   const originalGet = http.get;
