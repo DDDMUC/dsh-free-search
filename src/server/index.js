@@ -3193,7 +3193,7 @@ function apply(ctx, config) {
 
   // 一次性研究工具（#59）：多引擎路由搜索 + 分层抓取正文 + 重排选窗 + Markdown 证据包。
   // escalationEngines：质量升级池配置 getter（volatile 配置运行期可变，逐次解析）。
-  registerResearchTool(ctx, { provider, resolveApiKey, wrapUntrustedBlock, escalationEngines: () => current().escalationEngines, getConfig: current, ns: FREE_SEARCH_NS, isToolDisabled: (id) => !toolEnabled(id), registerTool: toolbox.register });
+  registerResearchTool(ctx, { provider, resolveApiKey, wrapUntrustedBlock, escalationEngines: () => current().escalationEngines, getConfig: current, allowedCidrs: () => current().allowFakeIpCidrs ?? [], ns: FREE_SEARCH_NS, isToolDisabled: (id) => !toolEnabled(id), registerTool: toolbox.register });
 
   // Optional deep research: the tool only exists while a research extension is
   // installed. The extension owns the method and the loop; this shell owns the

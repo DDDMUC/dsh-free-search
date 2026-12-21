@@ -84,9 +84,10 @@ await check("http(s) URLs pass the guard, other schemes and credentials are reje
 await check("the provider wires the guard and both settings", async () => {
   const fs = await import("node:fs");
   const provider = fs.readFileSync(new URL("../lib/fetch_provider.js", import.meta.url), "utf8");
-  assert.match(provider, /validateUrl = assertPublicUrl/);
+  assert.match(provider, /createNetGuard/);
   assert.match(provider, /await validateUrl\(url, \{ allowedCidrs: allowed \}\)/);
-  assert.match(provider, /lookup: makeSafeLookup\(allowed\)/);
+  assert.match(provider, /await netGuard\.assertUrl\(url\)/);
+  assert.match(provider, /guard: netGuard/);
   assert.match(provider, /browserEnabled\(\) && browserPath/);
   assert.match(provider, /prefer\(\) === "firecrawl"/);
   const index = fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");

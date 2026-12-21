@@ -116,6 +116,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 | [docs/academic.md](./docs/academic.md) | 学术源、`scholar` 聚合、`scholar_fulltext`、`scholar_citations` |
 | [docs/mcp.md](./docs/mcp.md) | MCP server 工具、环境变量、扩展引擎加载 |
 | [docs/tests.md](./docs/tests.md) | 离线断言、覆盖范围、数据安全 |
+| [docs/security.md](./docs/security.md) | 出站网络统一守卫、路径矩阵与残余风险 |
 | [docs/engine-quota-tiers.md](./docs/engine-quota-tiers.md) | 逐引擎额度事实与默认池建议 |
 | [docs/prompt-injection-preview.html](./docs/prompt-injection-preview.html) | 提示词注入预览 |
 
@@ -124,7 +125,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 - 初装默认优先免 key 引擎，无需任何 API key 即可搜索。
 - 需要付费/模型内置引擎时在设置页填 key 或写入凭据中心 `~/.dsh/.credentials.yaml`；凭据优先级：凭据中心 > 设置页 > 环境变量。
 - 修改 `web-search-free` 的配置请优先用设置页或 `/free-search-engine`，避免手改 YAML 出错。
-- 测试：`npm test`（176 scripts, 2410 checks，并行运行）；`npm run test:e2e`（Playwright 离线浏览器 E2E）；发布前会跑全量隐私扫描。
+- 测试：`npm test`（177 scripts, 2415 checks，并行运行）；`npm run test:e2e`（Playwright 离线浏览器 E2E）；发布前会跑全量隐私扫描。
 - 问题反馈：设置页底部「导出诊断」会下载已脱敏的诊断文本（隐藏本机路径、不含 API key），提交 issue 时请附上。
 - 源码：`src/client/`、`src/server/` 经 `npm run build` 生成 `lib/client.js`、`lib/index.js`。
 
@@ -232,6 +233,7 @@ A missing key for one extension only fails that engine. Model-built-in search ex
 | [docs/academic.md](./docs/academic.md) | Academic sources, `scholar` aggregation, `scholar_fulltext`, `scholar_citations` |
 | [docs/mcp.md](./docs/mcp.md) | MCP tools, environment variables, extension loading |
 | [docs/tests.md](./docs/tests.md) | Offline assertions and coverage |
+| [docs/security.md](./docs/security.md) | Unified outbound network guard, path matrix and residual risks (Chinese) |
 | [docs/engine-quota-tiers.md](./docs/engine-quota-tiers.md) | Per-engine quota facts and default pool guidance |
 | [docs/prompt-injection-preview.html](./docs/prompt-injection-preview.html) | Prompt injection preview |
 
@@ -240,7 +242,7 @@ A missing key for one extension only fails that engine. Model-built-in search ex
 - First install uses keyless engines; no API key is required to search.
 - Credential priority: credentials center (`~/.dsh/.credentials.yaml`) > settings page > environment variables.
 - Prefer the settings page or `/free-search-engine` over editing YAML by hand.
-- Tests: `npm test` (176 scripts, 2410 checks, parallel runner); `npm run test:e2e` (offline Playwright browser E2E); a full privacy scan runs before pushes/releases.
+- Tests: `npm test` (177 scripts, 2415 checks, parallel runner); `npm run test:e2e` (offline Playwright browser E2E); a full privacy scan runs before pushes/releases.
 - Bug reports: the settings page footer's "Export diagnostics" downloads a redacted report (local paths hidden, no API keys); please attach it to issues.
 - Sources: `src/client/` and `src/server/` build `lib/client.js` and `lib/index.js` via `npm run build`.
 
