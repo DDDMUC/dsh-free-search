@@ -47,12 +47,21 @@ check("the sticky bottom bar stays pinned in standalone and embedded page modes"
   // 独立页和插件详情页（plugins.row.config / plugins.bundle.config）都渲染 dshfs-pageMode，
   // 两处都需要保存栏常驻，所以 sticky 留在基础规则上。
   assert.match(footer, /position:sticky/);
-  assert.match(footer, /bottom:0/);
+  assert.match(footer, /bottom:var\(--dshfs-footer-bottom-offset,0\)/);
   assert.match(
     rule(".dshfs-card.dshfs-pageMode"),
     /margin-bottom:0/,
     "embedded page-mode cards must end at the sticky footer edge",
   );
+});
+
+check("embedded host bottom padding is cancelled so the footer reaches the viewport bottom", () => {
+  // Host plugin detail page scrolls in .pageBody with padding-bottom:48px; sticky bottom:0
+  // would stop 48px above the viewport bottom.
+  assert.match(client, /--dshfs-footer-bottom-offset/);
+  assert.match(client, /window\.getComputedStyle\(scroller\)\.paddingBottom/);
+  assert.match(client, /footer\.style\.setProperty\("--dshfs-footer-bottom-offset"/);
+  assert.match(client, /ref: footerRef/);
 });
 
 check("the star prompt renders inside the footer, not beside it", () => {
