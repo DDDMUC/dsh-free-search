@@ -1,6 +1,6 @@
 // Client module (settings); edit here and run `npm run build`.
 import { PROMPT_TEXT, composeBuiltinPrompt } from "./prompt.js";
-import { bridgeUrl, NS, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeExtensions, bridgeExtensionsInstall, bridgeExtensionsRemove, bridgeExtensionsProgress } from "./bridge.js";
+import { bridgeUrl, NS, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeExtensions, bridgeExtensionsInstall, bridgeExtensionsRemove, bridgeExtensionsProgress } from "./bridge.js";
 import { tt, savedUiLang, sidebarEntryController, slashCommandsController, activityPanelController, subscribeUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
 import { TOOL_TOGGLES, PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, TOOL_COPY } from "./copy.js";
 import { recentPositionEdits, ENGINES, engineLabel, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
@@ -236,6 +236,7 @@ function FreeSearchCard(props) {
   const [restoreMessage, setRestoreMessage] = react.useState("");
   const [doctorText, setDoctorText] = react.useState("");
   const [doctorRunning, setDoctorRunning] = react.useState(false);
+  const [exportingDiagnostics, setExportingDiagnostics] = react.useState(false);
   // 回退优先级/池列表行内 key 输入：引擎 id → [当前值, setter]（zhihu 两引擎共享 ZHIHU_API_KEY）
   const KEY_INPUTS = {
     anysearch: [anysearchKey, setAnysearchKey],
@@ -1278,6 +1279,39 @@ function FreeSearchCard(props) {
       setDoctorText(t.diagnoseFailed(error && error.message ? error.message : String(error)));
     } finally {
       setDoctorRunning(false);
+    }
+  };
+
+  // 导出已脱敏的诊断文本（服务端隐藏本机路径并脱敏），用于提交 issue。
+  const exportDiagnostics = async () => {
+    if (exportingDiagnostics) return;
+    setExportingDiagnostics(true);
+    try {
+      const result = await bridgeDiagnostics();
+      if (!result || !result.ok) {
+        setDoctorText(t.diagnoseFailed(result?.message ?? "unknown"));
+        return;
+      }
+      const text = String(result.value?.text ?? "");
+      setDoctorText(text);
+      try {
+        const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `dsh-free-search-diagnostics-${PLUGIN_VERSION}.txt`;
+        link.rel = "noopener";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch {
+        // 宿主不允许下载时，诊断文本已显示在下方，可手动复制。
+      }
+    } catch (error) {
+      setDoctorText(t.diagnoseFailed(error?.message ? error.message : String(error)));
+    } finally {
+      setExportingDiagnostics(false);
     }
   };
 
@@ -3912,6 +3946,14 @@ react_jsx_runtime.jsxs("div", {
                     disabled: doctorRunning || !ready,
                     title: t.diagnoseHint,
                     children: doctorRunning ? t.diagnosing : t.diagnose,
+                  }),
+                  react_jsx_runtime.jsx("button", {
+                    className: "dshfs-btn",
+                    type: "button",
+                    onClick: exportDiagnostics,
+                    disabled: exportingDiagnostics || !ready,
+                    title: t.exportDiagnoseHint,
+                    children: exportingDiagnostics ? t.exportingDiagnose : t.exportDiagnose,
                   }),
                   react_jsx_runtime.jsx("button", {
                     className: "dshfs-btn",

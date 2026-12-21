@@ -181,6 +181,28 @@ try {
     await page.close();
   });
 
+  await scenario("diagnostic export downloads a redacted report", async () => {
+    const page = await newPage();
+    await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
+    await page.waitForSelector(".dshfs-card", { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("首选引擎"), null, { timeout: 10000 });
+    const exportButton = page.getByRole("button", { name: "导出诊断" });
+    const [download] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
+    assert.match(download.suggestedFilename(), /^dsh-free-search-diagnostics-1\.4\.0\.txt$/);
+    const stream = await download.createReadStream();
+    let content = "";
+    for await (const chunk of stream) content += chunk.toString("utf8");
+    assert.match(content, /dsh-free-search 1\.4\.0/);
+    assert.match(content, /dsh 0\.3\.0-rc\.1/);
+    assert.match(content, /migrations: 3 moved engines/);
+    assert.doesNotMatch(content, /sk-[A-Za-z0-9_-]{8,}|Bearer\s+\S{8,}/);
+    const endpoints = await page.evaluate(() => window.__E2E__.endpoints());
+    assert.ok(endpoints.includes("diagnostics"));
+    const shown = await page.locator(".dshfs-doctor").innerText();
+    assert.match(shown, /migrations: 3 moved engines/);
+    await page.close();
+  });
+
   await scenario("hot reload reuses the injected style tag", async () => {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
