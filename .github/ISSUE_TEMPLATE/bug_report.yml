@@ -1,0 +1,56 @@
+name: Bug report
+description: 报告插件问题（请先导出脱敏诊断信息）
+title: "[Bug] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先升级到最新版本，并在插件设置页底部点击 **导出诊断（Export diagnostics）**，把下载的 `dsh-free-search-diagnostics-*.txt` 内容粘贴到下方。
+
+        诊断文件已自动隐藏本机路径并脱敏，但仍请确认其中不包含任何 API key、token 或私有数据。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 发生了什么？期望的行为是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: 插件版本
+      placeholder: 例如 1.4.0（设置页底部可见）
+    validations:
+      required: true
+  - type: input
+    id: dsh-version
+    attributes:
+      label: DSH 版本与运行环境
+      placeholder: 例如 0.3.0-rc.1 / Windows 11 / Node 22
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 诊断信息（已脱敏）
+      description: 粘贴设置页「导出诊断」得到的内容。不要粘贴任何 API key 或密钥。
+      render: text
+      placeholder: |
+        dsh-free-search 1.4.0
+        dsh ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图（可选）
+      description: 相关报错、日志或截图；同样请先脱敏。
+      render: text

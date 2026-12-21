@@ -431,6 +431,14 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
         return { ok: false, code: "doctor-failed", message: String(error?.message ?? error) };
       }
     },
+    // 导出用诊断文本：与 doctorReport 同源，但隐藏本机路径并再次脱敏。
+    async diagnosticsReport() {
+      try {
+        return { ok: true, value: { text: await doctor({ redact: true }) } };
+      } catch (error) {
+        return { ok: false, code: "diagnostics-failed", message: String(error?.message ?? error) };
+      }
+    },
     async describe() {
       const descriptors = settings.describe({ redactSecrets: true });
       return {
@@ -732,6 +740,14 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
       handler: async (req, res) => {
         if (!guard(req, res)) return;
         writeJson(res, 200, await handlers.doctorReport());
+      },
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/diagnostics`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        writeJson(res, 200, await handlers.diagnosticsReport());
       },
     },
     {

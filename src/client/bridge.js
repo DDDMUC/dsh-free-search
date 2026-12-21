@@ -1,6 +1,4 @@
 // Client module (bridge); edit here and run `npm run build`.
-import { FreeSearchCard } from "./settings.js";
-
 const BRIDGE_PATH = "api/dsh-free-search-settings";
 const bridgeUrl = (endpoint) => {
   try {
@@ -51,6 +49,16 @@ async function bridgeCheckUpdate() {
 // 诊断文本由服务端拼好，客户端只负责显示。
 async function bridgeDoctor() {
   const response = await fetch(bridgeUrl("doctor"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  return response.json();
+}
+
+// 导出用诊断文本：服务端已隐藏本机路径并脱敏，可直接贴进 issue。
+async function bridgeDiagnostics() {
+  const response = await fetch(bridgeUrl("diagnostics"), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: "{}",
@@ -203,4 +211,4 @@ async function bridgeExtensionsProgress(packageName) {
 }
 
 
-export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };
+export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };

@@ -8,7 +8,7 @@ npm run test:e2e  # Playwright 离线浏览器 E2E（需 Chromium）
 npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 ```
 
-当前全量：**175 个脚本，2406 项检查**（1.4.0）。
+当前全量：**176 个脚本，2410 项检查**（1.4.0）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发约 4，可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
@@ -44,6 +44,10 @@ node tools/assert-parallel-ask.mjs
 - 源码位于 `src/client/**`（客户端，拆为 prompt / styles / i18n / copy / catalog / bridge / components / activity / settings / state / entry）与 `src/server/**`（服务端，拆为 uncertainty / config / prompt / legacy-config / bridge / index）。
 - `npm run build`（`tools/build.mjs`）用 Rollup 生成发布产物 `lib/client.js`（保留 DSH `window.__ModuleLoader__.load` 包装与 React 外部依赖）和 `lib/index.js`（保留其它 `lib/*.js` 模块为外部引用）；`__PLUGIN_VERSION__` 从 `package.json` 注入。
 - `tools/assert-build-fresh.mjs` 纳入 `npm test`，源码改了但没重新构建会直接失败；`tools/release.mjs` 在发布提交前自动重建并提交两份产物。
+
+## 诊断导出与 issue 模板
+
+设置页底部的「导出诊断」调用 `POST /api/dsh-free-search-settings/diagnostics`，下载 `dsh-free-search-diagnostics-<version>.txt`：包含插件版本、DSH 版本、Node/系统信息、启用引擎与 key 是否已配置（只列环境变量名，不含 key 值）、冷却/最近失败分类与迁移清单；本机 `DSH_HOME` 路径会被替换为 `~/.dsh`，冷却原因会再经 `redactSecrets` 脱敏。`.github/ISSUE_TEMPLATE/` 提供 bug 报告与功能请求模板，bug 模板要求粘贴该诊断文件并提醒不要粘贴任何 API key。
 
 ## 数据安全
 

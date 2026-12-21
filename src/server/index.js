@@ -45,7 +45,8 @@ import { ALL_ENGINES, KEYLESS_ENGINES, KEY_REQUIRED_ENGINES, OPTIONAL_KEY_ENGINE
 import { createCooldownStore, cooldownDelayFor, isRegionLocked, keyCooldownId, DEFAULT_QUOTA_COOLDOWN_MS, SESSION, SHORT_COOLDOWN_MS } from "../../lib/cooldown.js";
 import { stripLoneSurrogates, truncateText, sanitizeSource, sanitizeSources, sanitizeSearchResult, sanitizeError } from "../../lib/safe_text.js";
 import { rememberSecret, redactSecrets, environmentSecrets } from "../../lib/redact.js";
-import { buildDoctorReport } from "../../lib/doctor.js";
+import { buildDoctorReport, detectDshVersion } from "../../lib/doctor.js";
+import { fileURLToPath } from "node:url";
 import { searchAgy, agyAvailable } from "../../lib/agy.js";
 import { DDG_HTML_URL, DDG_LITE_URL, BING_URL, TAVILY_URL, FIRECRAWL_URL, FIRECRAWL_KEYLESS_COOLDOWN_MS, firecrawlKeylessBlock, proxyFingerprint, PARALLEL_URL, PARALLEL_MCP_URL, PARALLEL_USER_AGENT, KEENABLE_URL, KEENABLE_MCP_URL, SERPBASE_URL, SERPLY_URL, YOUCOM_URL, YOUCOM_FREE_URL, YOUCOM_KEYS_LINK, DOUBAO_SEARCH_URL, ZHIHU_MCP_URL, USER_AGENT, ACCEPT_LANG, activeAcceptLanguage, LANG_PROFILES, MARKET_TO_LANG, TIME_RANGES, DAYS_BY_RANGE, KEENABLE_REL, SEARXNG_TIME, isoDaysAgo, parseTimeRange, approximateTimeRange, decodeEntities, SNIPPET_NOISE, cleanSnippet, SNIPPET_MAX_BY_ENGINE, snippetCap, stripTags, extractDdgUrl, uniqueSources, fetchHtml, fetchHtmlWithRetry, SEARXNG_INSTANCES, ANYSEARCH_URL, EXA_MCP_URL, activeOutputLanguage, isFirecrawlKeylessRefusal, isFirecrawlKeylessBlocked, splitApiKeys, markFirecrawlKeylessBlocked, acceptLanguageFor, setActiveAcceptLanguage, searchLanguage, configLanguage, outputLanguage, setActiveOutputLanguage, getActiveOutputLanguage, stripZhihuTracking } from "../../lib/engines/shared.js";
 import { searchDdgHtml } from "../../lib/engines/ddg.js";
@@ -378,7 +379,7 @@ function apply(ctx, config) {
   const toolbox = createToolbox({ isOn: () => current().toolbox === true });
   const logger = ctx.logger;
   // 诊断：每个引擎为什么不可用、冷却还剩多久。全部是本地事实，不发网络请求。
-  const doctorReport = async () => {
+  const doctorReport = async ({ redact = false } = {}) => {
     const cfg = current();
     const disabled = new Set(effectiveDisabledEngines(cfg));
     const cooling = new Map(cooldowns.snapshot().map((entry) => [entry.id, entry]));
@@ -419,10 +420,16 @@ function apply(ctx, config) {
         cooling:
           entry === undefined
             ? null
-            : { remainingMs: entry.remainingMs, cls: entry.cls, reason: entry.reason },
+            : {
+                remainingMs: entry.remainingMs,
+                cls: entry.cls,
+                reason: entry.reason ? redactSecrets(String(entry.reason)) : entry.reason,
+              },
       });
     }
     const injected = composeInjectedPrompt(cfg);
+    const migrationManifest = readMigrationManifest(fileURLToPath(new URL("..", import.meta.url)));
+    const migrations = migrationManifest.entries.map((entry) => entry.engine);
     const webProvider = (key) => {
       try {
         return String(providerSelection(ctx.web, key).current ?? "");
@@ -432,8 +439,11 @@ function apply(ctx, config) {
     };
     return buildDoctorReport({
       version: PACKAGE_VERSION,
+      dshVersion: detectDshVersion(),
       nodeVersion: process.versions.node,
       dshHome: dshHomeDir(),
+      redactPaths: redact,
+      migrations,
       provider: cfg.provider,
       effectiveProvider: cfg.provider || autoDefaultProvider,
       searchProvider: webProvider("searchProvider"),
