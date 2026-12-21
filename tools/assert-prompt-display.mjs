@@ -101,7 +101,7 @@ await check("the settings client's own built-in copy has a display page in both 
   const end = client.indexOf("\n    };", start);
   const block = client.slice(start, end);
   const displayCount = (block.match(/^\s+display:/gm) || []).length;
-  const localeCount = (block.match(/^ {2}[a-z]{2}: \{/gm) || []).length;
+  const localeCount = (block.match(/^\s{2,}[a-z]{2}: \{/gm) || []).length;
   assert.ok(localeCount >= 2, `unexpected PROMPT_TEXT locales: ${localeCount}`);
   assert.equal(displayCount, localeCount, "client PROMPT_TEXT must define display for every locale");
   // The preview reads blocksEn.display / blocksZh.display; both must be non-empty.

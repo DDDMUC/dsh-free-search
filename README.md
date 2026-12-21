@@ -124,7 +124,8 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 - 初装默认优先免 key 引擎，无需任何 API key 即可搜索。
 - 需要付费/模型内置引擎时在设置页填 key 或写入凭据中心 `~/.dsh/.credentials.yaml`；凭据优先级：凭据中心 > 设置页 > 环境变量。
 - 修改 `web-search-free` 的配置请优先用设置页或 `/free-search-engine`，避免手改 YAML 出错。
-- 测试：`npm test`（173 scripts, 2399 checks）；发布前会跑全量隐私扫描。
+- 测试：`npm test`（175 scripts, 2406 checks，并行运行）；`npm run test:e2e`（Playwright 离线浏览器 E2E）；发布前会跑全量隐私扫描。
+- 源码：`src/client/`、`src/server/` 经 `npm run build` 生成 `lib/client.js`、`lib/index.js`。
 
 ---
 
@@ -238,7 +239,8 @@ A missing key for one extension only fails that engine. Model-built-in search ex
 - First install uses keyless engines; no API key is required to search.
 - Credential priority: credentials center (`~/.dsh/.credentials.yaml`) > settings page > environment variables.
 - Prefer the settings page or `/free-search-engine` over editing YAML by hand.
-- Tests: `npm test` (173 scripts, 2399 checks); a full privacy scan runs before pushes/releases.
+- Tests: `npm test` (175 scripts, 2406 checks, parallel runner); `npm run test:e2e` (offline Playwright browser E2E); a full privacy scan runs before pushes/releases.
+- Sources: `src/client/` and `src/server/` build `lib/client.js` and `lib/index.js` via `npm run build`.
 
 [![dshq](https://raw.githubusercontent.com/DDDMUC/dsh-free-search/gh-pages/dshq.svg)](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml)
 

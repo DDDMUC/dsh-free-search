@@ -489,7 +489,7 @@ await check("the remove route exists and is guarded", async () => {
 });
 
 await check("a removed package stops answering: ids, credentials and runner are withdrawn", async () => {
-  const at = index.indexOf("export function setExternalEngines");
+  const at = index.indexOf("function setExternalEngines");
   const block = index.slice(at, at + 2400);
   assert.match(block, /const previousIds = \[\.\.\.externalEngineIds\]/, "the previous set must be remembered");
   assert.match(block, /delete REQUIRED_CREDENTIALS\[id\]/, "its credential slots must go");
@@ -497,7 +497,7 @@ await check("a removed package stops answering: ids, credentials and runner are 
   assert.match(block, /const stillUsed = Object\.values\(REQUIRED_CREDENTIALS\)/, "a name another engine uses must survive");
   assert.match(block, /pruneExternalRunners\(removed\)/, "its runner must be dropped");
   assert.match(index, /let pruneExternalRunners = null;/, "the hook must be declared at module scope");
-  assert.match(index, /pruneExternalRunners = \(ids\) => \{[\s\S]{0,160}delete engineRunners\[id\]/, "apply() must wire the hook");
+  assert.match(index, /(?:pruneExternalRunners =|setPruneExternalRunners\()\s*\(?ids\)?\s*=>\s*\{[\s\S]{0,160}delete engineRunners\[id\]/, "apply() must wire the hook");
 });
 
 // One Save for the whole form: the bottom button must persist external

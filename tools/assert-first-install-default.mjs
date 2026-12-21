@@ -118,7 +118,7 @@ check("the client and the server seed the same engines", () => {
   // 两份独立字面量：设置页存档前的默认值，和保存前服务端的看法必须是同一套，
   // 否则用户看到的和实际生效的不一样。
   const serverList = fs.readFileSync(new URL("lib/index.js", root), "utf8")
-    .match(/export const DEFAULT_ALLOWED_ENGINES = \[([\s\S]*?)\];/)[1]
+    .match(/(?:export )?const DEFAULT_ALLOWED_ENGINES = \[([\s\S]*?)\];/)[1]
     .match(/"([^"]+)"/g)
     .map((id) => id.replaceAll('"', ""));
   const clientList = client

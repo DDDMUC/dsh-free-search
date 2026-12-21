@@ -151,7 +151,7 @@ await check("the catalog wires serper into every derived list", () => {
 await check("index, MCP and the settings client all know serper", async () => {
   const fs = await import("node:fs");
   const index = fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
-  assert.match(index, /import \{ searchSerper \} from "\.\/engines\/serper\.js"/);
+  assert.match(index, /import \{[^}]*\bsearchSerper\b[^}]*\} from ["']\.\/engines\/serper\.js["']/);
   assert.match(index, /serperApiKey: "SERPER_API_KEY"/);
   assert.match(index, /serperApiKey: z\.string\(\)\.role\("secret"\)/);
   assert.match(index, /case "serper":/);

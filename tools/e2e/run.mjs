@@ -1,0 +1,206 @@
+#!/usr/bin/env node
+// Offline Playwright E2E: loads the real shipped lib/client.js in Chromium
+// against a fake DSH host (tools/e2e/harness.js), covering settings save,
+// embedded sticky footer, locale switching, extension install/remove and the
+// hot-reload style refresh path. Run with `npm run test:e2e`.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as esbuild from "esbuild";
+import { chromium } from "playwright";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "..", "..");
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-free-search-e2e-"));
+
+async function buildVendor() {
+  const outfile = path.join(tmp, "vendor.js");
+  await esbuild.build({
+    entryPoints: [path.join(here, "vendor.js")],
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    outfile,
+    logLevel: "silent",
+    define: { "process.env.NODE_ENV": '"development"' },
+  });
+  return fs.readFileSync(outfile, "utf8");
+}
+
+function startServer(vendor) {
+  const files = {
+    "/": {
+      type: "text/html; charset=utf-8",
+      body: '<!doctype html><html><head><meta charset="utf-8"><title>e2e</title><style>html,body,#app{margin:0;height:100%;width:100%}body{font-family:system-ui,sans-serif;background:#f5f5f7}</style></head><body><div id="app"></div><script src="/vendor.js"></script><script src="/harness.js"></script></body></html>',
+    },
+    "/vendor.js": { type: "text/javascript; charset=utf-8", body: vendor },
+    "/harness.js": { type: "text/javascript; charset=utf-8", body: fs.readFileSync(path.join(here, "harness.js"), "utf8") },
+    "/client.js": { type: "text/javascript; charset=utf-8", body: fs.readFileSync(path.join(root, "lib", "client.js"), "utf8") },
+  };
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+    const file = files[pathname];
+    if (!file) {
+      res.writeHead(404, { "content-type": "text/plain" });
+      res.end("not found");
+      return;
+    }
+    res.writeHead(200, { "content-type": file.type, "cache-control": "no-store" });
+    res.end(file.body);
+  });
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => resolve({ server, url: `http://127.0.0.1:${server.address().port}` }));
+  });
+}
+
+let checks = 0;
+const passed = [];
+async function scenario(name, fn) {
+  await fn();
+  checks++;
+  passed.push(name);
+  console.log(`  ok  ${name}`);
+}
+
+const vendor = await buildVendor();
+const { server, url } = await startServer(vendor);
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+
+async function newPage() {
+  const page = await context.newPage();
+  page.on("dialog", (dialog) => dialog.accept());
+  page.on("pageerror", (error) => console.error("[pageerror]", String(error)));
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  return page;
+}
+
+try {
+  await scenario("standalone page renders the compact overview and saves changes", async () => {
+    const page = await newPage();
+    await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
+    await page.waitForSelector(".dshfs-card", { timeout: 15000 });
+    const text = await page.locator(".dshfs-card").innerText();
+    assert.match(text, /首选引擎/);
+    assert.match(text, /已启用引擎/);
+    assert.match(text, /Key 自动切换/);
+    assert.match(text, /结果缓存/);
+    const checkbox = page.locator('.dshfs-card input[type="checkbox"]').first();
+    await checkbox.click();
+    const save = page.locator("button.dshfs-saveBtn, button").filter({ hasText: /^(保存|Save)$/ }).last();
+    await page.waitForFunction(() => {
+      const buttons = [...document.querySelectorAll("button")];
+      const target = buttons.find((b) => /^(保存|Save)$/.test(b.textContent.trim()));
+      return target && !target.disabled;
+    });
+    await save.click();
+    await page.waitForFunction(() => window.__E2E_STATE__.mutations.length > 0, null, { timeout: 10000 });
+    const mutations = await page.evaluate(() => window.__E2E_STATE__.mutations);
+    const ops = mutations.flatMap((m) => m.ops ?? []);
+    assert.ok(ops.some((op) => op.path?.[0] === "allowedEngines"), `save must write allowedEngines: ${JSON.stringify(mutations).slice(0, 500)}`);
+    const savedAllowed = await page.evaluate(() => window.__E2E_STATE__.config.allowedEngines);
+    const opValue = ops.find((op) => op.path?.[0] === "allowedEngines")?.value;
+    assert.deepEqual(savedAllowed, opValue);
+    const footer = await page.evaluate(() => {
+      const el = document.querySelector(".dshfs-footer");
+      const r = el.getBoundingClientRect();
+      return { bottom: Math.round(r.bottom), viewport: window.innerHeight };
+    });
+    assert.ok(Math.abs(footer.bottom - footer.viewport) <= 1, `standalone footer must sit at viewport bottom: ${JSON.stringify(footer)}`);
+    await page.close();
+  });
+
+  await scenario("embedded plugin page keeps the footer pinned to the viewport bottom", async () => {
+    const page = await newPage();
+    await page.evaluate(() => window.__E2E__.mount({ mode: "embedded", locale: "zh" }));
+    await page.waitForSelector(".dshfs-card", { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("首选引擎"), null, { timeout: 10000 });
+    await page.waitForTimeout(200);
+    for (const scrollTop of [400, 1200, 999999]) {
+      const result = await page.evaluate((top) => {
+        const scroller = document.getElementById("scroller");
+        scroller.scrollTop = top;
+        return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
+          const footer = document.querySelector(".dshfs-footer").getBoundingClientRect();
+          const card = document.querySelector(".dshfs-card").getBoundingClientRect();
+          const sc = scroller.getBoundingClientRect();
+          const cs = getComputedStyle(scroller);
+          resolve({ scrollTop: scroller.scrollTop, bottom: footer.bottom, height: footer.height, viewport: window.innerHeight, cardBottom: card.bottom, scrollerBottom: sc.bottom, padBottom: cs.paddingBottom, footerOffset: getComputedStyle(document.querySelector(".dshfs-footer")).bottom, scrollH: scroller.scrollHeight, clientH: scroller.clientHeight });
+        })));
+      }, scrollTop);
+      assert.ok(result.height > 40, "footer must be visible");
+      assert.ok(Math.abs(result.bottom - result.viewport) <= 2, `embedded footer bottom ${result.bottom} vs viewport ${result.viewport} at scrollTop ${result.scrollTop}: ${JSON.stringify(result)}`);
+    }
+    const star = await page.locator(".dshfs-footer").innerText();
+    assert.match(star, /Star/);
+    await page.close();
+  });
+
+  await scenario("locale switching updates the settings card without missing labels", async () => {
+    const page = await newPage();
+    await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
+    await page.waitForSelector(".dshfs-card", { timeout: 15000 });
+    const zh = await page.locator(".dshfs-card").innerText();
+    assert.match(zh, /保存/);
+    await page.evaluate(() => window.__E2E__.setLocale("en"));
+    await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("Save"), null, { timeout: 10000 });
+    const en = await page.locator(".dshfs-card").innerText();
+    assert.match(en, /Search engines|Engines/i);
+    assert.doesNotMatch(en, /undefined/);
+    await page.evaluate(() => window.__E2E__.setLocale("ru"));
+    await page.waitForFunction(() => {
+      const t = document.querySelector(".dshfs-card")?.innerText ?? "";
+      return !t.includes("Save") && t.length > 100;
+    }, null, { timeout: 10000 });
+    const ru = await page.locator(".dshfs-card").innerText();
+    assert.doesNotMatch(ru, /undefined/);
+    assert.notEqual(ru, en);
+    await page.close();
+  });
+
+  await scenario("extension install and remove round-trip through the bridge", async () => {
+    const page = await newPage();
+    await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
+    await page.waitForSelector(".dshfs-card", { timeout: 15000 });
+    const install = page.locator(".dshfs-extRow, .dshfs-extRow, div").filter({ hasText: "Brave Search" }).locator("button").filter({ hasText: /^安装$/ }).first();
+    await install.scrollIntoViewIfNeeded();
+    await install.click();
+    await page.waitForFunction(() => window.__E2E_STATE__.requests.some((r) => r.endpoint === "extensions-install"), null, { timeout: 10000 });
+    await page.waitForFunction(() => window.__E2E_STATE__.extensions.installed.length === 1, null, { timeout: 10000 });
+    const remove = page.locator("button").filter({ hasText: /^卸载$/ }).first();
+    await remove.waitFor({ state: "visible", timeout: 10000 });
+    await remove.click();
+    await page.waitForFunction(() => window.__E2E_STATE__.requests.some((r) => r.endpoint === "extensions-remove"), null, { timeout: 10000 });
+    await page.waitForFunction(() => window.__E2E_STATE__.extensions.installed.length === 0, null, { timeout: 10000 });
+    const endpoints = await page.evaluate(() => window.__E2E__.endpoints());
+    assert.ok(endpoints.includes("extensions-install"));
+    assert.ok(endpoints.includes("extensions-remove"));
+    await page.close();
+  });
+
+  await scenario("hot reload reuses the injected style tag", async () => {
+    const page = await newPage();
+    await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
+    await page.waitForSelector(".dshfs-card", { timeout: 15000 });
+    const before = await page.evaluate(() => document.querySelectorAll("style[data-plugin-css]").length);
+    assert.equal(before, 1);
+    await page.evaluate(() => window.__E2E__.reloadClient());
+    await page.waitForFunction(() => document.querySelectorAll("style[data-plugin-css]").length === 1);
+    const after = await page.evaluate(() => {
+      const tag = document.querySelector("style[data-plugin-css]");
+      return { count: document.querySelectorAll("style[data-plugin-css]").length, length: tag?.textContent?.length ?? 0 };
+    });
+    assert.equal(after.count, 1);
+    assert.ok(after.length > 1000, "style content must still be present after reload");
+    await page.close();
+  });
+} finally {
+  await browser.close();
+  server.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+console.log(`OK: ${checks} e2e checks passed`);

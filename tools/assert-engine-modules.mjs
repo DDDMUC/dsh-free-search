@@ -28,14 +28,14 @@ check("the engine modules exist and are imported by the plugin", () => {
     assert.equal(fs.existsSync(new URL(`lib/engines/${file}`, root)), true, `missing lib/engines/${file}`);
   }
   for (const file of ["ddg.js", "bing.js", "exa.js", "keenable.js", "zhihu_global.js"]) {
-    assert.match(index, new RegExp(`from "\\./engines/${file}"`));
+    assert.match(index, new RegExp(`from ["']\\./engines/${file.replace(".", "\\.")}["']`));
   }
   for (const id of ["brave", "outcrawl", "tinyfish", "jina", "baidu", "kimi", "aliyun", "openai", "gemini", "claude"]) {
     assert.equal(meta.ALL_ENGINES.includes(id), false, `${id} must not stay in the core catalog`);
     assert.equal(fs.existsSync(new URL(`packages/${id}-engine/package.json`, root)), true, `missing ${id} extension package`);
     assert.equal(fs.existsSync(new URL(`packages/${id}-engine/lib/${id}.js`, root)), true, `missing ${id} extension entry`);
   }
-  assert.equal(/from "\.\/engines\/(?:free|keyed|cn|zhihu|model)\.js"/.test(index), false, "index still imports a family module");
+  assert.equal(/from ["']\.\/engines\/(?:free|keyed|cn|zhihu|model)\.js["']/.test(index), false, "index still imports a family module");
 });
 
 check("engine implementations no longer live in index.js", () => {
@@ -60,12 +60,15 @@ check("the catalog covers every wired engine", () => {
 });
 
 check("index never touches engine-private names", () => {
+  const codeOnly = index
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
   const declared = new Set();
-  for (const m of index.matchAll(/^(?:export )?(?:async )?(?:const|let|function|class) ([A-Za-z0-9_$]+)/gm)) declared.add(m[1]);
-  for (const m of index.matchAll(/import \{([^}]+)\} from/gm)) {
+  for (const m of codeOnly.matchAll(/^(?:export )?(?:async )?(?:const|let|function|class) ([A-Za-z0-9_$]+)/gm)) declared.add(m[1]);
+  for (const m of codeOnly.matchAll(/import \{([^}]+)\} from/gm)) {
     for (const name of m[1].split(",")) declared.add(name.trim());
   }
-  for (const m of index.matchAll(/export \{([^}]+)\} from/gm)) {
+  for (const m of codeOnly.matchAll(/export \{([^}]+)\} from/gm)) {
     for (const name of m[1].split(",")) declared.add(name.trim());
   }
   const dir = new URL("lib/engines/", root);
@@ -75,7 +78,7 @@ check("index never touches engine-private names", () => {
     for (const m of source.matchAll(/^(?:export )?(?:async )?(?:const|let|function|class) ([A-Za-z0-9_$]+)/gm)) {
       const name = m[1];
       if (declared.has(name)) continue;
-      if (new RegExp(`\\b${name}\\b`).test(index)) leaked.push(name);
+      if (new RegExp(`\\b${name}\\b`).test(codeOnly)) leaked.push(name);
     }
   }
   assert.deepEqual(leaked, [], `index references engine-private names: ${leaked.join(", ")}`);
