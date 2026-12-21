@@ -8,7 +8,7 @@ npm run test:e2e  # Playwright 离线浏览器 E2E（需 Chromium）
 npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 ```
 
-当前全量：**177 个脚本，2415 项检查**（1.4.0）。
+当前全量：**177 个脚本，2415 项检查**（1.4.1）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发约 4，可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
