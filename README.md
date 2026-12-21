@@ -1,6 +1,7 @@
 # dsh-free-search
 
 [![ci](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml/badge.svg)](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml)
+[![MITNC verified](https://mitncpulse.dev/badges/1334384058.svg)](https://mitncpulse.dev/#repo/DDDMUC/dsh-free-search)
 
 **DeepSeek Harness 的多引擎网页搜索与抓取插件：免 key 免费引擎开箱即可用，也支持可选扩展引擎、学术检索和独立 MCP server。**
 **Multi-engine web search and fetching for DeepSeek Harness: keyless engines work out of the box, with optional keyed extensions, academic search and a standalone MCP server.**
