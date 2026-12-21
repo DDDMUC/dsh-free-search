@@ -1,6 +1,7 @@
 # dsh-free-search
 
 [![ci](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml/badge.svg)](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml)
+[![contributors](https://img.shields.io/github/contributors/DDDMUC/dsh-free-search.svg)](https://github.com/DDDMUC/dsh-free-search/graphs/contributors)
 [![MITNC verified](https://mitncpulse.dev/badges/1334384058.svg)](https://mitncpulse.dev/#repo/DDDMUC/dsh-free-search)
 
 **DeepSeek Harness 的多引擎网页搜索与抓取插件：免 key 免费引擎开箱即可用，也支持可选扩展引擎、学术检索和独立 MCP server。**
@@ -247,6 +248,10 @@ A missing key for one extension only fails that engine. Model-built-in search ex
 - Sources: `src/client/` and `src/server/` build `lib/client.js` and `lib/index.js` via `npm run build`.
 
 [![dshq](https://raw.githubusercontent.com/DDDMUC/dsh-free-search/gh-pages/dshq.svg)](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml)
+
+## 贡献者 / Contributors
+
+[![Contributors](https://contrib.rocks/image?repo=DDDMUC/dsh-free-search)](https://github.com/DDDMUC/dsh-free-search/graphs/contributors)
 
 ## License
 
