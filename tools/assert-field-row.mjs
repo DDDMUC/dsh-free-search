@@ -32,4 +32,23 @@ check("密钥存储仍是单行，两处一致", () => {
   assert.ok(before.includes('className: "dshfs-fieldRow"'), "keyStorage uses fieldRow");
 });
 
+check("深度研究三项设置同属一行 multiGrid，而不是三段 field", () => {
+  const start = client.indexOf('className: "dshfs-multiGrid dshfs-researchGrid"');
+  assert.ok(start > 0, "research settings row container is missing");
+  const lastLabel = client.indexOf("t.deepResearchReportDirLabel", start);
+  assert.ok(lastLabel > start, "report dir label should follow the row start");
+  const block = client.slice(start, lastLabel + 200);
+  assert.equal((block.match(/className: "dshfs-cell/g) || []).length, 3, "three cells in the row");
+  assert.ok(block.includes("t.deepResearchTimeoutLabel"), "timeout field sits in the row");
+  assert.ok(block.includes("t.deepResearchSubagentsLabel"), "subagents field sits in the row");
+  assert.ok(block.includes('className: "dshfs-cell dshfs-cellWide"'), "report dir cell expands");
+  assert.equal(block.includes('className: "dshfs-field"'), false, "no stacked field left in the row");
+});
+
+check("深度研究行样式：目录列吃掉剩余宽度、窄屏可折行", () => {
+  assert.match(client, /\.dshfs-researchGrid\{align-items:stretch\}/);
+  assert.match(client, /\.dshfs-researchGrid>\.dshfs-cell\{justify-content:space-between\}/);
+  assert.match(client, /\.dshfs-researchGrid>\.dshfs-cellWide\{flex:1 1 240px;max-width:none\}/);
+});
+
 console.log(`OK: ${checks} one-row layout checks passed`);

@@ -137,6 +137,10 @@ const css = [
   ".dshfs-multiGrid{display:flex;flex-direction:row;gap:12px;flex-wrap:wrap;align-items:flex-start}",
   ".dshfs-multiGrid>.dshfs-cell{display:flex;flex-direction:column;gap:6px;flex:1 1 140px;min-width:0;max-width:200px}",
   ".dshfs-multiGrid .dshfs-ttl{width:100%}",
+  // 深度研究三项同一行：前两项定宽，报告目录占满剩余空间；标签换行时输入框仍底部对齐。
+  ".dshfs-researchGrid{align-items:stretch}",
+  ".dshfs-researchGrid>.dshfs-cell{justify-content:space-between}",
+  ".dshfs-researchGrid>.dshfs-cellWide{flex:1 1 240px;max-width:none}",
   ".dshfs-fieldRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}",
   ".dshfs-fieldRow>.dshfs-dd{width:auto;flex:0 1 220px;min-width:140px}",
   ".dshfs-hint{color:#6e6e73;margin:0;font-size:13px;line-height:1.4}",

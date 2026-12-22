@@ -3797,67 +3797,73 @@ react_jsx_runtime.jsxs("div", {
                             className: "dshfs-extGroupTitle",
                             children: t.extResearchSettings,
                           }),
+                          // 三个参数同属一次研究配置，横排一行；报告目录吃掉剩余宽度，窄屏自动折行。
                           react_jsx_runtime.jsxs("div", {
-                            className: "dshfs-field",
+                            className: "dshfs-multiGrid dshfs-researchGrid",
                             children: [
-                              react_jsx_runtime.jsx("div", {
-                                className: "dshfs-label",
-                                children: react_jsx_runtime.jsx(HintCard, {
-                                  text: t.deepResearchTimeoutHint,
-                                  children: t.deepResearchTimeoutLabel,
-                                }),
-                              }),
-                              react_jsx_runtime.jsx("input", {
-                                className: "dshfs-input",
-                                type: "number",
-                                min: 0,
-                                max: 86400,
-                                value: deepResearchTimeoutSec,
-                                disabled: !ready || saving,
-                                onChange: (e) => { setDeepResearchTimeoutSec(e.target.value); setDirty(true); setFailed(false); setSaveError(""); },
-                              }),
-                            ],
-                          }),
-                          react_jsx_runtime.jsxs("div", {
-                            className: "dshfs-field",
-                            children: [
-                              react_jsx_runtime.jsx("div", {
-                                className: "dshfs-label",
-                                children: react_jsx_runtime.jsx(HintCard, {
-                                  text: t.deepResearchSubagentsHint,
-                                  children: t.deepResearchSubagentsLabel,
-                                }),
-                              }),
-                              react_jsx_runtime.jsx("input", {
-                                className: "dshfs-input",
-                                type: "number",
-                                min: 0,
-                                max: 8,
-                                value: deepResearchSubagents,
-                                disabled: !ready || saving,
-                                onChange: (e) => { setDeepResearchSubagents(e.target.value); setDirty(true); setFailed(false); setSaveError(""); },
-                              }),
-                            ],
-                          }),
-                          react_jsx_runtime.jsxs("div", {
-                            className: "dshfs-field",
-                            children: [
-                              react_jsx_runtime.jsx("div", {
-                                className: "dshfs-label",
-                                children: react_jsx_runtime.jsx(HintCard, {
-                                  text: t.deepResearchReportDirHint,
-                                  children: t.deepResearchReportDirLabel,
-                                }),
-                              }),
-                              react_jsx_runtime.jsx("input", {
-                                className: "dshfs-input",
-                                type: "text",
-                                placeholder: "~/.dsh/free-search-reports",
-                                value: deepResearchReportDir,
-                                spellCheck: false,
-                                disabled: !ready || saving,
-                                onChange: (e) => { setDeepResearchReportDir(e.target.value); setDirty(true); setFailed(false); setSaveError(""); },
-                              }),
+                              react_jsx_runtime.jsxs("div", {
+                                className: "dshfs-cell",
+                                children: [
+                                  react_jsx_runtime.jsx("div", {
+                                    className: "dshfs-label",
+                                    children: react_jsx_runtime.jsx(HintCard, {
+                                      text: t.deepResearchTimeoutHint,
+                                      children: t.deepResearchTimeoutLabel,
+                                    }),
+                                  }),
+                                  react_jsx_runtime.jsx("input", {
+                                    className: "dshfs-input",
+                                    type: "number",
+                                    min: 0,
+                                    max: 86400,
+                                    value: deepResearchTimeoutSec,
+                                    disabled: !ready || saving,
+                                    onChange: (e) => { setDeepResearchTimeoutSec(e.target.value); setDirty(true); setFailed(false); setSaveError(""); },
+                                  }),
+                                ],
+                              }, "timeout"),
+                              react_jsx_runtime.jsxs("div", {
+                                className: "dshfs-cell",
+                                children: [
+                                  react_jsx_runtime.jsx("div", {
+                                    className: "dshfs-label",
+                                    children: react_jsx_runtime.jsx(HintCard, {
+                                      text: t.deepResearchSubagentsHint,
+                                      children: t.deepResearchSubagentsLabel,
+                                    }),
+                                  }),
+                                  react_jsx_runtime.jsx("input", {
+                                    className: "dshfs-input",
+                                    type: "number",
+                                    min: 0,
+                                    max: 8,
+                                    value: deepResearchSubagents,
+                                    disabled: !ready || saving,
+                                    onChange: (e) => { setDeepResearchSubagents(e.target.value); setDirty(true); setFailed(false); setSaveError(""); },
+                                  }),
+                                ],
+                              }, "subagents"),
+                              react_jsx_runtime.jsxs("div", {
+                                className: "dshfs-cell dshfs-cellWide",
+                                children: [
+                                  react_jsx_runtime.jsx("div", {
+                                    className: "dshfs-label",
+                                    children: react_jsx_runtime.jsx(HintCard, {
+                                      text: t.deepResearchReportDirHint,
+                                      children: t.deepResearchReportDirLabel,
+                                    }),
+                                  }),
+                                  react_jsx_runtime.jsx("input", {
+                                    className: "dshfs-input",
+                                    type: "text",
+                                    placeholder: "~/.dsh/free-search-reports",
+                                    value: deepResearchReportDir,
+                                    spellCheck: false,
+                                    disabled: !ready || saving,
+                                    onChange: (e) => { setDeepResearchReportDir(e.target.value); setDirty(true); setFailed(false); setSaveError(""); },
+                                  }),
+                                ],
+                              }, "reportDir"),
                             ],
                           }),
                         ],
