@@ -28,6 +28,10 @@ function FreeSearchCard(props) {
   const bodyRef = react.useRef(null);
   const railRef = react.useRef(null);
   const footerRef = react.useRef(null);
+  // 程序化跳转期间暂停滚动监听高亮，避免长距离滚动时反复重渲染整张设置卡。
+  const scrollJumpRef = react.useRef({ until: 0 });
+  // 点击目录已经发起跳转后，hashchange 不再重复滚一次（否则动画会被重启）。
+  const navIntentRef = react.useRef({ id: "", until: 0 });
   const [state, setState] = react.useState({ status: "loading" });
   const [provider, setProvider] = react.useState("bing");
   const [sidebarEntry, setSidebarEntry] = react.useState(true);
@@ -1439,6 +1443,51 @@ function FreeSearchCard(props) {
     };
   }, [open, pageMode, state.status]);
 
+  // 分区跳转：用固定短时长的 rAF 动画代替浏览器长距离 smooth scroll（9000px 会滑近 2 秒），
+  // 并在动画期间暂停滚动高亮更新；点击已经发起跳转时 hashchange 不重复滚动。
+  const scrollToSection = (section, id = "", align = "start") => {
+    if (!section || typeof window === "undefined") return;
+    const scroller = findScrollParent(bodyRef.current);
+    const current = scroller ? scroller.scrollTop : window.scrollY;
+    const scrollerTop = scroller ? scroller.getBoundingClientRect().top : 0;
+    const viewport = scroller ? scroller.clientHeight : window.innerHeight;
+    const max = scroller
+      ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+      : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const rect = section.getBoundingClientRect();
+    const centerOffset = align === "center" ? Math.max(0, (viewport - rect.height) / 2) : 0;
+    const raw = rect.top - scrollerTop + current - centerOffset;
+    const target = Math.max(0, Math.min(max, Math.round(raw)));
+    const apply = (top) => {
+      if (scroller) scroller.scrollTop = top;
+      else window.scrollTo(0, top);
+    };
+    let reduced = false;
+    try {
+      reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+    } catch {}
+    const distance = Math.abs(target - current);
+    if (distance < 2 || reduced) {
+      apply(target);
+      scrollJumpRef.current = { until: 0 };
+      return;
+    }
+    const duration = Math.min(320, Math.max(160, Math.round(Math.sqrt(distance) * 3.2)));
+    const started = typeof performance !== "undefined" ? performance.now() : Date.now();
+    scrollJumpRef.current = { until: Date.now() + duration + 80 };
+    const ease = (t) => 1 - Math.pow(1 - t, 3);
+    const step = (now) => {
+      const progress = Math.min(1, (now - started) / duration);
+      apply(Math.round(current + (target - current) * ease(progress)));
+      if (progress < 1) {
+        requestAnimationFrame(step);
+      } else {
+        scrollJumpRef.current = { until: 0 };
+      }
+    };
+    requestAnimationFrame(step);
+  };
+
   // 分区链接：地址栏里出现 #/panel/dsh-free-search/<分区>（或旧插件页 …/plugins/dsh-free-search/<分区>）就滚过去。
   // 本插件**只读不写** URL —— 地址栏的唯一写者是 dsh-url-router，写这里会跟它抢。
   react.useEffect(() => {
@@ -1446,11 +1495,18 @@ function FreeSearchCard(props) {
     const apply = () => {
       const id = sectionIdFromHash();
       if (!id || !NAV_ITEMS.some((entry) => entry.id === id)) return;
+      const intent = navIntentRef.current;
+      if (intent.id === id && Date.now() < intent.until) {
+        // 点击目录时已经滚动过了，hashchange 只同步高亮，不重启滚动动画。
+        navIntentRef.current = { id: "", until: 0 };
+        setRailActive(id);
+        return;
+      }
       const node = document.querySelector(`[data-dsh-section="${id}"]`)
         || (NAV_ITEMS.find((entry) => entry.id === id) ? document.getElementById(NAV_ITEMS.find((entry) => entry.id === id).anchor) : null);
-      if (!node || typeof node.scrollIntoView !== "function") return;
+      if (!node) return;
       setRailActive(id);
-      node.scrollIntoView({ behavior: "smooth", block: "start" });
+      scrollToSection(node, id);
     };
     apply();
     window.addEventListener("hashchange", apply);
@@ -1464,6 +1520,8 @@ function FreeSearchCard(props) {
     const target = scroller ?? (typeof window === "undefined" ? null : window);
     if (!target) return undefined;
     const compute = () => {
+      // 点击目录触发的程序化滚动期间不按中间位置反复切换高亮，避免整页重渲染造成卡顿。
+      if (Date.now() < scrollJumpRef.current.until) return;
       const viewportHeight = scroller ? scroller.clientHeight : window.innerHeight;
       // "At the bottom" 必须建立在"这个容器真的能滚"之上。原来只看 scrollTop + clientHeight
       // >= scrollHeight - 8：一旦 findScrollParent 挑中一个不滚动的祖先（scrollHeight ===
@@ -1540,8 +1598,9 @@ function FreeSearchCard(props) {
     const item = NAV_ITEMS.find((entry) => entry.id === id);
     const section = item && typeof document !== "undefined" ? document.getElementById(item.anchor) : null;
     if (!section) return;
+    navIntentRef.current = { id, until: Date.now() + 900 };
     setRailActive(id);
-    section.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollToSection(section, id);
   };
   // #102：页 1/2/3 内置英/中/俄、页 4 起自定义；当前页即注入内容。
   // 每段三页内置：页 1 英文、页 2 中文、页 3 俄语；页 4 起是用户页。
@@ -2388,8 +2447,9 @@ function FreeSearchCard(props) {
                       if (!target) return;
                       const focusTarget = document.getElementById("dshfs-keyfailover-switch");
                       if (focusTarget) focusTarget.focus({ preventScroll: true });
+                      navIntentRef.current = { id: "fallback", until: Date.now() + 900 };
                       setRailActive("fallback");
-                      target.scrollIntoView({ behavior: "smooth", block: "center" });
+                      scrollToSection(target, "fallback", "center");
                     },
                     children: [
                       react_jsx_runtime.jsx("span", { className: "dshfs-statLabel", children: t.overviewFailover }),
