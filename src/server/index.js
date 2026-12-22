@@ -46,6 +46,7 @@ import { createCooldownStore, cooldownDelayFor, isRegionLocked, keyCooldownId, D
 import { stripLoneSurrogates, truncateText, sanitizeSource, sanitizeSources, sanitizeSearchResult, sanitizeError } from "../../lib/safe_text.js";
 import { rememberSecret, redactSecrets, environmentSecrets } from "../../lib/redact.js";
 import { buildDoctorReport, detectDshVersion } from "../../lib/doctor.js";
+import { recordInstallState } from "../../lib/install_state.js";
 import { fileURLToPath } from "node:url";
 import { searchAgy, agyAvailable } from "../../lib/agy.js";
 import { DDG_HTML_URL, DDG_LITE_URL, BING_URL, TAVILY_URL, FIRECRAWL_URL, FIRECRAWL_KEYLESS_COOLDOWN_MS, firecrawlKeylessBlock, proxyFingerprint, PARALLEL_URL, PARALLEL_MCP_URL, PARALLEL_USER_AGENT, KEENABLE_URL, KEENABLE_MCP_URL, SERPBASE_URL, SERPLY_URL, YOUCOM_URL, YOUCOM_FREE_URL, YOUCOM_KEYS_LINK, DOUBAO_SEARCH_URL, ZHIHU_MCP_URL, USER_AGENT, ACCEPT_LANG, activeAcceptLanguage, LANG_PROFILES, MARKET_TO_LANG, TIME_RANGES, DAYS_BY_RANGE, KEENABLE_REL, SEARXNG_TIME, isoDaysAgo, parseTimeRange, approximateTimeRange, decodeEntities, SNIPPET_NOISE, cleanSnippet, SNIPPET_MAX_BY_ENGINE, snippetCap, stripTags, extractDdgUrl, uniqueSources, fetchHtml, fetchHtmlWithRetry, SEARXNG_INSTANCES, ANYSEARCH_URL, EXA_MCP_URL, activeOutputLanguage, isFirecrawlKeylessRefusal, isFirecrawlKeylessBlocked, splitApiKeys, markFirecrawlKeylessBlocked, acceptLanguageFor, setActiveAcceptLanguage, searchLanguage, configLanguage, outputLanguage, setActiveOutputLanguage, getActiveOutputLanguage, stripZhihuTracking } from "../../lib/engines/shared.js";
@@ -384,6 +385,12 @@ function apply(ctx, config) {
   const toolEnabled = (id) => !normalizeDisabledTools(current().disabledTools).includes(id);
   const toolbox = createToolbox({ isOn: () => current().toolbox === true });
   const logger = ctx.logger;
+  // 本地首次安装/首次运行标记（只写 DSH_HOME，不上报任何地方）。
+  // 老版本升级上来的用户没有这个标记，用已有状态/迁移标记兜底判为老用户。
+  const installState = recordInstallState({
+    version: PACKAGE_VERSION,
+    legacyEvidence: () => Boolean(current().legacyYamlMigrated),
+  });
   // 诊断：每个引擎为什么不可用、冷却还剩多久。全部是本地事实，不发网络请求。
   const doctorReport = async ({ redact = false } = {}) => {
     const cfg = current();
@@ -1647,6 +1654,7 @@ function apply(ctx, config) {
         {
           installed: externalEngineStatus,
           failures: externalDiscoveryFailures,
+          installState: () => installState,
           researchInstalled: () => researchState.providers,
           researchFailures: () => researchState.failures,
           // 装进「这一份插件所在的那个 profile」——多 profile 时别的都不算数。
