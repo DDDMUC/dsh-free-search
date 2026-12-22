@@ -3575,50 +3575,6 @@ react_jsx_runtime.jsxs("div", {
                           react_jsx_runtime.jsx(HintCard, { text: t.keylessFirstHint, children: t.keylessFirstLabel }),
                         ],
                       }),
-                      react_jsx_runtime.jsxs("div", {
-                        style: { marginTop: "8px", display: "grid", gap: "6px" },
-                        children: [
-                          react_jsx_runtime.jsx("div", {
-                            className: "dshfs-label",
-                            children: react_jsx_runtime.jsx(HintCard, { text: t.engineAccessHint, children: t.engineAccessTitle }),
-                          }),
-                          DUAL_TIER_ENGINE_IDS.map((id) =>
-                            react_jsx_runtime.jsxs("label", {
-                              style: { display: "flex", alignItems: "center", gap: "8px" },
-                              children: [
-                                react_jsx_runtime.jsx("span", { style: { minWidth: "96px", fontSize: "12px" }, children: engineLabel(catalogEngine(id), activeUiLocale) ?? id }),
-                                react_jsx_runtime.jsx(Dropdown, {
-                                  value: engineAccessPolicy[id] ?? "",
-                                  disabled: !ready || saving,
-                                  "aria-label": `${t.engineAccessTitle} · ${id}`,
-                                  onChange: (e) => {
-                                    const value = e.target.value;
-                                    setEngineAccessPolicy((prev) => {
-                                      const next = { ...prev };
-                                      if (value === "") delete next[id];
-                                      else next[id] = value;
-                                      return next;
-                                    });
-                                    setDirty(true);
-                                    setFailed(false);
-                                    setSaveError("");
-                                  },
-                                  children: [
-                                    react_jsx_runtime.jsx("option", { value: "", children: t.engineAccessInherit }, "inherit"),
-                                    react_jsx_runtime.jsx("option", { value: "keylessOnly", children: t.engineAccessKeylessOnly }, "keylessOnly"),
-                                    react_jsx_runtime.jsx("option", { value: "keylessFirst", children: t.engineAccessKeylessFirst }, "keylessFirst"),
-                                    react_jsx_runtime.jsx("option", { value: "authFirst", children: t.engineAccessAuthFirst }, "authFirst"),
-                                    react_jsx_runtime.jsx("option", { value: "authOnly", children: t.engineAccessAuthOnly }, "authOnly"),
-                                  ],
-                                }),
-                                engineAccessPolicy[id] === "authOnly" && !hasConfiguredKey(id)
-                                  ? react_jsx_runtime.jsx("span", { style: { color: "#ff9500", fontSize: "12px" }, children: t.engineAccessNoKey }, "warn")
-                                  : null,
-                              ],
-                            }, id)
-                          ),
-                        ],
-                      }),
                       react_jsx_runtime.jsxs("label", {
                         className: "dshfs-platform",
                         children: [
@@ -3660,6 +3616,80 @@ react_jsx_runtime.jsxs("div", {
                     ],
 }),
                 ],
+              }),
+              // 按引擎的访问策略：从开关胶囊行里拆出来，独立卡片；宽屏两列，窄屏单列。
+              react_jsx_runtime.jsx("div", {
+                className: "dshfs-field",
+                children: react_jsx_runtime.jsxs("div", {
+                  className: "dshfs-accessPolicy",
+                  children: [
+                    react_jsx_runtime.jsx("div", {
+                      className: "dshfs-accessPolicyHead",
+                      children: react_jsx_runtime.jsx("div", {
+                        className: "dshfs-label",
+                        children: react_jsx_runtime.jsx(HintCard, { text: t.engineAccessHint, children: t.engineAccessTitle }),
+                      }),
+                    }),
+                    react_jsx_runtime.jsx("div", {
+                      className: "dshfs-accessPolicyGrid",
+                      children: DUAL_TIER_ENGINE_IDS.map((id) => {
+                        const mode = engineAccessPolicy[id] ?? "";
+                        const warn = mode === "authOnly" && !hasConfiguredKey(id);
+                        return react_jsx_runtime.jsxs("div", {
+                          className:
+                            "dshfs-accessPolicyRow"
+                            + (mode ? " dshfs-accessPolicyRowSet" : "")
+                            + (warn ? " dshfs-accessPolicyRowWarn" : ""),
+                          children: [
+                            react_jsx_runtime.jsxs("div", {
+                              className: "dshfs-accessPolicyMain",
+                              children: [
+                                react_jsx_runtime.jsxs("span", {
+                                  className: "dshfs-accessPolicyName",
+                                  children: [
+                                    react_jsx_runtime.jsx("span", { className: "dshfs-accessPolicyDot", "aria-hidden": "true" }),
+                                    react_jsx_runtime.jsx("span", {
+                                      className: "dshfs-accessPolicyEngine",
+                                      children: engineLabel(catalogEngine(id), activeUiLocale) ?? id,
+                                    }),
+                                  ],
+                                }),
+                                react_jsx_runtime.jsx(Dropdown, {
+                                  className: "dshfs-accessPolicySelect",
+                                  value: mode,
+                                  disabled: !ready || saving,
+                                  "aria-label": `${t.engineAccessTitle} · ${id}`,
+                                  onChange: (e) => {
+                                    const value = e.target.value;
+                                    setEngineAccessPolicy((prev) => {
+                                      const next = { ...prev };
+                                      if (value === "") delete next[id];
+                                      else next[id] = value;
+                                      return next;
+                                    });
+                                    setDirty(true);
+                                    setFailed(false);
+                                    setSaveError("");
+                                  },
+                                  children: [
+                                    react_jsx_runtime.jsx("option", { value: "", children: t.engineAccessInherit }, "inherit"),
+                                    react_jsx_runtime.jsx("option", { value: "keylessOnly", children: t.engineAccessKeylessOnly }, "keylessOnly"),
+                                    react_jsx_runtime.jsx("option", { value: "keylessFirst", children: t.engineAccessKeylessFirst }, "keylessFirst"),
+                                    react_jsx_runtime.jsx("option", { value: "authFirst", children: t.engineAccessAuthFirst }, "authFirst"),
+                                    react_jsx_runtime.jsx("option", { value: "authOnly", children: t.engineAccessAuthOnly }, "authOnly"),
+                                  ],
+                                }),
+                              ],
+                            }),
+                            warn
+                              ? react_jsx_runtime.jsx("span", { className: "dshfs-accessPolicyWarn", children: t.engineAccessNoKey })
+                              : null,
+                          ],
+                        }, id);
+                      }),
+                    }),
+                  ],
+                }),
               }),
               // 扩展包：最底下一个分区。装/勾都在这里，默认不勾。
               react_jsx_runtime.jsxs("div", {

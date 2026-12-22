@@ -67,4 +67,16 @@ check("the three global toggles share one row", () => {
   }
 });
 
+check("the per-engine access policy sits in its own card below the toggle row", () => {
+  const togglesAt = client.indexOf('className: "dshfs-toggles"');
+  const policyAt = client.indexOf('className: "dshfs-accessPolicy"');
+  const titleAt = client.indexOf("t.engineAccessTitle");
+  assert.ok(togglesAt > 0 && policyAt > 0 && titleAt > policyAt, "policy card must come after the toggles");
+  const between = client.slice(togglesAt, policyAt);
+  assert.equal(between.includes("t.engineAccessTitle"), false, "policy must not be nested inside the toggle row");
+  assert.match(client, /\.dshfs-accessPolicyGrid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:8px\}/);
+  assert.match(client, /@media \(max-width:640px\)\{\.dshfs-accessPolicyGrid\{grid-template-columns:1fr\}\}/);
+  assert.match(client, /\.dshfs-accessPolicySelect\{width:148px;flex:none\}/);
+});
+
 console.log(`OK: ${checks} settings order checks passed`);

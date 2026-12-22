@@ -185,6 +185,28 @@ const css = [
   "@media (prefers-color-scheme: dark){.dshfs-extGroupTitle,.dshfs-extProgress,.dshfs-extProgressLine{color:#a1a1a6}.dshfs-extRow{border-color:rgba(255,255,255,.09);background:rgba(255,255,255,.03)}}",
   // 三个全局开关同处一行；窄屏自动折行。
   ".dshfs-toggles{display:flex;gap:8px;flex-wrap:wrap;align-items:center}",
+  // 按引擎的访问策略：独立卡片 + 两列引擎行；覆盖全局策略的行用蓝点标记。
+  ".dshfs-accessPolicy{display:flex;flex-direction:column;gap:10px;max-width:760px;padding:12px;border:1px solid rgba(0,0,0,.08);border-radius:14px;background:rgba(0,0,0,.018);box-sizing:border-box}",
+  ".dshfs-accessPolicyHead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}",
+  ".dshfs-accessPolicyGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}",
+  ".dshfs-accessPolicyRow{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px 10px;border:1px solid rgba(0,0,0,.07);border-radius:11px;background:rgba(255,255,255,.72);transition:border-color 140ms,background 140ms,box-shadow 140ms}",
+  ".dshfs-accessPolicyRow:hover{border-color:rgba(0,113,227,.24);background:#fff;box-shadow:0 2px 8px rgba(40,60,120,.06)}",
+  ".dshfs-accessPolicyRowSet{border-color:rgba(0,113,227,.26);background:rgba(0,113,227,.045)}",
+  ".dshfs-accessPolicyRowSet:hover{border-color:rgba(0,113,227,.4);background:rgba(0,113,227,.07)}",
+  ".dshfs-accessPolicyRowWarn{border-color:rgba(255,149,0,.38);background:rgba(255,149,0,.055)}",
+  ".dshfs-accessPolicyRowWarn:hover{border-color:rgba(255,149,0,.55);background:rgba(255,149,0,.08)}",
+  ".dshfs-accessPolicyMain{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}",
+  ".dshfs-accessPolicyName{display:flex;align-items:center;gap:7px;min-width:0;flex:1;font-size:13px;font-weight:600;line-height:1.3}",
+  ".dshfs-accessPolicyDot{flex:none;width:6px;height:6px;border-radius:50%;background:rgba(0,0,0,.16);transition:background 140ms}",
+  ".dshfs-accessPolicyRowSet .dshfs-accessPolicyDot{background:#0071e3}",
+  ".dshfs-accessPolicyRowWarn .dshfs-accessPolicyDot{background:#ff9500}",
+  ".dshfs-accessPolicyEngine{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+  ".dshfs-accessPolicySelect{width:148px;flex:none}",
+  ".dshfs-accessPolicySelect .dshfs-ddButton{height:32px;padding:0 10px;font-size:12.5px;border-radius:9px}",
+  ".dshfs-accessPolicyWarn{font-size:11.5px;line-height:1.35;color:#b25000}",
+  "@media (max-width:640px){.dshfs-accessPolicyGrid{grid-template-columns:1fr}}",
+  "@media (prefers-color-scheme: dark){.dshfs-accessPolicy{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.025)}.dshfs-accessPolicyRow{border-color:rgba(255,255,255,.09);background:rgba(255,255,255,.035)}.dshfs-accessPolicyRow:hover{border-color:rgba(10,132,255,.45);background:rgba(255,255,255,.06);box-shadow:0 2px 8px rgba(0,0,0,.2)}.dshfs-accessPolicyRowSet{border-color:rgba(10,132,255,.45);background:rgba(10,132,255,.1)}.dshfs-accessPolicyRowSet:hover{border-color:rgba(10,132,255,.6);background:rgba(10,132,255,.14)}.dshfs-accessPolicyRowWarn{border-color:rgba(255,159,10,.5);background:rgba(255,159,10,.1)}.dshfs-accessPolicyRowWarn:hover{border-color:rgba(255,159,10,.65);background:rgba(255,159,10,.14)}.dshfs-accessPolicyDot{background:rgba(255,255,255,.25)}.dshfs-accessPolicyRowSet .dshfs-accessPolicyDot{background:#0a84ff}.dshfs-accessPolicyRowWarn .dshfs-accessPolicyDot{background:#ff9f0a}.dshfs-accessPolicyWarn{color:#ffb340}}",
+  "@media (prefers-reduced-motion: reduce){.dshfs-accessPolicyRow,.dshfs-accessPolicyDot{transition:none}}",
   ".dshfs-fallbackAdd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}",
   // 复选框做成可点的胶囊：原生 checkbox 的方块＋系统蓝勾在不同平台差异很大，
   // 一排 6-40 个排在一起显得杂。这里统一成 16px 圆角小方块＋胶囊容器。
