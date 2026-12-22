@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 const root = new URL("..", import.meta.url);
@@ -333,6 +334,174 @@ await check("engineEnd keeps the access tier in the finished record", async () =
     a.engineEnd(run4, "bing", { count: 3 });
     a.finish(run4, { result: { sources: [] } });
     assert.equal(a.snapshot("").latest.engines[0].accessMode, undefined, "an engine without tiers stays untagged");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// t-231：顺序契约（同 id 按 startedAt 合并）、id 契约（进程前缀 + 续号 + 重置不
+// 复用）与三种「进程还来不及写就结束」的落盘路径（flushSync / dispose / exit）。
+// ---------------------------------------------------------------------------
+const putLine = (record) => JSON.stringify({ op: "put", ...record });
+const parseLines = (file) =>
+  fs
+    .readFileSync(file, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+
+await check("a same-id record keeps the newer line's fields in either file order", async () => {
+  await withTempHome(async (_tmp, file) => {
+    const base = { id: "a1x2-9", sessionId: "s", ok: true };
+    const older = { ...base, query: "旧查询", startedAt: Date.now() - 1000, endedAt: Date.now() - 1000 };
+    const newer = { ...base, query: "新查询", startedAt: Date.now(), endedAt: Date.now(), version: "1.4.1" };
+
+    // 压缩写出的文件是「新→旧」：后出现的旧行不能覆盖前面的新行。
+    fs.writeFileSync(file, [putLine(newer), putLine(older)].join("\n") + "\n");
+    const a = await freshActivity();
+    let history = a.snapshot("").history;
+    assert.equal(history.length, 1, "the two lines are one record");
+    assert.equal(history[0].query, "新查询", "the newer startedAt wins");
+    assert.equal(history[0].version, "1.4.1", "and its extra fields survive");
+
+    // 反过来「旧→新」也一样，且旧行带的旧版本号不能盖掉新版本号。
+    fs.writeFileSync(file, [putLine({ ...older, version: "0.9.0" }), putLine(newer)].join("\n") + "\n");
+    const b = await freshActivity();
+    history = b.snapshot("").history;
+    assert.equal(history.length, 1);
+    assert.equal(history[0].query, "新查询");
+    assert.equal(history[0].version, "1.4.1", "the older version number does not win");
+  });
+});
+
+await check("entries come back newest-first by startedAt, not by file order", async () => {
+  await withTempHome(async (_tmp, file) => {
+    const rec = (id, offset) => putLine({ id, sessionId: "s", query: id, startedAt: Date.now() - offset, endedAt: Date.now() - offset, ok: true });
+    // 文件里的顺序故意打乱：读端只信 startedAt。
+    fs.writeFileSync(file, [rec("a1x2-30", 0), rec("a1x2-10", 2000), rec("a1x2-20", 1000)].join("\n") + "\n");
+    const a = await freshActivity();
+    assert.deepEqual(a.snapshot("").history.map((item) => item.id), ["a1x2-30", "a1x2-20", "a1x2-10"]);
+  });
+});
+
+await check("a new id carries the process prefix and continues after the largest on disk", async () => {
+  await withTempHome(async (_tmp, file) => {
+    fs.writeFileSync(file, [putLine({ ...entry(1), id: "a75" }), putLine({ ...entry(2), id: "a1x2-76" })].join("\n") + "\n");
+    const a = await freshActivity();
+    const run = a.begin({ query: "next" });
+    const prefix = `a${process.pid.toString(36)}-`;
+    assert.match(run.id, /^a[0-9a-z]+-\d+$/u, "the id has the tagged shape");
+    assert.ok(run.id.startsWith(prefix), `${run.id} carries the process prefix ${prefix}`);
+    assert.equal(run.id, `${prefix}77`, "it continues after the largest sequence on disk");
+    a.finish(run, { result: { sources: [] } });
+    await a.flush();
+  });
+});
+
+await check("resetForTests never hands out an id that is already on disk", async () => {
+  await withTempHome(async (_tmp, file) => {
+    fs.writeFileSync(file, [putLine({ ...entry(1), id: "a75" }), putLine({ ...entry(2), id: "a1x2-76" })].join("\n") + "\n");
+    const a = await freshActivity();
+    const issued = a.begin({ query: "issued" });
+    a.finish(issued, { result: { sources: [] } });
+    await a.flush();
+    const onDisk = new Set(parseLines(file).map((line) => line.id).filter(Boolean));
+    assert.ok(onDisk.has(issued.id), "the first id really is on disk");
+    a.resetForTests();
+    const after = a.begin({ query: "after reset" });
+    assert.equal(onDisk.has(after.id), false, `${after.id} must not reuse an id already on disk`);
+    assert.notEqual(after.id, issued.id);
+    a.finish(after, { result: { sources: [] } });
+    await a.flush();
+  });
+});
+
+await check("flushSync writes the pending record inside the coalescing window", async () => {
+  await withTempHome(async (_tmp, file) => {
+    const a = await freshActivity();
+    a.setPersistEnabled(true);
+    assert.equal(typeof a.flushSync, "function", "flushSync is exported");
+    const run = a.begin({ query: "flush now" });
+    a.finish(run, { result: { sources: [] } });
+    a.flushSync();
+    assert.ok(fs.existsSync(file), "the file exists right away");
+    assert.ok(parseLines(file).some((line) => line.id === run.id), "the record is on disk immediately");
+    // 定时器已被撤销：窗口过去之后不会再多出半行或别的坏行。
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    const later = parseLines(file);
+    assert.ok(later.every((line) => ["put", "patch", "drop"].includes(line.op)), "every line is intact");
+    assert.ok(later.some((line) => line.id === run.id), "the record is still there");
+  });
+});
+
+await check("flushSync converts a legacy whole-file JSON into NDJSON", async () => {
+  await withTempHome(async (_tmp, file) => {
+    fs.writeFileSync(file, JSON.stringify({ version: 1, entries: [entry(1), entry(2)] }));
+    const a = await freshActivity();
+    assert.equal(a.peekStore().legacy, true, "loading alone keeps the old format");
+    assert.equal(typeof a.flushSync, "function", "flushSync is exported");
+    a.flushSync();
+    const lines = parseLines(file);
+    assert.equal(lines.length, 2);
+    assert.ok(lines.every((line) => line.op === "put"), "every line is NDJSON");
+    assert.equal(a.peekStore().legacy, false, "the file is the new format now");
+  });
+});
+
+await check("dispose flushes the pending record", async () => {
+  // 插件卸载时进程还在：合批定时器会被撤销，攒着的行必须在这里同步落地。
+  await withTempHome(async (_tmp, file) => {
+    const index = await import(new URL("lib/index.js", root).href);
+    // 不带 ?t= 导入：与 index.js 内部用的是同一个活动记录实例。
+    const activity = await import(activityUrl);
+    activity.setPersistEnabled(true);
+    const disposers = new Map();
+    const ctx = {
+      logger: { info() {}, warn() {} },
+      get() {
+        return undefined;
+      },
+      inject() {},
+      web: { registerSearchProvider() {}, registerFetchProvider() {} },
+      effect(fn, label) {
+        const dispose = fn();
+        if (typeof dispose === "function") disposers.set(String(label ?? ""), dispose);
+      },
+    };
+    // 固定默认引擎：否则 apply 会去探测出口地区，测试要等几个网络超时。
+    const savedDefault = process.env.DSH_FREE_SEARCH_DEFAULT;
+    process.env.DSH_FREE_SEARCH_DEFAULT = "bing";
+    try {
+      index.apply(ctx, { provider: "bing", cache: false });
+    } finally {
+      if (savedDefault === undefined) delete process.env.DSH_FREE_SEARCH_DEFAULT;
+      else process.env.DSH_FREE_SEARCH_DEFAULT = savedDefault;
+    }
+    const flushDisposer = [...disposers.entries()].find(([label]) => label.includes("flush activity writes on dispose"))?.[1];
+    assert.equal(typeof flushDisposer, "function", "apply registers a flush-on-dispose effect");
+    const run = activity.begin({ query: "dispose-flush" });
+    activity.finish(run, { result: { sources: [] } });
+    assert.equal(fs.existsSync(file) && fs.readFileSync(file, "utf8").includes(run.id), false, "nothing is written inside the window");
+    flushDisposer();
+    assert.ok(fs.readFileSync(file, "utf8").includes(run.id), "the record landed on dispose");
+  });
+});
+
+await check("process exit flushes the pending record", async () => {
+  await withTempHome(async (tmp, file) => {
+    const script = [
+      `import { begin, finish } from ${JSON.stringify(activityUrl)};`,
+      'const run = begin({ query: "exit-flush" });',
+      "finish(run, { result: { sources: [] } });",
+      // 不等 250ms 合批窗口，直接退出：只剩 exit 钩子能写。
+      "process.exit(0);",
+    ].join("\n");
+    const env = { ...process.env, DSH_HOME: tmp };
+    // run-assertions 给所有断言进程设了这个变量；子进程要真的落盘。
+    delete env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST;
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], { env, stdio: "inherit" });
+    assert.equal(child.status, 0, "the child exits cleanly");
+    assert.equal(fs.existsSync(file), true, "the child wrote the file at exit");
+    assert.ok(parseLines(file).some((line) => line.query === "exit-flush"), "the record written at exit is in the file");
   });
 });
 
