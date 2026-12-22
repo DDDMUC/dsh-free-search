@@ -675,6 +675,24 @@ await check("the whitelist groups every engine by credential tier", async () => 
   } finally { await r.close(); }
 });
 
+await check("engine pills keep distinct short names for same-brand engines", async () => {
+  for (const active of ["zh", "en"]) {
+    const f = fixture({ active, value: { allowedEngines: ALL_ENGINES } });
+    const r = await render(f);
+    try {
+      const names = r.card.root
+        .findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-pillName")
+        .map((n) => nodeText(n));
+      assert.equal(new Set(names).size, names.length, `duplicate pill labels in ${active}: ${names.join(", ")}`);
+      const zhihu = names.filter((name) => /zhihu|知乎/i.test(name));
+      assert.equal(zhihu.length, 2, `two Zhihu engines must be shown: ${names.join(", ")}`);
+      assert.notEqual(zhihu[0], zhihu[1], "Zhihu web/site engines need distinct pill labels");
+    } finally {
+      await r.close();
+    }
+  }
+});
+
 await check("an installed external engine joins the keyed group with an EXT badge", async () => {
   // The harness' extensions endpoint is stubbed to return one installed engine.
   const f = fixture({ value: { allowedEngines: ["bing", "exa", "webz"] }, extensions: [{ id: "webz", label: { zh: "Webz.io 新闻", en: "Webz.io News" }, requiresKey: ["WEBZ_API_TOKEN"], packageName: "dsh-free-search-engine-webz" }] });
