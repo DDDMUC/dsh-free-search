@@ -178,7 +178,7 @@ blockedDomains:              # 域名黑名单（可选）：命中的域名不�
   - spam-example.com
 allowedEngines: [...ALL]      # 唯一启用列表；默认全部当前引擎，升级新增的引擎需手动加入
 searchProfile: off           # 搜索档位：off 跟随 provider；fast 单引擎 1/1 8s；balanced 多引擎 3/1 15s；deep 多引擎 6/2 30s
-searchBudgetMs: 0            # 搜索总预算（毫秒）；0 = 跟随搜索档位，显式 1000-120000
+searchBudgetMs: 0            # 搜索总预算（毫秒存储）；0 = 跟随搜索档位，显式 1000-120000（设置页按秒显示，最低 1 秒，步长 0.5 秒）
 multiMaxEngines: 0           # multi 并发上限（0 = 跟随搜索档位；off 时 0 = 不限，跑完整语言池）
 multiMinSources: 0           # multi 目标成功源数（0 = 跟随搜索档位：deep 2、其余 1；只用于触发补跑，不是硬下限）
 multiMaxResults: 20          # multi 合并去重后的结果上限（1-100）

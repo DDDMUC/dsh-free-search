@@ -5,13 +5,20 @@ import { tt, savedUiLang, sidebarEntryController, slashCommandsController, activ
 import { TOOL_TOGGLES, PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, TOOL_COPY } from "./copy.js";
 import { recentPositionEdits, ENGINES, engineLabel, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
 import { Dropdown, HintCard } from "./components.js";
-import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSearchBudgetMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
+import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSearchBudgetMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
 
 // 配置里超时仍以秒存储（deepResearchTimeoutSec，兼容旧设置），界面统一按分钟展示。
 const timeoutSecToMinutes = (value) => {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return "0";
   return String(Math.round((n / 60) * 100) / 100);
+};
+
+// 搜索预算配置仍以毫秒存储（searchBudgetMs，兼容旧设置），界面按秒展示、步长 0.5 秒。
+const budgetMsToSeconds = (value) => {
+  const ms = normalizeSearchBudgetMs(value);
+  if (!(ms > 0)) return "0";
+  return String(Math.round((ms / 1000) * 100) / 100);
 };
 
 function FreeSearchPage() {
@@ -168,7 +175,7 @@ function FreeSearchCard(props) {
   const [cacheTtl, setCacheTtl] = react.useState(5);
   // #69：搜索强度。off = 跟随 provider（默认），fast/balanced = 单引擎，deep = 多引擎。
   const [searchProfile, setSearchProfile] = react.useState("off");
-  const [searchBudgetMs, setSearchBudgetMs] = react.useState(0);
+  const [searchBudgetSec, setSearchBudgetSec] = react.useState("0");
   const [quotaKeyFailover, setQuotaKeyFailover] = react.useState(true);
   const [failoverSaved, setFailoverSaved] = react.useState(true);
   const [multiMaxEngines, setMultiMaxEngines] = react.useState(0);
@@ -683,7 +690,7 @@ function FreeSearchCard(props) {
           setSearchProfile(normalizeSearchProfile(v.searchProfile));
           setQuotaKeyFailover(v.quotaKeyFailover !== false);
           setFailoverSaved(v.quotaKeyFailover !== false);
-          setSearchBudgetMs(normalizeSearchBudgetMs(v.searchBudgetMs));
+          setSearchBudgetSec(budgetMsToSeconds(v.searchBudgetMs));
           setMultiMaxEngines(v.multiMaxEngines === undefined ? 0 : Math.max(Number(v.multiMaxEngines) ?? 0, 0));
           setMultiMinSources(v.multiMinSources === undefined ? 0 : Math.max(Number(v.multiMinSources) ?? 0, 0));
           setMultiMaxResults(normalizeMultiMaxResults(v.multiMaxResults));
@@ -1067,7 +1074,15 @@ function FreeSearchCard(props) {
     ops.push({ op: "set", path: ["platforms"], value: platforms });
     ops.push({ op: "set", path: ["cacheTtl"], value: Math.min(Math.max(Number(cacheTtl) ?? 5, 0), 5) });
     ops.push({ op: "set", path: ["searchProfile"], value: normalizeSearchProfile(searchProfile) });
-    ops.push({ op: "set", path: ["searchBudgetMs"], value: normalizeSearchBudgetMs(searchBudgetMs) });
+    ops.push({
+      op: "set",
+      path: ["searchBudgetMs"],
+      value: (() => {
+        const sec = Number(searchBudgetSec);
+        if (!Number.isFinite(sec) || sec <= 0) return 0;
+        return normalizeSearchBudgetMs(Math.round(sec * 1000));
+      })(),
+    });
     ops.push({ op: "set", path: ["multiMaxEngines"], value: Math.max(Number(multiMaxEngines) ?? 0, 0) });
     ops.push({ op: "set", path: ["multiMinSources"], value: Math.max(Number(multiMinSources) ?? 0, 0) });
     ops.push({ op: "set", path: ["multiMaxResults"], value: normalizeMultiMaxResults(multiMaxResults) });
@@ -3545,7 +3560,7 @@ react_jsx_runtime.jsxs("div", {
                   react_jsx_runtime.jsx("div", {
                     className: "dshfs-label",
                     children: react_jsx_runtime.jsx(HintCard, {
-                      text: t.searchBudgetMsHint(SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS),
+                      text: t.searchBudgetMsHint(SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS),
                       children: t.searchBudgetMs,
                     }),
                   }),
@@ -3553,12 +3568,13 @@ react_jsx_runtime.jsxs("div", {
                     className: "dshfs-input dshfs-ttl",
                     type: "number",
                     min: 0,
-                    max: SEARCH_BUDGET_MAX_MS,
-                    step: 500,
-                    value: searchBudgetMs,
+                    max: SEARCH_BUDGET_MAX_MS / 1000,
+                    step: SEARCH_BUDGET_STEP_MS / 1000,
+                    "aria-label": t.searchBudgetMs,
+                    value: searchBudgetSec,
                     disabled: !ready || saving,
                     onChange: (e) => {
-                      setSearchBudgetMs(Math.max(Number(e.target.value) || 0, 0));
+                      setSearchBudgetSec(e.target.value);
                       setDirty(true);
                       setFailed(false);
                       setSaveError("");
