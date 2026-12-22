@@ -1151,7 +1151,7 @@ function apply(ctx, config) {
       const timeRangeLabel = typeof request.timeRange === "string" ? request.timeRange : String(timeRange?.days ?? timeRange?.after ?? "");
 
       // 缓存 TTL（分钟，0-5 可配置）；cache=false 或 ttl<=0 时完全禁用
-      const cacheTtlMs = (Math.min(Math.max(Number(cfg.cacheTtl) ?? 5, 0), 5)) * 60 * 1000;
+      const cacheTtlMs = (Math.min(Math.max(Number(cfg.cacheTtl ?? 5), 0), 5)) * 60 * 1000;
       const cacheEnabled = cfg.cache !== false && cacheTtlMs > 0;
       const cacheKey = cacheEnabled
         ? buildCacheKey(request.query, request.maxResults, timeRangeLabel, preferred, disabledEngines, fallbackOrder, cfg.blockedDomains, effectiveMaxEngines(cfg.multiMaxEngines, searchProfile), effectiveMinSources(cfg.multiMinSources, searchProfile), cfg.zhPool, cfg.enPool, cfg.poolPolicy)
