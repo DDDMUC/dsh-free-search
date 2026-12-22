@@ -1,20 +1,6 @@
 // Client module (copy); edit here and run `npm run build`.
 
 
-const TOOL_TOGGLES = [
-  "free_search_test",
-  "platform_search",
-  "video_search",
-  "weather",
-  "advanced_search",
-  "multi_search",
-  "research",
-  "cache_search",
-  "domain_search",
-  "scholar_fulltext",
-  "scholar_citations",
-  "parallel_fetch",
-];
 const PLUGIN_VERSION = __PLUGIN_VERSION__;
 const PLUGIN_REPO_URL = "https://github.com/DDDMUC/dsh-free-search";
 // 右侧浮动目录（#85）：条目顺序即页面顺序，anchor 是页面里对应 field 的 id。
@@ -121,4 +107,4 @@ const TOOL_COPY = {"zh":{"free_search_test":{"description":"测试所有已配�
 // 位置编辑的幂等记录：一次编辑只允许移动一次。用模块级 Set 而不是
 // useRef —— 移动会让这一行整个重新挂载，组件内的任何状态都会重置。
 
-export { TOOL_TOGGLES, PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, TOOL_COPY };
+export { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, TOOL_COPY };

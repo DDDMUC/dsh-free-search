@@ -1,8 +1,9 @@
 // Client module (settings); edit here and run `npm run build`.
-import { PROMPT_TEXT, composeBuiltinPrompt } from "./prompt.js";
 import { bridgeUrl, NS, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeExtensions, bridgeExtensionsInstall, bridgeExtensionsRemove, bridgeExtensionsProgress } from "./bridge.js";
 import { tt, savedUiLang, sidebarEntryController, slashCommandsController, activityPanelController, subscribeUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
-import { TOOL_TOGGLES, PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, TOOL_COPY } from "./copy.js";
+import { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, TOOL_COPY } from "./copy.js";
+import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
+import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
 import { recentPositionEdits, ENGINES, engineLabel, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
 import { Dropdown, HintCard } from "./components.js";
 import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSearchBudgetMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
@@ -120,6 +121,7 @@ function FreeSearchCard(props) {
   const [allowFakeIpCidrs, setAllowFakeIpCidrs] = react.useState("");
   const [fetchPrefer, setFetchPrefer] = react.useState("exa");
   const [parallelFetch, setParallelFetch] = react.useState("off");
+  const [toolbox, setToolbox] = react.useState(false);
   const [deepseekFetchUrl, setDeepseekFetchUrl] = react.useState("");
   const [deepseekFetchKey, setDeepseekFetchKey] = react.useState("");
   const [anysearchKey, setAnysearchKey] = react.useState("");
@@ -617,6 +619,7 @@ function FreeSearchCard(props) {
           setFetchPrefer(v.fetchPrefer === "firecrawl" ? "firecrawl" : "exa");
           const fetchMode = v.parallelFetch ?? "off";
           setParallelFetch(["ask", "keyless", "keyed"].includes(fetchMode) ? fetchMode : "off");
+          setToolbox(v.toolbox === true);
           setDeepseekFetchUrl(v.deepseekFetchBaseUrl ?? "");
           setDeepseekFetchKey(v.deepseekFetchApiKey ?? "");
           adoptUiLang(v.uiLang);
@@ -1613,23 +1616,45 @@ function FreeSearchCard(props) {
   // #102：页 1/2/3 内置英/中/俄、页 4 起自定义；当前页即注入内容。
   // 每段三页内置：页 1 英文、页 2 中文、页 3 俄语；页 4 起是用户页。
   // Pages 1..N are the built-in language pages, the rest are the user's own.
-  // Keep in step with PROMPT_BUILTIN_LANGS in lib/prompt_i18n.js (asserted).
-  const PROMPT_PAGE_LANGS = ["en", "zh", "ru"];
+  const PROMPT_PAGE_LANGS = PROMPT_BUILTIN_LANGS;
   const PROMPT_PAGE_COUNT = PROMPT_PAGE_LANGS.length;
-  const promptConfig = { provider, searchProfile, slashCommands, allowedEngines, fallbackOrder, chainEnabled, zhPool, enPool, safeSearch, bingMarket, multiMaxResults };
-  const blocksEn = composeBuiltinPrompt("en", promptConfig);
-  const blocksZh = composeBuiltinPrompt("zh", promptConfig);
-  const blocksRu = composeBuiltinPrompt("ru", promptConfig);
+  // 预览与服务端注入共用 lib/prompt_builder.js：字段传全，才能把 toolbox、
+  // disabledTools、parallelFetch、engineAccessPolicy、poolPolicy 等差异也显示出来。
+  const promptConfig = {
+    provider,
+    searchProfile,
+    slashCommands,
+    allowedEngines,
+    fallbackOrder,
+    chainEnabled,
+    zhPool,
+    enPool,
+    poolPolicy,
+    safeSearch,
+    bingMarket,
+    multiMaxResults,
+    disabledTools,
+    parallelFetch,
+    engineAccessPolicy,
+    toolbox,
+  };
+  const promptContext = {
+    defaultProvider: effectiveDefault || "bing",
+    externalIds: externalEngines.map((engine) => engine.id),
+    externalExplicitOnly: externalEngines.filter((engine) => engine.explicitOnly === true).map((engine) => engine.id),
+  };
+  const blocksEn = buildBlocksForLang(promptConfig, "en", promptContext);
+  const blocksZh = buildBlocksForLang(promptConfig, "zh", promptContext);
+  const blocksRu = buildBlocksForLang(promptConfig, "ru", promptContext);
   // 与服务端 toolLanguageOf 同一规则：显式 promptToolsLang > 界面语言 > en。
   // 设置页要用同一个值预览，否则界面显示的和真正注入的不一样。
-  // 与服务端 toolLanguageOf 同一规则：显式 promptToolsLang > 界面语言 > en。
   // 界面语言取 resolveUiLocale(uiLang, hostLanguage)，"跟随应用"时用宿主 locale。
   const uiLangNow = resolveUiLocale(uiLang, hostLanguage);
   const uiId = localeId(uiLangNow);
   const toolsLang = ["zh", "en", "ru"].includes(promptToolsLang)
     ? promptToolsLang
     : (["zh", "en", "ru"].includes(uiId) ? uiId : "en");
-  const toolLines = (toolsLang === "zh" ? PROMPT_TEXT.zh : (toolsLang === "ru" ? PROMPT_TEXT.ru : PROMPT_TEXT.en)).toolLines;
+  const toolLines = systemCopy(toolsLang).toolLines;
   const promptSegments = [
     { key: "state", title: t.segState, builtins: { en: blocksEn.state, zh: blocksZh.state, ru: blocksRu.state }, pages: promptStatePages, setPages: setPromptStatePages, index: promptStateIndex, setIndex: setPromptStateIndex },
     { key: "constraints", title: t.segConstraints, builtins: { en: blocksEn.constraints, zh: blocksZh.constraints, ru: blocksRu.constraints }, pages: promptConstraintsPages, setPages: setPromptConstraintsPages, index: promptConstraintsIndex, setIndex: setPromptConstraintsIndex },
@@ -1823,9 +1848,9 @@ function FreeSearchCard(props) {
               type: "checkbox",
               checked: disabledTools.length === 0,
               disabled: !ready || saving,
-              ref: (node) => { if (node) node.indeterminate = disabledTools.length > 0 && disabledTools.length < TOOL_TOGGLES.length; },
+              ref: (node) => { if (node) node.indeterminate = disabledTools.length > 0 && disabledTools.length < TOOL_IDS.length; },
               onChange: () => {
-                setDisabledTools(disabledTools.length === 0 ? TOOL_TOGGLES.slice() : []);
+                setDisabledTools(disabledTools.length === 0 ? TOOL_IDS.slice() : []);
                 setDirty(true);
                 setFailed(false);
                 setSaveError("");
@@ -1834,7 +1859,7 @@ function FreeSearchCard(props) {
             t.toolSelectAll,
           ],
         }),
-        TOOL_TOGGLES.map(renderToolRow),
+        TOOL_IDS.map(renderToolRow),
       ],
     });
   const renderPromptSegment = (segment) => {
