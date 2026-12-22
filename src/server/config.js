@@ -9,6 +9,7 @@ import { createCooldownStore, cooldownDelayFor, isRegionLocked, keyCooldownId, D
 import { stripLoneSurrogates, truncateText, sanitizeSource, sanitizeSources, sanitizeSearchResult, sanitizeError } from "../../lib/safe_text.js";
 import { classifyIntent, preferForIntent } from "../../lib/intent.js";
 import { searchYoucom, resolveYoucomApiKey } from "../../lib/engines/you.js";
+import { PACKAGE_VERSION } from "../../lib/package_version.js";
 
 // rc.1: settings moved into the profile-owned plugin Config. The namespace is the
 // composition entry id (the `web-search-free` row the bundle's cordis.patch.yml
@@ -28,14 +29,6 @@ const logOnce = (log, level, message) => {
 };
 // 引擎清单位于 lib/engine_meta.js（添加引擎先改那里）。免凭据能力叫 keyless，
 // 与「费用」是两件事：KEYLESS_ENGINES 里有需要自建实例（degoog）和本机 CLI（agy）的。
-
-const PACKAGE_VERSION = (() => {
-  try {
-    return JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version ?? "?";
-  } catch {
-    return "?";
-  }
-})();
 
 // #94: one shared id list for every tool schema; per-engine sentences stay in code/docs.
 //
