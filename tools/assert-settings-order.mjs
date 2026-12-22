@@ -1,5 +1,7 @@
-// The three global toggles (sidebar entry / slash commands / keyless-first)
-// belong at the bottom of the settings page, below prompt management.
+// The global toggles (sidebar entry / slash commands / keyless-first /
+// activity panel / activity persistence) and the per-engine access policy
+// belong at the end of the Search behaviour section, not between prompt
+// management and extensions.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
@@ -14,12 +16,14 @@ const check = (name, fn) => {
 
 const indexOf = (needle) => client.indexOf(needle);
 
-check("the prompt section comes before the toggles", () => {
-  const prompt = indexOf('"data-dsh-section": "prompt"');
+check("the toggles sit at the end of the behaviour section, before fetch", () => {
+  const behavior = indexOf('"data-dsh-section": "behavior"');
+  const bingMarket = indexOf("children: t.bingMarketHint");
   const sidebar = indexOf("children: t.sidebarEntryLabel");
-  assert.ok(prompt > 0, "prompt section not found");
-  assert.ok(sidebar > 0, "sidebar toggle not found");
-  assert.ok(prompt < sidebar, "toggles must render after the prompt section");
+  const fetchAnchor = indexOf('"data-dsh-section": "fetch"');
+  assert.ok(behavior > 0 && bingMarket > 0 && sidebar > 0 && fetchAnchor > 0, "section markers missing");
+  assert.ok(behavior < bingMarket && bingMarket < sidebar, "toggles must render after the behaviour fields");
+  assert.ok(sidebar < fetchAnchor, "toggles must stay inside the behaviour section");
 });
 
 check("the toggles stay together and in order", () => {
@@ -32,7 +36,7 @@ check("the toggles stay together and in order", () => {
   assert.equal(/data-dsh-section/.test(between), false, "another section sits between the toggles");
 });
 
-check("extensions is the last labelled section, right before the toggles", () => {
+check("extensions is the last labelled section", () => {
   const sections = [...client.matchAll(/"data-dsh-section": "([a-z]+)"/g)].map((m) => m[1]);
   const extIdx = sections.indexOf("extensions");
   const promptIdx = sections.indexOf("prompt");
@@ -40,8 +44,6 @@ check("extensions is the last labelled section, right before the toggles", () =>
   assert.ok(extIdx >= 0, "extensions section missing");
   assert.ok(extIdx > promptIdx, "extensions must come after prompt management");
   assert.equal(extIdx, sections.length - 1, `extensions must be the last labelled section, got ${sections.join(",")}`);
-  // The toggles still sit below prompt management; the extensions section is
-  // the very last block, so it renders after them.
   const ext = client.indexOf('"data-dsh-section": "extensions"');
   const toggles = client.indexOf('className: "dshfs-toggles"');
   assert.ok(toggles < ext, "the extensions section must be the bottom-most block");
@@ -74,6 +76,7 @@ check("the per-engine access policy sits in its own card below the toggle row", 
   assert.ok(togglesAt > 0 && policyAt > 0 && titleAt > policyAt, "policy card must come after the toggles");
   const between = client.slice(togglesAt, policyAt);
   assert.equal(between.includes("t.engineAccessTitle"), false, "policy must not be nested inside the toggle row");
+  assert.ok(policyAt < client.indexOf('"data-dsh-section": "fetch"'), "policy card must stay inside the behaviour section");
   assert.match(client, /\.dshfs-accessPolicyGrid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:8px\}/);
   assert.match(client, /@media \(max-width:640px\)\{\.dshfs-accessPolicyGrid\{grid-template-columns:1fr\}\}/);
   assert.match(client, /\.dshfs-accessPolicySelect\{width:148px;flex:none\}/);
