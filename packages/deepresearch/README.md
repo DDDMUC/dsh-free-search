@@ -27,8 +27,8 @@ The three settings live in free-search's Extensions section:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Timeout per run | 3600 s | Total ceiling for one `deep_research` call; 0 = no limit |
-| Parallel subagents | 4 | 0–8; 0 means the main research session searches by itself |
+| Timeout per run | 60 min | Total ceiling for one `deep_research` call; decimals allowed, minimum 1 min; 0 = no limit |
+| Max parallel subagents | 4 | 0–8; concurrency cap, not total call count; 0 means the main research session searches by itself |
 | Report directory | `~/.dsh/free-search-reports` | Where the full Markdown report is written |
 
 ## Package contract
