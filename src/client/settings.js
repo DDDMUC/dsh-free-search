@@ -6,6 +6,13 @@ import { TOOL_TOGGLES, PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFrom
 import { recentPositionEdits, ENGINES, engineLabel, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
 import { Dropdown, HintCard } from "./components.js";
 
+// 配置里超时仍以秒存储（deepResearchTimeoutSec，兼容旧设置），界面统一按分钟展示。
+const timeoutSecToMinutes = (value) => {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  return String(Math.round((n / 60) * 100) / 100);
+};
+
 function FreeSearchPage() {
   return react_jsx_runtime.jsx("div", {
     className: "dshfs-page",
@@ -55,7 +62,7 @@ function FreeSearchCard(props) {
     installProfile: null,
   });
   const [installJobs, setInstallJobs] = react.useState({});
-  const [deepResearchTimeoutSec, setDeepResearchTimeoutSec] = react.useState("3600");
+  const [deepResearchTimeoutMin, setDeepResearchTimeoutMin] = react.useState("60");
   const [deepResearchSubagents, setDeepResearchSubagents] = react.useState("4");
   const [deepResearchReportDir, setDeepResearchReportDir] = react.useState("");
   // 外部引擎的凭据输入框：按凭据名存草稿与保存状态（不放进配置草稿，
@@ -626,7 +633,7 @@ function FreeSearchCard(props) {
           setPromptDisplayPages(Array.isArray(v.promptDisplayPages) ? v.promptDisplayPages.map((page) => String(page ?? "")) : []);
           setPromptDisplayIndex(Number.isFinite(v.promptDisplayIndex) ? Math.max(0, Math.floor(v.promptDisplayIndex)) : 0);
           setDisabledTools(Array.isArray(v.disabledTools) ? v.disabledTools.map((id) => String(id)) : []);
-          setDeepResearchTimeoutSec(String(v.deepResearchTimeoutSec ?? 3600));
+          setDeepResearchTimeoutMin(timeoutSecToMinutes(v.deepResearchTimeoutSec ?? 3600));
           setDeepResearchSubagents(String(v.deepResearchSubagents ?? 4));
           setDeepResearchReportDir(String(v.deepResearchReportDir ?? ""));
           setAnysearchKey(v.anysearchApiKey ?? "");
@@ -1001,10 +1008,10 @@ function FreeSearchCard(props) {
       op: "set",
       path: ["deepResearchTimeoutSec"],
       value: (() => {
-        const n = Number(deepResearchTimeoutSec);
+        const n = Number(deepResearchTimeoutMin);
         if (!Number.isFinite(n)) return 3600;
         if (n <= 0) return 0;
-        return Math.min(Math.max(Math.round(n), 60), 86400);
+        return Math.min(Math.max(Math.round(n * 60), 60), 86400);
       })(),
     });
     ops.push({
@@ -3815,10 +3822,11 @@ react_jsx_runtime.jsxs("div", {
                                     className: "dshfs-input",
                                     type: "number",
                                     min: 0,
-                                    max: 86400,
-                                    value: deepResearchTimeoutSec,
+                                    max: 1440,
+                                    step: 1,
+                                    value: deepResearchTimeoutMin,
                                     disabled: !ready || saving,
-                                    onChange: (e) => { setDeepResearchTimeoutSec(e.target.value); setDirty(true); setFailed(false); setSaveError(""); },
+                                    onChange: (e) => { setDeepResearchTimeoutMin(e.target.value); setDirty(true); setFailed(false); setSaveError(""); },
                                   }),
                                 ],
                               }, "timeout"),

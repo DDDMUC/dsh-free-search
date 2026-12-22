@@ -61,4 +61,15 @@ check("the settings client renders research rows and their three settings", () =
   assert.match(client, /removeExtension\(entry\.packageName, entry\.kind === "research"\)/);
 });
 
+check("research timeout is edited in minutes and stored in seconds", () => {
+  assert.match(client, /const timeoutSecToMinutes = \(value\) => \{/);
+  assert.match(client, /setDeepResearchTimeoutMin\(timeoutSecToMinutes\(v\.deepResearchTimeoutSec \?\? 3600\)\)/);
+  assert.match(client, /Math\.round\(n \* 60\), 60\), 86400\)/);
+  assert.match(client, /max: 1440/);
+  assert.match(client, /单次研究超时（分钟）/);
+  assert.match(client, /并行子代理上限/);
+  assert.equal(client.includes("单次研究超时（秒）"), false, "seconds label should be gone");
+  assert.equal(client.includes("并行子代理数"), false, "ambiguous subagent label should be gone");
+});
+
 console.log(`OK: ${checks} research wiring checks passed`);
