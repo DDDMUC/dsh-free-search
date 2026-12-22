@@ -862,6 +862,33 @@ await check("one unified search tier control drives routing and Multi numbers", 
     assert.equal(f.config.multiMinSources, 1);
   } finally { await r.close(); }
 });
+await check("search budget is edited in seconds with 0.5s steps and 1s minimum", async () => {
+  const f = fixture({ active: "en", value: { searchBudgetMs: 1500 } });
+  const r = await render(f);
+  try {
+    const budgetInput = () => r.card.root.findAllByType("input")
+      .find((n) => n.props["aria-label"] === "Search total budget (s)");
+    const input = budgetInput();
+    assert.ok(input, "budget input should use the seconds label");
+    assert.equal(input.props.value, "1.5");
+    assert.equal(input.props.min, 0);
+    assert.equal(input.props.max, 120);
+    assert.equal(input.props.step, 0.5);
+
+    await act(async () => input.props.onChange({ target: { value: "0.5" } }));
+    await act(async () => saveButton(r.card).props.onClick());
+    assert.equal(f.config.searchBudgetMs, 1000, "positive values below 1s clamp to 1s");
+
+    await act(async () => budgetInput().props.onChange({ target: { value: "12.5" } }));
+    await act(async () => saveButton(r.card).props.onClick());
+    assert.equal(f.config.searchBudgetMs, 12500, "seconds are stored back as milliseconds");
+
+    await act(async () => budgetInput().props.onChange({ target: { value: "0" } }));
+    await act(async () => saveButton(r.card).props.onClick());
+    assert.equal(f.config.searchBudgetMs, 0, "0 still follows the tier");
+  } finally { await r.close(); }
+});
+
 // 三个 Multi 数字是同一件事的三个参数，竖排会把一件事拆成三屏。
 await check("the three Multi numbers share one row", async () => {
   const f = fixture({ active: "en", value: {} });

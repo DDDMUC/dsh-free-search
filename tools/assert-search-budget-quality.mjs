@@ -57,9 +57,12 @@ check("Config and settings UI expose searchBudgetMs", () => {
   assert.match(index, /searchBudgetMs: z\.number\(\)\.default\(0\)\.volatile\(\)/);
   assert.match(index, /effectiveSearchBudgetMs\(\{ searchBudgetMs: cfg\.searchBudgetMs, searchProfile: cfg\.searchProfile \}\)/);
   assert.match(index, /const multiBudgetMs = effectiveSearchBudgetMs\(/);
-  assert.match(client, /const \[searchBudgetMs, setSearchBudgetMs\] = react\.useState\(0\)/);
-  assert.match(client, /path: \["searchBudgetMs"\], value: normalizeSearchBudgetMs\(searchBudgetMs\)/);
-  assert.match(client, /text: t\.searchBudgetMsHint/);
+  assert.match(client, /const \[searchBudgetSec, setSearchBudgetSec\] = react\.useState\("0"\)/);
+  assert.match(client, /path: \["searchBudgetMs"\],/);
+  assert.match(client, /normalizeSearchBudgetMs\(Math\.round\(sec \* 1000\)\)/);
+  assert.match(client, /max: SEARCH_BUDGET_MAX_MS \/ 1000/);
+  assert.match(client, /step: SEARCH_BUDGET_STEP_MS \/ 1000/);
+  assert.match(client, /text: t\.searchBudgetMsHint\(SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS\)/);
 });
 
 // ---------- B. 质量评估纯函数 ----------
