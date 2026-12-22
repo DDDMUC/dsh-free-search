@@ -325,7 +325,7 @@ function apply(ctx, config) {
   // 重入保护：同一个 ctx 上 apply 只跑一次。rc.2 的 boot 里出现过未 dispose 的重入，
   // 会撞上下面的重复注册（provider / route），导致 entry 反复失败把 boot 拖死。
   if (appliedContexts.has(ctx)) {
-    ctx.logger?.warn?.("free-search: apply() already ran on this context — skipping the re-entry");
+    ctx.logger?.warn?.(`free-search: v${PACKAGE_VERSION} apply() already ran on this context — skipping the re-entry`);
     return;
   }
   appliedContexts.add(ctx);
@@ -338,6 +338,8 @@ function apply(ctx, config) {
   if (typeof ctx.effect === "function") {
     ctx.effect(() => () => appliedContexts.delete(ctx), "free-search: apply re-entry guard");
   }
+  // 版本可观测性：激活时打一行，内存里跑的到底是哪个版本一眼可见。
+  ctx.logger?.info?.(`free-search: v${PACKAGE_VERSION} activated`);
   // #202：开关要在加载配置时就生效。只在搜索入口里设的话，启动后第一次是
   // domain_search / platform_search 时，落盘标志还停在默认的 true。
   activitySetPersistEnabled(effectiveActivityPersist(config));
