@@ -3,7 +3,7 @@ import { defineTool } from "@deepseek-ai/dsh-tools";
 import z from "@deepseek-ai/schemastery";
 import fs from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { begin as activityBegin, runWith as activityRunWith, withToolScope as activityWithToolScope, noteCacheHit as activityNoteCacheHit, currentRun as activityCurrentRun, engineStart as activityEngineStart, engineEnd as activityEngineEnd, finish as activityFinish, snapshot as activitySnapshot, clear as activityClear, noteHook as activityNoteHook, noteMiss as activityNoteMiss, stats as activityStats, scoped as activityScoped, attachResult as activityAttachResult, payload as activityPayload, setPersistEnabled as activitySetPersistEnabled } from "../../lib/activity.js";
+import { begin as activityBegin, runWith as activityRunWith, withToolScope as activityWithToolScope, noteCacheHit as activityNoteCacheHit, currentRun as activityCurrentRun, engineStart as activityEngineStart, engineEnd as activityEngineEnd, finish as activityFinish, snapshot as activitySnapshot, clear as activityClear, noteHook as activityNoteHook, noteMiss as activityNoteMiss, stats as activityStats, scoped as activityScoped, attachResult as activityAttachResult, payload as activityPayload, setPersistEnabled as activitySetPersistEnabled, flushSync as activityFlushSync } from "../../lib/activity.js";
 import os from "node:os";
 import path from "node:path";
 import { exec, execFile } from "node:child_process";
@@ -341,6 +341,12 @@ function apply(ctx, config) {
   // #202：开关要在加载配置时就生效。只在搜索入口里设的话，启动后第一次是
   // domain_search / platform_search 时，落盘标志还停在默认的 true。
   activitySetPersistEnabled(effectiveActivityPersist(config));
+  // 活动记录有 250ms 的合批写窗口。插件卸载（reload）时进程还在，定时器会被
+  // 撤销但内存里攒着的行不会自己落地，所以 dispose 时同步写一次（t-231）。
+  // 进程退出由 activity.js 的 exit 钩子负责，那里不能 await，同样走同步写。
+  if (typeof ctx.effect === "function") {
+    ctx.effect(() => () => activityFlushSync(), "free-search: flush activity writes on dispose");
+  }
   // 注册类调用统一做幂等：已存在 / 重复就跳过并记日志，而不是抛错中断 apply。
   //
   // #194：这条「复用」只对 bridge 路由有用，而 bridge 现在走逐条 effect 了。

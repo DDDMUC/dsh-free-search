@@ -236,9 +236,9 @@ await check("an assertion process may only write under the temp dir", async () =
     true,
     "a temp home is fine",
   );
-  // 两条落盘路径都过了栅栏。
+  // 三条落盘路径都过了栅栏：追加、压缩、退出时的同步 flush。
   const src = fs.readFileSync(new URL("lib/activity.js", root), "utf8");
-  assert.equal((src.match(/writesAllowedPath\(file\)\) return;/g) ?? []).length, 2, "append and compact");
+  assert.equal((src.match(/writesAllowedPath\(file\)\) return;/g) ?? []).length, 3, "append, compact and exit flush");
   const payload = fs.readFileSync(new URL("lib/payload_store.js", root), "utf8");
   assert.match(payload, /writesAllowedPath\(storeFile\(\)\)/, "the payload store too");
 });
