@@ -14,6 +14,7 @@ import { chromium } from "playwright";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
+const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-free-search-e2e-"));
 
 async function buildVendor() {
@@ -37,7 +38,10 @@ function startServer(vendor) {
       body: '<!doctype html><html><head><meta charset="utf-8"><title>e2e</title><style>html,body,#app{margin:0;height:100%;width:100%}body{font-family:system-ui,sans-serif;background:#f5f5f7}</style></head><body><div id="app"></div><script src="/vendor.js"></script><script src="/harness.js"></script></body></html>',
     },
     "/vendor.js": { type: "text/javascript; charset=utf-8", body: vendor },
-    "/harness.js": { type: "text/javascript; charset=utf-8", body: fs.readFileSync(path.join(here, "harness.js"), "utf8") },
+    "/harness.js": {
+      type: "text/javascript; charset=utf-8",
+      body: fs.readFileSync(path.join(here, "harness.js"), "utf8").replaceAll("__E2E_PACKAGE_VERSION__", pkg.version),
+    },
     "/client.js": { type: "text/javascript; charset=utf-8", body: fs.readFileSync(path.join(root, "lib", "client.js"), "utf8") },
   };
   const server = http.createServer((req, res) => {
@@ -188,11 +192,11 @@ try {
     await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("首选引擎"), null, { timeout: 10000 });
     const exportButton = page.getByRole("button", { name: "导出诊断" });
     const [download] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
-    assert.match(download.suggestedFilename(), /^dsh-free-search-diagnostics-1\.4\.0\.txt$/);
+    assert.equal(download.suggestedFilename(), `dsh-free-search-diagnostics-${pkg.version}.txt`);
     const stream = await download.createReadStream();
     let content = "";
     for await (const chunk of stream) content += chunk.toString("utf8");
-    assert.match(content, /dsh-free-search 1\.4\.0/);
+    assert.ok(content.includes(`dsh-free-search ${pkg.version}`));
     assert.match(content, /dsh 0\.3\.0-rc\.1/);
     assert.match(content, /migrations: 3 moved engines/);
     assert.doesNotMatch(content, /sk-[A-Za-z0-9_-]{8,}|Bearer\s+\S{8,}/);
