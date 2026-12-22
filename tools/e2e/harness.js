@@ -3,6 +3,7 @@
 // either the standalone settings page or an embedded plugin-detail card.
 (() => {
   const realFetch = window.fetch.bind(window);
+  const PACKAGE_VERSION = "__E2E_PACKAGE_VERSION__";
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const defaultConfig = () => ({
     provider: "bing",
@@ -162,12 +163,12 @@
       return jsonResponse({ ok: true, value: { entries: [], runs: [], latest: null, stats: { total: 0 } } });
     }
     if (endpoint === "check-update") return jsonResponse({ ok: false, message: "offline" });
-    if (endpoint === "doctor") return jsonResponse({ ok: true, value: { text: "dsh-free-search 1.4.0\nnode 22.0.0" } });
+    if (endpoint === "doctor") return jsonResponse({ ok: true, value: { text: `dsh-free-search ${PACKAGE_VERSION}\nnode 22.0.0` } });
     if (endpoint === "diagnostics") {
       return jsonResponse({
         ok: true,
         value: {
-          text: "dsh-free-search 1.4.0\ndsh 0.3.0-rc.1\nnode 22.0.0 · ~/.dsh\nmigrations: 3 moved engines (openai, gemini, claude)\n",
+          text: `dsh-free-search ${PACKAGE_VERSION}\ndsh 0.3.0-rc.1\nnode 22.0.0 · ~/.dsh\nmigrations: 3 moved engines (openai, gemini, claude)\n`,
         },
       });
     }
