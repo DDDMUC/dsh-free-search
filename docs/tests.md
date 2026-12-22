@@ -8,7 +8,7 @@ npm run test:e2e  # Playwright 离线浏览器 E2E（需 Chromium）
 npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 ```
 
-当前全量：**177 个脚本，2423 项检查**（1.4.2）。
+当前全量：**178 个脚本，2429 项检查**（1.4.2）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发约 4，可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
@@ -52,6 +52,10 @@ node tools/assert-parallel-ask.mjs
 ## 出站网络安全矩阵
 
 `lib/net_guard.js` 统一了 URL 校验（http/https、拒绝凭据、私网/loopback/元数据屏蔽、`allowFakeIpCidrs` 白名单）、`makeSafeLookup` 连接固定、代理预检和重定向逐跳校验；`web_fetch`（直连/浏览器/云端层）、`scholar_fulltext` PDF、`research`、`parallel_fetch` 与 MCP 抓取链都经由它。路径矩阵、残余风险与扩展包信任边界见 [security.md](./security.md)，回归断言为 `tools/assert-security-matrix.mjs`。
+
+## 首次运行标记
+
+`lib/install_state.js` 在 `DSH_HOME/free-search-install.json` 记录本地首次运行时间与首次/最近版本（`firstRunAt` / `firstVersion` / `lastVersion` / `lastRunAt`，原子写、`0600`、不上报任何地方）。`apply()` 首次启动时写入，之后每次更新 `lastVersion` / `lastRunAt`；设置页 `describe` 响应里的 `install` 字段会返回 `{ firstRun, firstRunAt, firstVersion, ... }`。升级自旧版本的用户通过已有 `free-search-activity.json` / `free-search-cooldowns.json` 或 `legacyYamlMigrated` 判为老用户（`firstRun: false, inferred: true`），不会被误判为首次安装。回归断言为 `tools/assert-first-run.mjs`。
 
 ## 数据安全
 

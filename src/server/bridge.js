@@ -460,6 +460,8 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
           // 现在先回传，让「已安装但未勾选」这件事在数据面就成立。
           externalEngines: externalEngineStatus(),
           externalFailures: externalDiscoveryFailures(),
+          // 本地首次运行标记（{ firstRun, firstRunAt, firstVersion, ... }），不上报任何地方。
+          install: extensions.installState?.() ?? null,
         },
       };
     },
