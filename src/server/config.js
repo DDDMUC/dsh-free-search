@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { selectEngines, planTopUp, resolveMinSources, describeTarget, credentialRequirement, partitionByCredentials, rankMergedResults, domainOf, REQUIRED_CREDENTIALS , normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveSearchBudgetMs } from "../../lib/multi_policy.js";
 import { MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
-import { ALL_ENGINES, KEYLESS_ENGINES, KEY_REQUIRED_ENGINES, OPTIONAL_KEY_ENGINES, SETUP_REQUIRED_ENGINES, ENGINE_CAPABILITIES, TIME_ENGINES, EXPLICIT_ONLY_ENGINES, DEFAULT_FALLBACK_ORDER, FALLBACK_CATALOG, DEFAULT_CHAIN_ENABLED, fallbackCatalogWith } from "../../lib/engine_meta.js";
+import { ALL_ENGINES, KEYLESS_ENGINES, KEY_REQUIRED_ENGINES, OPTIONAL_KEY_ENGINES, SETUP_REQUIRED_ENGINES, ENGINE_CAPABILITIES, TIME_ENGINES, EXPLICIT_ONLY_ENGINES, DEFAULT_FALLBACK_ORDER, FALLBACK_CATALOG, DEFAULT_CHAIN_ENABLED, DEFAULT_ALLOWED_ENGINES, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, fallbackCatalogWith } from "../../lib/engine_meta.js";
 import { createCooldownStore, cooldownDelayFor, isRegionLocked, keyCooldownId, DEFAULT_QUOTA_COOLDOWN_MS, SESSION, SHORT_COOLDOWN_MS } from "../../lib/cooldown.js";
 import { stripLoneSurrogates, truncateText, sanitizeSource, sanitizeSources, sanitizeSearchResult, sanitizeError } from "../../lib/safe_text.js";
 import { classifyIntent, preferForIntent } from "../../lib/intent.js";
@@ -268,28 +268,7 @@ function normalizeAllowedEngines(value) {
   return [...new Set(value.filter(isKnownEngine))];
 }
 
-// 首次安装时默认启用的引擎。与设置页的 DEFAULT_ALLOWED_ENGINES 同源：
-// 免 KEY 4 + 选 KEY 9 + 网页抓取 5 = 18，都是「装了就能用、不要钱」的。
-// 需 KEY / 模型内置 / 生成摘要不在这里——那些要么要申请 key，要么按量计费。
-const DEFAULT_ALLOWED_ENGINES = [
-  "ddg",
-  "ddg-lite",
-  "bing",
-  "anysearch",
-  "searxng",
-  "exa",
-  "tavily",
-  "keenable",
-  "firecrawl",
-  "parallel",
-  "you",
-  "baidu-html",
-  "so360",
-  "sogou",
-  "wechat",
-  "toutiao",
-];
-
+// 首次安装的默认白名单来自 lib/engine_meta.js（与设置页、提示词预览同源）。
 // #106：白名单。非空时实际禁用集合 = disabledEngines ∪ (ALL_ENGINES - allowedEngines)。
 // 下游（提示词、路由、回退链、multi、engine 测试）只认禁用集合，白名单不必被它们理解。
 // #106 / allowlist-only: allowedEngines is the single enabled set. Legacy
@@ -419,14 +398,7 @@ function enabledEngines(disabledEngines, fallbackOrder = [], allowedEngines = []
 }
 
 // 智能路由（provider=auto 时启用）：语言/时间规则决定分组；配置了 fallbackOrder 后，分组内按全局优先级排序。
-// 语言分池（评审意见 B 恢复）：auto 的 routeHead 与 multi 的并发池按查询语言二选一；
-// config.zhPool / config.enPool 分别覆盖两组默认池；设置页各池最低 2 个引擎、不设上限。
-// 中文池默认只放免 key 的。baidu / aliyun 要 key，留在池里会在 multi 里被
-// partitionByCredentials 剔掉：用户看到 4 个、实际并发 2 个（#69 记的就是这个——
-// 并发上限先被 baidu/aliyun 占走，唯一能跑的 anysearch 被切掉，整次 multi 失败）。
-// exa / tavily 本身不限语言，能搜中文，所以放进来补足并发。
-const DEFAULT_ZH_POOL = ["bing", "anysearch", "exa", "tavily"];
-const DEFAULT_EN_POOL = ["bing", "exa", "tavily"];
+// 语言分池默认值来自 lib/engine_meta.js（与设置页、提示词预览同源）。
 const isCjkQuery = (query) => /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(String(query ?? ""));
 
 // #152：按次计费引擎（EXPLICIT_ONLY_ENGINES，共 10 个）默认永不入池——全池并发会绕过

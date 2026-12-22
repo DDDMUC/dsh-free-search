@@ -83,8 +83,8 @@ try {
   assert(/serpapiApiKey: z\.string\(\)\.role\("secret"\)/.test(indexSrc), "serpapiApiKey is a secret config field");
   assert(/\{ id: "serpapi", label: "SerpApi · Google"/.test(clientSrc), "the settings page lists serpapi");
   assert(/\["serpapiApiKey", serpapiKey\]/.test(clientSrc), "the settings page saves serpapiApiKey");
-  const clientExplicit = clientSrc.match(/const EXPLICIT_ONLY_ENGINES = \[([^\]]+)\];/)?.[1] ?? "";
-  assert(clientExplicit.includes('"serpapi"'), "the settings page marks serpapi explicit-only");
+  assert(EXPLICIT_ONLY_ENGINES.includes("serpapi"), "the shared explicit-only list marks serpapi explicit-only");
+  assert(clientSrc.includes("EXPLICIT_ONLY_ENGINES"), "the settings page uses the shared explicit-only list");
   const clientFallback = clientSrc.match(/const DEFAULT_FALLBACK_ORDER = \[([^\]]+)\];/)?.[1] ?? "";
   assert(!clientFallback.includes('"serpapi"'), "the settings page fallback order leaves serpapi out");
 

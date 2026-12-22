@@ -14,6 +14,7 @@ const root = new URL("..", import.meta.url);
 const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
 const client = fs.readFileSync(new URL("lib/client.js", root), "utf8");
 const pi = fs.readFileSync(new URL("lib/prompt_i18n.js", root), "utf8");
+const builder = fs.readFileSync(new URL("lib/prompt_builder.js", root), "utf8");
 
 let checks = 0;
 const check = (name, fn) => {
@@ -38,7 +39,7 @@ check("所有工具注册都改用 toolLanguageOf", () => {
 });
 
 check("工具段摘要与运行时文案同源", () => {
-  assert.match(index, /const toolsLang = toolLanguageOf\(cfg\);/);
+  assert.match(builder, /const toolsLang = toolLanguageOf\(cfg\);/);
   assert.match(index, /const noteLang = [^;]*toolLanguageOf\(/);
 });
 

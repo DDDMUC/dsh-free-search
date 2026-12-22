@@ -93,20 +93,23 @@ await check("the settings client loads, saves and renders the display segment", 
   assert.match(client, /segDisplay/);
 });
 
-await check("the settings client's own built-in copy has a display page in both languages", async () => {
+await check("the shared prompt copy has a display page in every language", async () => {
   const fs = await import("node:fs");
-  const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
-  const start = client.indexOf("const PROMPT_TEXT = {");
-  if (start < 0) throw new Error("client PROMPT_TEXT not found");
-  const end = client.indexOf("\n    };", start);
-  const block = client.slice(start, end);
+  const prompt = fs.readFileSync(new URL("../lib/prompt_i18n.js", import.meta.url), "utf8");
+  const start = prompt.indexOf("const SYSTEM = {");
+  if (start < 0) throw new Error("SYSTEM prompt copy not found");
+  const end = prompt.indexOf("\n};", start);
+  const block = prompt.slice(start, end);
   const displayCount = (block.match(/^\s+display:/gm) || []).length;
   const localeCount = (block.match(/^\s{2,}[a-z]{2}: \{/gm) || []).length;
-  assert.ok(localeCount >= 2, `unexpected PROMPT_TEXT locales: ${localeCount}`);
-  assert.equal(displayCount, localeCount, "client PROMPT_TEXT must define display for every locale");
-  // The preview reads blocksEn.display / blocksZh.display; both must be non-empty.
+  assert.ok(localeCount >= 2, `unexpected SYSTEM locales: ${localeCount}`);
+  assert.equal(displayCount, localeCount, "SYSTEM must define display for every locale");
+  // The preview reads the shared builder's display blocks; both must be non-empty.
   assert.match(block, /display:\s*\n\s+"When presenting search results/);
   assert.match(block, /display:\s*\n\s+"展示搜索结果时/);
+  // The client no longer carries its own copy of the prompt text.
+  const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+  assert.equal(client.includes("const PROMPT_TEXT = {"), false, "client should reuse lib/prompt_i18n.js");
 });
 
 console.log(`OK: ${checks} prompt display checks passed`);

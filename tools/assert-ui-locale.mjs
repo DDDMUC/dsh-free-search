@@ -808,8 +808,61 @@ await check("module-scope helpers are not called before their definition at load
   // 这里查两个能覆盖该故障的不变量。
 
   // 1) 注释必须成对：每开一个块注释就要有一个闭合。
-  const opens = (client.match(/\/\*/g) || []).length;
-  const closes = (client.match(/\*\//g) || []).length;
+  // 不能直接数 "/*"：字符串/正则里也会出现（如 "text/html,*/*"），按 JS 词法跳过。
+  const countComments = (src) => {
+    let opens = 0;
+    let closes = 0;
+    let i = 0;
+    let prev = "";
+    const regexAllowed = () => prev === "" || /[(=,:;!&|?{}[\]~+\-*%<>]/.test(prev);
+    while (i < src.length) {
+      const c = src[i];
+      const n = src[i + 1];
+      if (c === "/" && n === "/") {
+        i = src.indexOf("\n", i);
+        if (i < 0) break;
+        continue;
+      }
+      if (c === "/" && n === "*") {
+        opens++;
+        i += 2;
+        const end = src.indexOf("*/", i);
+        if (end < 0) break;
+        closes++;
+        i = end + 2;
+        continue;
+      }
+      if (c === '"' || c === "'" || c === "`") {
+        const quote = c;
+        i++;
+        while (i < src.length) {
+          if (src[i] === "\\") { i += 2; continue; }
+          if (src[i] === quote) { i++; break; }
+          i++;
+        }
+        prev = "str";
+        continue;
+      }
+      if (c === "/" && regexAllowed()) {
+        i++;
+        let inClass = false;
+        while (i < src.length) {
+          if (src[i] === "\\") { i += 2; continue; }
+          if (src[i] === "[") inClass = true;
+          else if (src[i] === "]") inClass = false;
+          else if (src[i] === "/" && !inClass) { i++; break; }
+          else if (src[i] === "\n") break;
+          i++;
+        }
+        prev = "regex";
+        continue;
+      }
+      if (!/\s/.test(c)) prev = c;
+      i++;
+    }
+    return { opens, closes };
+  };
+  const { opens, closes } = countComments(client);
   assert.equal(opens, closes, `block comments must be balanced (opened ${opens}, closed ${closes})`);
 
   // 2) 组件用到的这些 helper 必须真的存在于组件作用域内（不是被注释掉了）。
@@ -886,6 +939,34 @@ await check("search budget is edited in seconds with 0.5s steps and 1s minimum",
     await act(async () => budgetInput().props.onChange({ target: { value: "0" } }));
     await act(async () => saveButton(r.card).props.onClick());
     assert.equal(f.config.searchBudgetMs, 0, "0 still follows the tier");
+  } finally { await r.close(); }
+});
+
+await check("prompt preview uses the shared builder for tier, pools, ceiling and toolbox", async () => {
+  const f = fixture({
+    active: "en",
+    value: {
+      provider: "auto",
+      searchProfile: "deep",
+      promptLanguage: "en",
+      toolbox: true,
+      zhPool: ["bing", "exa"],
+      enPool: ["bing"],
+      multiMaxResults: 35,
+      disabledTools: ["weather"],
+    },
+  });
+  const r = await render(f);
+  try {
+    const areas = r.card.root.findAllByType("textarea")
+      .filter((n) => n.props.readOnly === true)
+      .map((n) => String(n.props.value ?? ""));
+    assert.ok(areas.length >= 3, "state / constraints / display previews should render");
+    assert.match(areas[0], /^Current mode: multi\./);
+    assert.match(areas[0], /Multi Search runs every enabled engine/);
+    assert.match(areas[0], /zh: bing, exa; en: bing/);
+    assert.match(areas[0], /result ceiling is 35/);
+    assert.match(areas[1], /call extra_search mode research when/);
   } finally { await r.close(); }
 });
 

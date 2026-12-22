@@ -67,7 +67,9 @@ check("the server uses the helper and exposes the setting", () => {
 check("the settings UI edits and saves the ceiling", () => {
   assert.match(client, /path: \["multiMaxResults"\]/);
   assert.match(client, /children: t\.multiMaxResults/);
-  assert.match(client, /limit: multiResultCeiling\(cfg\.multiMaxResults\)/);
+  // The preview now goes through the shared prompt builder, so the limit comes from
+  // the same normalizeMultiMaxResults() used by the server.
+  assert.match(client, /limit: normalizeMultiMaxResults\(cfg\.multiMaxResults\)/);
 });
 
 console.log(`OK: ${checks} multi-limit checks passed`);

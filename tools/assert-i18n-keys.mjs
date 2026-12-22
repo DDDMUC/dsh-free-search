@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+const promptSource = fs.readFileSync(new URL("../lib/prompt_i18n.js", import.meta.url), "utf8");
 
 function matchingBrace(source, openIndex) {
   let depth = 0;
@@ -40,13 +41,13 @@ function matchingBrace(source, openIndex) {
   return -1;
 }
 
-function readObject(name) {
-  const start = client.indexOf(`const ${name} = `);
-  assert.ok(start > 0, `${name} is missing from the client`);
-  const open = client.indexOf("{", start);
-  const close = matchingBrace(client, open);
+function readObject(source, name, where) {
+  const start = source.indexOf(`const ${name} = `);
+  assert.ok(start > 0, `${name} is missing from ${where}`);
+  const open = source.indexOf("{", start);
+  const close = matchingBrace(source, open);
   assert.ok(close > open, `${name} is not a complete object literal`);
-  return new Function(`return (${client.slice(open, close + 1)});`)();
+  return new Function(`return (${source.slice(open, close + 1)});`)();
 }
 
 function flatten(object, prefix = "", out = {}) {
@@ -58,8 +59,8 @@ function flatten(object, prefix = "", out = {}) {
   return out;
 }
 
-const I18N = readObject("I18N");
-const PROMPT_TEXT = readObject("PROMPT_TEXT");
+const I18N = readObject(client, "I18N", "the client");
+const PROMPT_TEXT = readObject(promptSource, "SYSTEM", "lib/prompt_i18n.js");
 
 let checks = 0;
 const check = (name, fn) => {

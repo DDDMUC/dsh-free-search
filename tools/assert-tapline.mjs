@@ -82,8 +82,8 @@ try {
   assert(/taplineApiKey: z\.string\(\)\.role\("secret"\)/.test(indexSrc), "taplineApiKey is a secret config field");
   assert(/\{ id: "tapline", label: "Tapline"/.test(clientSrc), "the settings page lists tapline");
   assert(/\["taplineApiKey", taplineKey\]/.test(clientSrc), "the settings page saves taplineApiKey");
-  const clientExplicit = clientSrc.match(/const EXPLICIT_ONLY_ENGINES = \[([^\]]+)\];/)?.[1] ?? "";
-  assert(clientExplicit.includes('"tapline"'), "the settings page marks tapline explicit-only");
+  assert(EXPLICIT_ONLY_ENGINES.includes("tapline"), "the shared explicit-only list marks tapline explicit-only");
+  assert(clientSrc.includes("EXPLICIT_ONLY_ENGINES"), "the settings page uses the shared explicit-only list");
   const clientFallback = clientSrc.match(/const DEFAULT_FALLBACK_ORDER = \[([^\]]+)\];/)?.[1] ?? "";
   assert(!clientFallback.includes('"tapline"'), "the settings page fallback order leaves tapline out");
 

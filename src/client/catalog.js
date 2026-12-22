@@ -1,4 +1,13 @@
 // Client module (catalog); edit here and run `npm run build`.
+import {
+  EXPLICIT_ONLY_ENGINES,
+  DEFAULT_FALLBACK_ORDER,
+  DEFAULT_ALLOWED_ENGINES,
+  DEFAULT_CHAIN_ENABLED,
+  DEFAULT_ZH_POOL,
+  DEFAULT_EN_POOL,
+} from "../../lib/engine_meta.js";
+import { SERP_ENGINE_IDS } from "../../lib/serp_meta.js";
 
 
 const recentPositionEdits = new Set();
@@ -100,12 +109,8 @@ const normalizePoolPolicy = (value) => {
   const id = String(value ?? "").trim().toLowerCase();
   return POOL_POLICIES.includes(id) ? id : "off";
 };
-const EXPLICIT_ONLY_ENGINES = ["metaso", "yandex", "yuanbao", "specstream", "tapline", "searchapi", "serpapi"];
 const isExplicitOnlyEngine = (id) =>
   EXPLICIT_ONLY_ENGINES.includes(id) || (isExternalEngine(id) && catalogEngine(id)?.explicitOnly === true);
-// 与 lib/serp_engines.js 的 SERP_ENGINE_IDS 同源：HTML 抓取型引擎，默认不进自动回退链。
-const SERP_ENGINE_IDS = ["baidu-html", "so360", "sogou", "wechat", "toutiao"];
-const DEFAULT_FALLBACK_ORDER = ["exa", "tavily", "keenable", "firecrawl", "parallel", "zhipu", "perplexity", "serpbase", "serper", "serply", "google", "agy", "deepseek-tools", "deepseek-official", "you", "doubao", "bing", "anysearch", "ddg", "ddg-lite", "searxng", "degoog", "zhihu_global", "zhihu_site"];
 
 // 「全局回退优先级」列出的完整清单：全部引擎，成员固定，只有顺序可调。
 // 与服务端 lib/engine_meta.js 的 FALLBACK_CATALOG 同源：默认链在前，
@@ -230,28 +235,7 @@ const fallbackCatalog = () => [...FALLBACK_CATALOG, ...externalEngines.map((engi
 //
 // 只在首次安装生效。用户保存过一次之后以配置里的 allowedEngines 为准：
 // 更新插件不许覆盖用户的选择（判据是宿主的 userSet，见 load()）。
-const DEFAULT_ALLOWED_ENGINES = [
-  "ddg",
-  "ddg-lite",
-  "bing",
-  "anysearch",
-  "searxng",
-  "exa",
-  "tavily",
-  "keenable",
-  "firecrawl",
-  "parallel",
-  "you",
-  "baidu-html",
-  "so360",
-  "sogou",
-  "wechat",
-  "toutiao",
-];
-
-// 与 DEFAULT_ALLOWED_ENGINES 同一套：许可开了、链上却在外面，那张表就是死的。
-// 顺序仍按 DEFAULT_FALLBACK_ORDER（固定全量的排列），成员由白名单决定。
-const DEFAULT_CHAIN_ENABLED = DEFAULT_FALLBACK_ORDER.filter((id) => DEFAULT_ALLOWED_ENGINES.includes(id));
+// 默认白名单 / 默认链来自 lib/engine_meta.js（与设置页保存前服务端、提示词预览同源）。
 const FALLBACK_CHAIN_IDS = DEFAULT_FALLBACK_ORDER.slice();
 // 开关状态。空 = 没配过，用默认开启集。
 //
@@ -281,12 +265,7 @@ const normalizeFallbackOrder = (value) => {
 // 保存时只写用户真正改过的字段：值和加载时的基线相同就跳过。JSON 比较足够——
 // 这些字段都是字符串 / 数字 / 布尔 / 字符串数组。
 const sameSettingValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-// 语言分池（评审意见 B）：zh/en 两池默认值与 lib/index.js 保持一致
-// 中文池默认只放免 key 的：baidu / aliyun 要 key，留在池里会在 multi 里被
-// partitionByCredentials 剔掉，用户看到 4 个、实际并发 2 个（#69 记的就是这个：
-// 并发上限先被 baidu/aliyun 占走，唯一能跑的 anysearch 被切掉，整次 multi 失败）。
-const DEFAULT_ZH_POOL = ["bing", "anysearch", "exa", "tavily"];
-const DEFAULT_EN_POOL = ["bing", "exa", "tavily"];
+// 语言分池默认值来自 lib/engine_meta.js（与设置页保存前服务端、提示词预览同源）。
 const normalizePoolIds = (value, fallback) => {
   const configured = [...new Set((Array.isArray(value) ? value : []).filter((id) => ENGINE_IDS.includes(id) || externalEngines.some((engine) => engine.id === id)))];
   return configured.length > 0 ? configured : fallback.slice();

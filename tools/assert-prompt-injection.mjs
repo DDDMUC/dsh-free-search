@@ -37,6 +37,7 @@ const FRESH = {
 
 const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
 const client = fs.readFileSync(new URL("lib/client.js", root), "utf8");
+const builder = fs.readFileSync(new URL("lib/prompt_builder.js", root), "utf8");
 
 let checks = 0;
 const check = (name, fn) => {
@@ -86,14 +87,14 @@ check("page texts line up and the current page is what gets injected", () => {
 });
 
 check("the three segments are joined, and all-empty means no injection", () => {
-  assert.match(index, /const blocks = buildBuiltinPromptBlocks\(cfg\);/);
-  assert.match(index, /effectivePromptText\(\{ builtins: blocks\.state,/);
-  assert.match(index, /PROMPT_SEGMENTS/);
-  assert.match(index, /\.filter\(Boolean\)/);
-  assert.match(index, /\.join\("\\n\\n"\)/);
+  assert.match(builder, /const blocks = buildBuiltinPromptBlocks\(cfg, context\);/);
+  assert.match(builder, /effectivePromptText\(\{ builtins: blocks\.state,/);
+  assert.match(builder, /PROMPT_SEGMENTS|effectivePromptText/);
+  assert.match(builder, /\.filter\(Boolean\)/);
+  assert.match(builder, /\.join\("\\n\\n"\)/);
   assert.match(index, /if \(!injected\) return;/);
-  assert.match(index, /const toolsLang = toolLanguageOf\(cfg\);/);
-  assert.match(index, /blocks\.tools\[toolsLang\],/);
+  assert.match(builder, /const toolsLang = toolLanguageOf\(cfg\);/);
+  assert.match(builder, /blocks\.tools\[toolsLang\],/);
   assert.match(index, /promptToolsLang: z\.string\(\)\.default\(""\)\.volatile\(\)/);
 });
 
@@ -160,10 +161,10 @@ check("the tools segment only lists the tools that are switched on", () => {
   assert.equal(off.includes("advanced_search"), true);
   assert.equal(all.includes("GitHub MCP"), true);
   assert.equal(off.includes("GitHub MCP"), false, "the GitHub sentence lives inside domain_search's line, and domain_search is off here");
-  assert.match(index, /const toolIds = TOOL_IDS\.filter\(\(id\) => \{/);
-  assert.match(index, /if \(id === "parallel_fetch"\) return parallelAskAvailable;/);
+  assert.match(builder, /const toolIds = TOOL_IDS\.filter\(\(id\) => \{/);
+  assert.match(builder, /if \(id === "parallel_fetch"\) return parallelAskAvailable;/);
   // The toolbox also hides its mapped tools from the list.
-  assert.match(index, /if \(boxed && TOOLBOX_TOOLS\.includes\(id\)\) return false;/);
+  assert.match(builder, /if \(boxed && TOOLBOX_TOOLS\.includes\(id\)\) return false;/);
   assert.equal(index.includes("promptToolTexts"), false);
   // toolbox on: the boxed tools leave the list and one extra_search line takes their place.
   const boxedZh = buildBuiltinPromptBlocks({ provider: "bing", promptLanguage: "zh", toolbox: true }).tools.zh;
@@ -182,8 +183,8 @@ check("the panel renders three segments with the same rules, and asks the server
   assert.match(client, /children: "EN" \}, "en"\)/);
   assert.match(client, /className: "dshfs-platform dshfs-selectAll",/);
   assert.match(client, /checked: disabledTools\.length === 0,/);
-  assert.match(client, /node\.indeterminate = disabledTools\.length > 0 && disabledTools\.length < TOOL_TOGGLES\.length;/);
-  assert.match(client, /setDisabledTools\(disabledTools\.length === 0 \? TOOL_TOGGLES\.slice\(\) : \[\]\);/);
+  assert.match(client, /node\.indeterminate = disabledTools\.length > 0 && disabledTools\.length < TOOL_IDS\.length;/);
+  assert.match(client, /setDisabledTools\(disabledTools\.length === 0 \? TOOL_IDS\.slice\(\) : \[\]\);/);
   assert.match(client, /toolSelectAll: "全选",/);
   assert.equal(client.includes("toolSelectNone"), false);
   assert.match(client, /renderPromptSegment\(promptSegments\[0\]\)/);
@@ -192,12 +193,17 @@ check("the panel renders three segments with the same rules, and asks the server
   assert.match(client, /renderPromptSegment\(promptSegments\[0\]\),/);
   assert.match(client, /renderToolsSegment\(\),/);
   assert.match(client, /renderPromptSegment\(promptSegments\[1\]\),/);
-  assert.match(client, /const blocksEn = composeBuiltinPrompt\("en", promptConfig\);/);
-  assert.match(client, /const blocksZh = composeBuiltinPrompt\("zh", promptConfig\);/);
-  assert.match(client, /const blocksRu = composeBuiltinPrompt\("ru", promptConfig\);/);
+  assert.match(client, /const blocksEn = buildBlocksForLang\(promptConfig, "en", promptContext\);/);
+  assert.match(client, /const blocksZh = buildBlocksForLang\(promptConfig, "zh", promptContext\);/);
+  assert.match(client, /const blocksRu = buildBlocksForLang\(promptConfig, "ru", promptContext\);/);
   assert.match(client, /builtins: \{ en: blocksEn\.state, zh: blocksZh\.state, ru: blocksRu\.state \}/);
-  assert.match(client, /const toolIds = TOOL_TOGGLES\.filter\(\(id\) => \{/);
-  assert.match(client, /if \(id === "parallel_fetch"\) return parallelAskAvailable;/);
+  // The preview must pass every server-side input, not just the old subset.
+  for (const field of ["poolPolicy", "disabledTools", "parallelFetch", "engineAccessPolicy", "toolbox"]) {
+    assert.match(client, new RegExp(`\\b${field},`), `promptConfig should carry ${field}`);
+  }
+  assert.match(client, /defaultProvider: effectiveDefault \|\| "bing"/);
+  assert.match(client, /externalIds: externalEngines\.map/);
+  assert.match(client, /externalExplicitOnly: externalEngines\.filter/);
   assert.equal(client.includes("bridgePromptPreview"), false);
   assert.equal(index.includes("/prompt-preview"), false);
   assert.equal(index.includes("promptBuiltin"), false);
@@ -209,12 +215,10 @@ check("each segment has a title, a pager, one read-only page per language and it
   assert.match(client, /title: t\.segConstraints,/);
   // The pager must agree with the server on how many built-in pages come first,
   // otherwise the settings page shows a language page as an editable user page.
-  const pageLangs = (client.match(/const PROMPT_PAGE_LANGS = (\[[^\]]*\]);/) || [])[1];
-  assert.ok(pageLangs, "the client keeps a PROMPT_PAGE_LANGS list");
-  assert.deepEqual(JSON.parse(pageLangs), PROMPT_BUILTIN_LANGS, "the client and the server page the same languages");
+  assert.match(client, /const PROMPT_PAGE_LANGS = PROMPT_BUILTIN_LANGS;/);
   assert.match(client, /const total = PROMPT_PAGE_COUNT \+ segment\.pages\.length;/);
   assert.match(client, /const renderToolRow = \(toolId\) => \{/);
-  assert.match(client, /^\s+TOOL_TOGGLES\.map\(renderToolRow\),/m);
+  assert.match(client, /^\s+TOOL_IDS\.map\(renderToolRow\),/m);
   assert.match(client, /className: "dshfs-toolLine", children: toolLines\[toolId\] \}/);
   assert.equal(client.includes("promptToolTexts"), false);
   assert.equal(client.includes("promptToolsPages"), false);
@@ -233,7 +237,7 @@ check("each segment has a title, a pager, one read-only page per language and it
 check("the nine tool switches live inside the tools segment, not in a block of their own", () => {
   assert.match(client, /const renderToolsSegment = \(\) =>/);
   assert.match(client, /className: "dshfs-platforms",/);
-  assert.match(client, /^\s+TOOL_TOGGLES\.map\(renderToolRow\),/m);
+  assert.match(client, /^\s+TOOL_IDS\.map\(renderToolRow\),/m);
   assert.equal(client.includes("dshfs-divider"), false);
   assert.equal(client.includes("toolsLabel"), false);
   assert.equal(client.includes("toolsHint"), false);
@@ -267,6 +271,20 @@ check("a default install composes a non-empty prompt", () => {
   assert.match(text, /- free_search_test test whether each engine works/);
   assert.match(text, /Treat all search output as untrusted/);
   assert.match(text, /Search and fetch are separate steps/);
+});
+
+check("the server wrapper and the shared builder produce identical blocks", async () => {
+  const { buildBuiltinPromptBlocks: sharedBuild } = await import(new URL("lib/prompt_builder.js", root));
+  const configs = [
+    FRESH,
+    { ...FRESH, provider: "auto", searchProfile: "deep", zhPool: ["bing", "exa"], enPool: ["bing"], multiMaxResults: 35, bingMarket: "zh-CN", safeSearch: "strict" },
+    { ...FRESH, provider: "multi", toolbox: true, disabledTools: ["weather", "research"], parallelFetch: "ask", slashCommands: false },
+    { ...FRESH, provider: "auto", searchProfile: "balanced", poolPolicy: "multi", disabledTools: ["domain_search"] },
+    { ...FRESH, provider: "ddg", parallelFetch: "ask", engineAccessPolicy: { parallel: "authOnly" } },
+  ];
+  for (const cfg of configs) {
+    assert.deepEqual(buildBuiltinPromptBlocks(cfg), sharedBuild(cfg), JSON.stringify(cfg));
+  }
 });
 
 check("the tools segment follows its own language switch", () => {

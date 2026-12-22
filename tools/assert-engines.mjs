@@ -55,8 +55,8 @@ section("B0. 默认池只放免 key 的");
 // 这里直接读源码常量而不是看 routeEngines 的结果：默认链上已经有 baidu/aliyun 时
 // 它们会被 enabledSet 过滤掉，测不出池配置本身写的是什么。
 {
-  const source = fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
-  const m = source.match(/const DEFAULT_ZH_POOL = \[([^\]]+)\]/);
+  const source = fs.readFileSync(new URL("../lib/engine_meta.js", import.meta.url), "utf8");
+  const m = source.match(/export const DEFAULT_ZH_POOL = \[([^\]]+)\]/);
   assert(m !== null, "DEFAULT_ZH_POOL 已声明");
   const pool = m[1].match(/"([a-z0-9-]+)"/g).map((x) => x.replace(/"/g, ""));
   assert(pool.join(",") === "bing,anysearch,exa,tavily", `默认中文池是 4 个免 key 的（实际 ${pool.join(",")}）`);
@@ -322,13 +322,13 @@ assert(
   assert(/specstreamApiKey: z\.string\(\)\.role\("secret"\)/.test(src), "Config 里 specstreamApiKey 为 secret");
   assert(/\{ id: "specstream", label: "SpecStream"/.test(client), "设置页引擎列表含 SpecStream");
   assert(/\["specstreamApiKey", specstreamKey\]/.test(client), "设置页保存 specstreamApiKey");
-  const clientExplicit = client.match(/const EXPLICIT_ONLY_ENGINES = \[([^\]]+)\];/)?.[1] ?? "";
-  assert(clientExplicit.includes('"specstream"'), "设置页 EXPLICIT_ONLY_ENGINES 含 specstream");
+  assert(EXPLICIT_ONLY_ENGINES.includes("specstream"), "共享 EXPLICIT_ONLY_ENGINES 含 specstream");
+  assert(client.includes("EXPLICIT_ONLY_ENGINES"), "设置页使用共享的显式专用清单");
   const clientFallback = client.match(/const DEFAULT_FALLBACK_ORDER = \[([^\]]+)\];/)?.[1] ?? "";
   assert(!clientFallback.includes('"specstream"'), "设置页 DEFAULT_FALLBACK_ORDER 不含 specstream");
   // 「仅手动选择」区块已删除：这些引擎现在都在回退优先级清单里，key 挂在行上。
   assert(/const isModelSearchEngine = \(id\) =>/.test(client), "设置页动态识别模型内置搜索扩展");
-  assert(/const EXPLICIT_ONLY_ENGINES = \["metaso", "yandex", "yuanbao", "specstream", "tapline", "searchapi", "serpapi"\]/.test(client), "设置页显式专用内置清单不含模型类扩展");
+  assert(EXPLICIT_ONLY_ENGINES.length === 7 && !EXPLICIT_ONLY_ENGINES.includes("openai"), "共享显式专用内置清单不含模型类扩展");
   assert(!/specstreamPh/.test(client), "设置页不恢复旧版全局 key 输入框");
 }
 {
