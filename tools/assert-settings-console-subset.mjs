@@ -44,7 +44,8 @@ check("accessibility polish: larger switch hit target, reduced motion, rail cont
   assert.match(client, /@media \(prefers-reduced-motion: reduce\)\{\.dshfs-switch,\.dshfs-switch::after\{transition:none\}\}/);
   const railActive = client.match(/\.dshfs-railItemActive\{[^}]+\}/)?.[0] ?? "";
   assert.match(railActive, /font-weight:650/);
-  assert.match(railActive, /background:rgba\(0,113,227,\.1\)/);
+  assert.match(railActive, /color:#fff/);
+  assert.match(railActive, /background:linear-gradient\(135deg,#1f4ed1,#0c6ebd\)/);
   assert.match(client, /"aria-controls": "dshfs-anchor-keyfailover"/);
   assert.match(client, /focusTarget\.focus\(\{ preventScroll: true \}\)/);
   assert.match(client, /id: "dshfs-keyfailover-switch"/);
