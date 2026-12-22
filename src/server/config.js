@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { selectEngines, planTopUp, resolveMinSources, describeTarget, credentialRequirement, partitionByCredentials, rankMergedResults, domainOf, REQUIRED_CREDENTIALS , normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveSearchBudgetMs } from "../../lib/multi_policy.js";
+import { MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
 import { ALL_ENGINES, KEYLESS_ENGINES, KEY_REQUIRED_ENGINES, OPTIONAL_KEY_ENGINES, SETUP_REQUIRED_ENGINES, ENGINE_CAPABILITIES, TIME_ENGINES, EXPLICIT_ONLY_ENGINES, DEFAULT_FALLBACK_ORDER, FALLBACK_CATALOG, DEFAULT_CHAIN_ENABLED, fallbackCatalogWith } from "../../lib/engine_meta.js";
 import { createCooldownStore, cooldownDelayFor, isRegionLocked, keyCooldownId, DEFAULT_QUOTA_COOLDOWN_MS, SESSION, SHORT_COOLDOWN_MS } from "../../lib/cooldown.js";
 import { stripLoneSurrogates, truncateText, sanitizeSource, sanitizeSources, sanitizeSearchResult, sanitizeError } from "../../lib/safe_text.js";
@@ -647,15 +648,7 @@ function buildCacheKey(query, maxResults, timeRangeLabel, preferred, disabledEng
 
 // #109: multi_search result ceiling. The per-call maxResults still chooses the
 // requested count, but it can never exceed the ceiling configured in Settings.
-const MULTI_RESULTS_MAX = 100;
-const MULTI_RESULTS_DEFAULT = 20;
-
-function normalizeMultiMaxResults(value) {
-  const n = Math.floor(Number(value));
-  if (!Number.isFinite(n) || n < 1) return MULTI_RESULTS_DEFAULT;
-  return Math.min(n, MULTI_RESULTS_MAX);
-}
-
+// Constants + normalizeMultiMaxResults live in lib/search_tiers.js (shared).
 function multiResultLimit(requested, ceiling) {
   const cap = normalizeMultiMaxResults(ceiling);
   const asked = Math.floor(Number(requested));

@@ -58,7 +58,7 @@ check("Config and settings UI expose searchBudgetMs", () => {
   assert.match(index, /effectiveSearchBudgetMs\(\{ searchBudgetMs: cfg\.searchBudgetMs, searchProfile: cfg\.searchProfile \}\)/);
   assert.match(index, /const multiBudgetMs = effectiveSearchBudgetMs\(/);
   assert.match(client, /const \[searchBudgetMs, setSearchBudgetMs\] = react\.useState\(0\)/);
-  assert.match(client, /path: \["searchBudgetMs"\], value: searchBudgetMs > 0 \?/);
+  assert.match(client, /path: \["searchBudgetMs"\], value: normalizeSearchBudgetMs\(searchBudgetMs\)/);
   assert.match(client, /text: t\.searchBudgetMsHint/);
 });
 

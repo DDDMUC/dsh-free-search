@@ -177,9 +177,10 @@ safeSearch: off              # 安全搜索：off（默认）/ moderate / strict
 blockedDomains:              # 域名黑名单（可选）：命中的域名不会进入结果
   - spam-example.com
 allowedEngines: [...ALL]      # 唯一启用列表；默认全部当前引擎，升级新增的引擎需手动加入
-searchBudgetMs: 0            # 搜索总预算（毫秒）；0 = 按 searchProfile（fast 8s / balanced 15s / deep 30s / off 30s），显式 1000-120000
-multiMaxEngines: 0           # multi 并发上限（0 = 不限，跑完整语言池）；设置页有 Fast/Balanced/Deep 档位
-multiMinSources: 1           # multi 目标成功源数（只用于触发补跑，不是硬下限）
+searchProfile: off           # 搜索档位：off 跟随 provider；fast 单引擎 1/1 8s；balanced 多引擎 3/1 15s；deep 多引擎 6/2 30s
+searchBudgetMs: 0            # 搜索总预算（毫秒）；0 = 跟随搜索档位，显式 1000-120000
+multiMaxEngines: 0           # multi 并发上限（0 = 跟随搜索档位；off 时 0 = 不限，跑完整语言池）
+multiMinSources: 0           # multi 目标成功源数（0 = 跟随搜索档位：deep 2、其余 1；只用于触发补跑，不是硬下限）
 multiMaxResults: 20          # multi 合并去重后的结果上限（1-100）
 exaApiKey: ...              # 或通过设置页填写
 tavilyApiKey: ...           # 或通过设置页填写
