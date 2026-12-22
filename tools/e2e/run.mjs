@@ -207,6 +207,38 @@ try {
     await page.close();
   });
 
+  await scenario("section rail jumps quickly without long smooth-scroll lag", async () => {
+    const page = await newPage();
+    await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
+    await page.waitForSelector(".dshfs-card", { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("首选引擎"), null, { timeout: 10000 });
+    await page.waitForTimeout(200);
+    const targetFor = (section) => page.evaluate((id) => {
+      const sc = document.querySelector(".dshfs-page");
+      const sec = document.getElementById(`dshfs-anchor-${id}`);
+      const max = sc.scrollHeight - sc.clientHeight;
+      return Math.max(0, Math.min(max, Math.round(sec.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop)));
+    }, section);
+    const jump = async (label, section) => {
+      const target = await targetFor(section);
+      const started = Date.now();
+      await page.locator(".dshfs-railItem", { hasText: label }).click();
+      await page.waitForFunction((expected) => {
+        const sc = document.querySelector(".dshfs-page");
+        return sc && Math.abs(sc.scrollTop - expected) <= 2;
+      }, target, { timeout: 2000, polling: 16 });
+      return Date.now() - started;
+    };
+    const toExtensions = await jump("扩展", "extensions");
+    assert.ok(toExtensions < 900, `jump to extensions took ${toExtensions}ms`);
+    assert.match(await page.locator(".dshfs-railItemActive").innerText(), /扩展/);
+    assert.match(await page.evaluate(() => location.hash), /\/extensions$/);
+    const toEngines = await jump("引擎", "engines");
+    assert.ok(toEngines < 900, `jump back to engines took ${toEngines}ms`);
+    assert.match(await page.locator(".dshfs-railItemActive").innerText(), /引擎/);
+    await page.close();
+  });
+
   await scenario("hot reload reuses the injected style tag", async () => {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));

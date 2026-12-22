@@ -120,4 +120,14 @@ check("the rail hides instead of overlapping when there is no gutter", () => {
   assert.match(block, /gutter < \d+/, "a narrow gutter is detected from the measured value");
 });
 
+check("section jumps use a short rAF animation instead of browser smooth scroll", () => {
+  assert.equal(client.includes('behavior: "smooth"'), false, "long-distance smooth scroll feels laggy");
+  assert.match(client, /const scrollToSection = \(section, id = "", align = "start"\) => \{/);
+  assert.match(client, /requestAnimationFrame\(step\)/);
+  assert.match(client, /Math\.min\(320, Math\.max\(160/);
+  assert.match(client, /prefers-reduced-motion: reduce/);
+  assert.match(client, /scrollJumpRef\.current = \{ until: 0 \}/);
+  assert.match(client, /navIntentRef\.current = \{ id, until: Date\.now\(\) \+ 900 \}/);
+});
+
 console.log(`OK: ${checks} rail-section checks passed`);
