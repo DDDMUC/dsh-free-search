@@ -5,6 +5,7 @@ import { tt, savedUiLang, sidebarEntryController, slashCommandsController, activ
 import { TOOL_TOGGLES, PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, TOOL_COPY } from "./copy.js";
 import { recentPositionEdits, ENGINES, engineLabel, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
 import { Dropdown, HintCard } from "./components.js";
+import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSearchBudgetMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
 
 // 配置里超时仍以秒存储（deepResearchTimeoutSec，兼容旧设置），界面统一按分钟展示。
 const timeoutSecToMinutes = (value) => {
@@ -171,30 +172,18 @@ function FreeSearchCard(props) {
   const [quotaKeyFailover, setQuotaKeyFailover] = react.useState(true);
   const [failoverSaved, setFailoverSaved] = react.useState(true);
   const [multiMaxEngines, setMultiMaxEngines] = react.useState(0);
-  const [multiMinSources, setMultiMinSources] = react.useState(1);
-  const [multiMaxResults, setMultiMaxResults] = react.useState(20);
-  // 执行档位（#69 §1）：与 lib/multi_policy.js 的 MULTI_PRESETS 保持一致。
-  // 浏览器半没有 import，故内联这份表；两份的一致性由 assert-multi-policy.mjs 交叉校验钉住。
-  const MULTI_PRESET_VALUES = {
-    fast: { maxEngines: 1, minSources: 1 },
-    balanced: { maxEngines: 3, minSources: 1 },
-    deep: { maxEngines: 6, minSources: 2 },
-  };
-  const presetOf = (max, min) => {
-    const m = Math.max(Number(max) || 0, 0);
-    const s = Math.max(Number(min) || 1, 1);
-    for (const [id, p] of Object.entries(MULTI_PRESET_VALUES)) {
-      if (p.maxEngines === m && p.minSources === s) return id;
+  const [multiMinSources, setMultiMinSources] = react.useState(0);
+  const [multiMaxResults, setMultiMaxResults] = react.useState(MULTI_RESULTS_DEFAULT);
+  // 搜索档位（统一后的单一档位）：路由、默认预算、并发上限和目标源数都来自
+  // lib/search_tiers.js 的同一张表；下面三个数字可手动覆盖档位默认值。
+  const applyTier = (id) => {
+    const tier = SEARCH_TIERS[id];
+    if (!tier) return;
+    setSearchProfile(id);
+    if (id !== "off") {
+      setMultiMaxEngines(tier.maxEngines);
+      setMultiMinSources(tier.minSources);
     }
-    return "custom";
-  };
-  // 按钮上写 "Deep"，说明里就不该写 "deep"：同一个东西两种写法像 bug。
-  const presetName = (id) => String(id).charAt(0).toUpperCase() + String(id).slice(1);
-  const applyPreset = (id) => {
-    const p = MULTI_PRESET_VALUES[id];
-    if (!p) return;
-    setMultiMaxEngines(p.maxEngines);
-    setMultiMinSources(p.minSources);
     setDirty(true);
     setFailed(false);
     setSaveError("");
@@ -691,16 +680,13 @@ function FreeSearchCard(props) {
           setPlatforms(Array.isArray(v.platforms) ? v.platforms : ["github", "v2ex", "bilibili", "reddit", "hn", "stackoverflow", "wikipedia", "npm", "youtube", "vimeo", "juejin", "douban", "qiita", "x"]);
           setCacheTtl(v.cacheTtl === undefined ? 5 : Math.min(Math.max(Number(v.cacheTtl) ?? 5, 0), 5));
           // #69：multi 上限 0 = 不限制（旧行为）；目标成功源数下限 1
-          setSearchProfile(["off", "fast", "balanced", "deep"].includes(v.searchProfile) ? v.searchProfile : "off");
+          setSearchProfile(normalizeSearchProfile(v.searchProfile));
           setQuotaKeyFailover(v.quotaKeyFailover !== false);
           setFailoverSaved(v.quotaKeyFailover !== false);
-          {
-            const budget = Number(v.searchBudgetMs);
-            setSearchBudgetMs(Number.isFinite(budget) && budget > 0 ? Math.min(Math.max(Math.round(budget), 1000), 120000) : 0);
-          }
+          setSearchBudgetMs(normalizeSearchBudgetMs(v.searchBudgetMs));
           setMultiMaxEngines(v.multiMaxEngines === undefined ? 0 : Math.max(Number(v.multiMaxEngines) ?? 0, 0));
-          setMultiMinSources(v.multiMinSources === undefined ? 1 : Math.max(Number(v.multiMinSources) ?? 1, 1));
-          setMultiMaxResults(v.multiMaxResults === undefined ? 20 : Math.min(Math.max(Number(v.multiMaxResults) || 20, 1), 100));
+          setMultiMinSources(v.multiMinSources === undefined ? 0 : Math.max(Number(v.multiMinSources) ?? 0, 0));
+          setMultiMaxResults(normalizeMultiMaxResults(v.multiMaxResults));
           // secrets 字段标记哪些 key 已配置（值被脱敏，仅显示"已配置"）
           const configured = {};
           for (const secret of view.secrets ?? []) {
@@ -1080,11 +1066,11 @@ function FreeSearchCard(props) {
     }
     ops.push({ op: "set", path: ["platforms"], value: platforms });
     ops.push({ op: "set", path: ["cacheTtl"], value: Math.min(Math.max(Number(cacheTtl) ?? 5, 0), 5) });
-    ops.push({ op: "set", path: ["searchProfile"], value: ["off", "fast", "balanced", "deep"].includes(searchProfile) ? searchProfile : "off" });
-    ops.push({ op: "set", path: ["searchBudgetMs"], value: searchBudgetMs > 0 ? Math.min(Math.max(Math.round(searchBudgetMs), 1000), 120000) : 0 });
+    ops.push({ op: "set", path: ["searchProfile"], value: normalizeSearchProfile(searchProfile) });
+    ops.push({ op: "set", path: ["searchBudgetMs"], value: normalizeSearchBudgetMs(searchBudgetMs) });
     ops.push({ op: "set", path: ["multiMaxEngines"], value: Math.max(Number(multiMaxEngines) ?? 0, 0) });
-    ops.push({ op: "set", path: ["multiMinSources"], value: Math.max(Number(multiMinSources) ?? 1, 1) });
-    ops.push({ op: "set", path: ["multiMaxResults"], value: Math.min(Math.max(Number(multiMaxResults) || 20, 1), 100) });
+    ops.push({ op: "set", path: ["multiMinSources"], value: Math.max(Number(multiMinSources) ?? 0, 0) });
+    ops.push({ op: "set", path: ["multiMaxResults"], value: normalizeMultiMaxResults(multiMaxResults) });
     return ops;
   };
 
@@ -1615,7 +1601,7 @@ function FreeSearchCard(props) {
   // Keep in step with PROMPT_BUILTIN_LANGS in lib/prompt_i18n.js (asserted).
   const PROMPT_PAGE_LANGS = ["en", "zh", "ru"];
   const PROMPT_PAGE_COUNT = PROMPT_PAGE_LANGS.length;
-  const promptConfig = { provider, slashCommands, allowedEngines, fallbackOrder, chainEnabled, zhPool, enPool, safeSearch, bingMarket, multiMaxResults };
+  const promptConfig = { provider, searchProfile, slashCommands, allowedEngines, fallbackOrder, chainEnabled, zhPool, enPool, safeSearch, bingMarket, multiMaxResults };
   const blocksEn = composeBuiltinPrompt("en", promptConfig);
   const blocksZh = composeBuiltinPrompt("zh", promptConfig);
   const blocksRu = composeBuiltinPrompt("ru", promptConfig);
@@ -3521,31 +3507,35 @@ react_jsx_runtime.jsxs("div", {
                   }),
                 ],
               }),
+              // 搜索档位（统一后的单一档位）：路由、默认预算、并发上限和目标源数都由
+              // 同一张 SEARCH_TIERS 表驱动；下面三个数字可手动覆盖档位默认值。
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
                 children: [
                   react_jsx_runtime.jsx("div", {
                     className: "dshfs-label",
                     children: react_jsx_runtime.jsx(HintCard, {
-                      text: t.searchProfileHint,
+                      text: t.searchProfileHint(SEARCH_TIERS),
                       children: t.searchProfile,
                     }),
                   }),
-                  react_jsx_runtime.jsx(Dropdown, {
-                    value: searchProfile,
-                    disabled: !ready || saving,
-                    onChange: (e) => {
-                      setSearchProfile(e.target.value);
-                      setDirty(true);
-                      setFailed(false);
-                      setSaveError("");
-                    },
-                    children: [
-                      react_jsx_runtime.jsx("option", { value: "off", children: t.searchProfileOff }, "off"),
-                      react_jsx_runtime.jsx("option", { value: "fast", children: t.searchProfileFast }, "fast"),
-                      react_jsx_runtime.jsx("option", { value: "balanced", children: t.searchProfileBalanced }, "balanced"),
-                      react_jsx_runtime.jsx("option", { value: "deep", children: t.searchProfileDeep }, "deep"),
-                    ],
+                  react_jsx_runtime.jsx("div", {
+                    className: "dshfs-presetRow",
+                    children: SEARCH_PROFILES.map((id) => {
+                      const tier = SEARCH_TIERS[id];
+                      const active = searchProfile === id;
+                      const label = id === "off"
+                        ? t.searchProfileOff
+                        : `${id[0].toUpperCase()}${id.slice(1)} · ${tier.maxEngines}/${tier.minSources}`;
+                      return react_jsx_runtime.jsx("button", {
+                        type: "button",
+                        className: "dshfs-presetBtn" + (active ? " is-active" : ""),
+                        disabled: !ready || saving,
+                        "aria-pressed": active,
+                        onClick: () => applyTier(id),
+                        children: label,
+                      }, id);
+                    }),
                   }),
                 ],
               }),
@@ -3555,7 +3545,7 @@ react_jsx_runtime.jsxs("div", {
                   react_jsx_runtime.jsx("div", {
                     className: "dshfs-label",
                     children: react_jsx_runtime.jsx(HintCard, {
-                      text: t.searchBudgetMsHint,
+                      text: t.searchBudgetMsHint(SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS),
                       children: t.searchBudgetMs,
                     }),
                   }),
@@ -3563,7 +3553,7 @@ react_jsx_runtime.jsxs("div", {
                     className: "dshfs-input dshfs-ttl",
                     type: "number",
                     min: 0,
-                    max: 120000,
+                    max: SEARCH_BUDGET_MAX_MS,
                     step: 500,
                     value: searchBudgetMs,
                     disabled: !ready || saving,
@@ -3573,37 +3563,6 @@ react_jsx_runtime.jsxs("div", {
                       setFailed(false);
                       setSaveError("");
                     },
-                  }),
-                ],
-              }),
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
-                children: [
-                  react_jsx_runtime.jsx("div", {
-                    className: "dshfs-label",
-                    children: react_jsx_runtime.jsx(HintCard, {
-                      text: t.multiPresetHint(
-                        presetOf(multiMaxEngines, multiMinSources) === "custom"
-                          ? t.multiPresetCustom
-                          : presetName(presetOf(multiMaxEngines, multiMinSources))
-                      ),
-                      children: t.multiPreset,
-                    }),
-                  }),
-                  react_jsx_runtime.jsx("div", {
-                    className: "dshfs-presetRow",
-                    children: ["fast", "balanced", "deep"].map((id) => {
-                      const p = MULTI_PRESET_VALUES[id];
-                      const active = presetOf(multiMaxEngines, multiMinSources) === id;
-                      return react_jsx_runtime.jsx("button", {
-                        type: "button",
-                        className: "dshfs-presetBtn" + (active ? " is-active" : ""),
-                        disabled: !ready || saving,
-                        "aria-pressed": active,
-                        onClick: () => applyPreset(id),
-                        children: `${id[0].toUpperCase()}${id.slice(1)} · ${p.maxEngines}/${p.minSources}`,
-                      }, id);
-                    }),
                   }),
                 ],
               }),
@@ -3638,13 +3597,13 @@ react_jsx_runtime.jsxs("div", {
                       react_jsx_runtime.jsx("input", {
                         className: "dshfs-input dshfs-ttl",
                         type: "number",
-                        min: 1,
+                        min: 0,
                         max: 12,
                         step: 1,
                         value: multiMinSources,
                         disabled: !ready || saving,
                         onChange: (e) => {
-                          setMultiMinSources(Math.max(Number(e.target.value) || 1, 1));
+                          setMultiMinSources(Math.max(Number(e.target.value) || 0, 0));
                           setDirty(true);
                           setFailed(false);
                           setSaveError("");
@@ -3655,17 +3614,17 @@ react_jsx_runtime.jsxs("div", {
                   react_jsx_runtime.jsxs("div", {
                     className: "dshfs-cell",
                     children: [
-                      react_jsx_runtime.jsx("div", { className: "dshfs-label", children: react_jsx_runtime.jsx(HintCard, { text: t.multiMaxResultsHint, children: t.multiMaxResults }) }),
+                      react_jsx_runtime.jsx("div", { className: "dshfs-label", children: react_jsx_runtime.jsx(HintCard, { text: t.multiMaxResultsHint(MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX), children: t.multiMaxResults }) }),
                       react_jsx_runtime.jsx("input", {
                         className: "dshfs-input dshfs-ttl",
                         type: "number",
                         min: 1,
-                        max: 100,
+                        max: MULTI_RESULTS_MAX,
                         step: 1,
                         value: multiMaxResults,
                         disabled: !ready || saving,
                         onChange: (e) => {
-                          setMultiMaxResults(Math.min(Math.max(Number(e.target.value) || 20, 1), 100));
+                          setMultiMaxResults(normalizeMultiMaxResults(e.target.value));
                           setDirty(true);
                           setFailed(false);
                           setSaveError("");

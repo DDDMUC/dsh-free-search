@@ -3,6 +3,7 @@ import { EXTRA_SEARCH, TOOLBOX_TOOLS, createToolbox, defineExtraSearch, toolboxM
 import { promptLanguageOf, toolLanguageOf, systemCopy, toolDescription, toolParam, localizedEffect, effectivePromptText, normalizePromptPages, PROMPT_SEGMENTS, PROMPT_BUILTIN_LANGS } from "../../lib/prompt_i18n.js";
 import { normalizeDisabledTools, isExplicitOnlyEngine, effectiveAllowedEngines, effectiveDisabledEngines, hasCustomFallbackOrder, enabledEngines, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolPolicy, normalizeLanguagePool, normalizeMultiMaxResults } from "./config.js";
 import { autoDefaultProvider } from "./uncertainty.js";
+import { normalizeSearchProfile, profileAppliesTo, profileWantsMulti } from "../../lib/multi_policy.js";
 
 // #102：内置生成页（页 0）。按当前配置插值，跟插件更新走，不入盘。
 // 工具的固定顺序，提示词与设置页都用它。
@@ -25,7 +26,10 @@ function composeInjectedPrompt(cfg) {
 // #102：三段内置内容，按当前配置插值。都不入盘，跟插件更新走。
 function buildBlocksForLang(cfg, lang) {
   const copy = systemCopy(lang);
-  const preferred = cfg.provider || autoDefaultProvider;
+  const profile = normalizeSearchProfile(cfg.searchProfile);
+  const preferred = profileAppliesTo(profile, cfg.provider)
+    ? (profileWantsMulti(profile) ? "multi" : "auto")
+    : (cfg.provider || autoDefaultProvider);
   const disabled = effectiveDisabledEngines(cfg);
   const disabledSet = new Set(disabled);
   const enabledAll = enabledEngines(disabled, cfg.fallbackOrder, cfg.allowedEngines, cfg.chainEnabled);

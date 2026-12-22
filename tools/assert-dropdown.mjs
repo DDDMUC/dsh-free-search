@@ -23,10 +23,10 @@ check("every dropdown goes through the custom component", () => {
   const uses = (client.match(/jsx[s]?\(Dropdown,/g) || []).length;
   // 回退链不能增删成员，「添加引擎」下拉已删除，所以少一个；
   // #201 加了「浏览器层的代理」三档，多一个；
-  // #69 加了「搜索强度」四档，再多一个；
-  // #210 的按引擎访问策略在 map 里复用同一个 Dropdown（源码只有一处，运行时 7 个）。
-  // Parallel 抓取兜底的三档选择。
-  assert.equal(uses, 13, `expected 13 Dropdown usages, found ${uses}`);
+  // #210 的按引擎访问策略在 map 里复用同一个 Dropdown（源码只有一处，运行时 7 个）；
+  // Parallel 抓取兜底的三档选择；
+  // 搜索档位合并后从下拉改成档位按钮，少一个（13 -> 12）。
+  assert.equal(uses, 12, `expected 12 Dropdown usages, found ${uses}`);
   assert.match(client, /jsx[s]?\(Dropdown, \{\s*value: parallelFetch,/);
 });
 

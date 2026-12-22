@@ -35,7 +35,7 @@ import { registerDeepResearchTool } from "../../lib/deep_research.js";
 import { installStatus, isValidPackageName, startInstall, startRemove, resolvePnpm, pnpmInvocation } from "../../lib/external_install.js";
 import { autoInstallMigrations, isPackageInstalled, readMigrationManifest } from "../../lib/engine_migrations.js";
 import { stripTrackingParams, normalizeUrlForDedupe } from "../../lib/url_norm.js";
-import { selectEngines, planTopUp, resolveMinSources, describeTarget, credentialRequirement, partitionByCredentials, rankMergedResults, domainOf, REQUIRED_CREDENTIALS , normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveSearchBudgetMs } from "../../lib/multi_policy.js";
+import { selectEngines, planTopUp, resolveMinSources, describeTarget, credentialRequirement, partitionByCredentials, rankMergedResults, domainOf, REQUIRED_CREDENTIALS , normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveMinSources, effectiveSearchBudgetMs } from "../../lib/multi_policy.js";
 import { assessResultQuality } from "../../lib/result_quality.js";
 import { attachSearchTrace, getSearchTrace, observabilityMeta } from "../../lib/search_trace.js";
 import { promptLanguageOf, toolLanguageOf, systemCopy, toolDescription, toolParam, localizedEffect, effectivePromptText, normalizePromptPages, PROMPT_SEGMENTS, PROMPT_BUILTIN_LANGS } from "../../lib/prompt_i18n.js";
@@ -166,9 +166,9 @@ const Config = z.object({
   // 显式正数夹在 1000..120000。串行回退链与 multi 并发共用同一个总预算。
   searchBudgetMs: z.number().default(0).volatile(),
   multiMaxEngines: z.number().default(0).volatile(),
-  // #69 §3：multi 目标成功源数，默认 1。未达标时用链路里未试过的引擎补跑；
-  // 补跑也达不到时只附提示——不丢弃结果、不让搜索失败（目标 ≠ 硬下限）。
-  multiMinSources: z.number().default(1).volatile(),
+  // #69 §3：multi 目标成功源数。0 = 跟随搜索档位（deep 为 2，其余为 1）；
+  // 未达标时用链路里未试过的引擎补跑，补跑也达不到时只附提示——不丢弃结果、不让搜索失败（目标 ≠ 硬下限）。
+  multiMinSources: z.number().default(0).volatile(),
   // #109: ceiling for the number of unique results a multi_search call returns.
   multiMaxResults: z.number().default(20).volatile(),
   keyStorage: z.string().default("credentials").volatile(), // key 存储位置：credentials（凭据中心）| settings（设置页）
@@ -1154,7 +1154,7 @@ function apply(ctx, config) {
       const cacheTtlMs = (Math.min(Math.max(Number(cfg.cacheTtl) ?? 5, 0), 5)) * 60 * 1000;
       const cacheEnabled = cfg.cache !== false && cacheTtlMs > 0;
       const cacheKey = cacheEnabled
-        ? buildCacheKey(request.query, request.maxResults, timeRangeLabel, preferred, disabledEngines, fallbackOrder, cfg.blockedDomains, effectiveMaxEngines(cfg.multiMaxEngines, searchProfile), cfg.multiMinSources, cfg.zhPool, cfg.enPool, cfg.poolPolicy)
+        ? buildCacheKey(request.query, request.maxResults, timeRangeLabel, preferred, disabledEngines, fallbackOrder, cfg.blockedDomains, effectiveMaxEngines(cfg.multiMaxEngines, searchProfile), effectiveMinSources(cfg.multiMinSources, searchProfile), cfg.zhPool, cfg.enPool, cfg.poolPolicy)
         : null;
       if (cacheKey !== null) {
         const hit = searchCache.get(cacheKey);
@@ -2234,7 +2234,9 @@ function apply(ctx, config) {
     const selectedEngines = explicitEngines
       ? targetEngines
       : selectEngines(eligible, effectiveMaxEngines(cfgMulti.multiMaxEngines, cfgMulti.searchProfile));
-    const minSources = explicitEngines ? 1 : resolveMinSources(cfgMulti.multiMinSources, selectedEngines.length);
+    const minSources = explicitEngines
+      ? 1
+      : resolveMinSources(effectiveMinSources(cfgMulti.multiMinSources, cfgMulti.searchProfile), selectedEngines.length);
 
     const enginesUsed = [];
     const enginesEmpty = []; // 没报错但一条结果都没返回（与 failed 区分：它是"成功地什么都没给"）

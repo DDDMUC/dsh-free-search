@@ -7,7 +7,7 @@
 //       minimum... should not discard valid evidence or fail solely because a
 //       configured success target was not reached.」——目标成功数不是硬下限。
 //   §6 兼容：默认值必须让现有行为完全不变，升级对用户透明。
-import { selectEngines, planTopUp, resolveMaxEngines, resolveMinSources, describeTarget, REQUIRED_CREDENTIALS, credentialRequirement, isCredentialEligible, partitionByCredentials, MULTI_PRESETS, presetForSettings, SEARCH_PROFILES, normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines } from "../lib/multi_policy.js";
+import { selectEngines, planTopUp, resolveMaxEngines, resolveMinSources, describeTarget, REQUIRED_CREDENTIALS, credentialRequirement, isCredentialEligible, partitionByCredentials, SEARCH_TIERS, SEARCH_PROFILES, normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveMinSources } from "../lib/multi_policy.js";
 
 let passed = 0;
 const failures = [];
@@ -136,51 +136,42 @@ check("兼容：不配置任何新字段 → 上限不限制、目标 1、无补
   && resolveMinSources(undefined, 4) === 1
   && planTopUp({ attempted: ["bing"], succeeded: 1, minSources: resolveMinSources(undefined, 4), chain: ["ddg", "exa"] }).length === 0);
 
-// ---------- G. 执行档位（#69 §1：只复用现有两个旋钮，零后端新增） ----------
-check("fast = 1 并发 / 1 目标", presetForSettings(1, 1) === "fast");
-check("balanced = 3 并发 / 1 目标", presetForSettings(3, 1) === "balanced");
-check("deep = 6 并发 / 2 目标", presetForSettings(6, 2) === "deep");
-check("默认 0/1 不属于任何档位 → 自定义（升级无感）", presetForSettings(0, 1) === "custom");
-check("默认 undefined → 自定义", presetForSettings(undefined, undefined) === "custom");
-check("改一个数字即回自定义", presetForSettings(4, 2) === "custom" && presetForSettings(3, 2) === "custom");
-check("档位值本身合法（上限为正或 0、目标 ≥1）",
-  Object.values(MULTI_PRESETS).every((p) => p.maxEngines > 0 && p.minSources >= 1));
-check("档位上限与 reporter 的 1/3/6 一致",
-  MULTI_PRESETS.fast.maxEngines === 1 && MULTI_PRESETS.balanced.maxEngines === 3 && MULTI_PRESETS.deep.maxEngines === 6);
-check("档位能驱动既有两个旋钮（selectEngines / resolveMinSources 不报错）",
-  selectEngines(POOL, MULTI_PRESETS.fast.maxEngines).length === 1
-  && resolveMinSources(MULTI_PRESETS.deep.minSources, 4) === 2);
-check("每个档位的 (上限,目标) 都能反推回自己（往返一致）",
-  Object.entries(MULTI_PRESETS).every(([id, p]) => presetForSettings(p.maxEngines, p.minSources) === id));
-// 交叉校验：client.js 无 import，内联了一份档位表——两份必须一致（否则 UI 点出来的值后端不认）
+// ---------- G. 统一搜索档位（路由 + 预算 + 并发 + 目标源数共用一张表） ----------
+check("档位只认四个合法值", SEARCH_PROFILES.join() === "off,fast,balanced,deep");
+check("非法档位归 off", normalizeSearchProfile("turbo") === "off");
+check("大小写与空格不影响", normalizeSearchProfile("  DEEP ") === "deep");
+check("undefined / null 归 off", normalizeSearchProfile(undefined) === "off" && normalizeSearchProfile(null) === "off");
+
+check("fast = 单引擎 / 1 并发 / 1 目标 / 8s",
+  SEARCH_TIERS.fast.multi === false && SEARCH_TIERS.fast.maxEngines === 1 && SEARCH_TIERS.fast.minSources === 1 && SEARCH_TIERS.fast.budgetMs === 8000);
+check("balanced = 多引擎 / 3 并发 / 1 目标 / 15s",
+  SEARCH_TIERS.balanced.multi === true && SEARCH_TIERS.balanced.maxEngines === 3 && SEARCH_TIERS.balanced.minSources === 1 && SEARCH_TIERS.balanced.budgetMs === 15000);
+check("deep = 多引擎 / 6 并发 / 2 目标 / 30s",
+  SEARCH_TIERS.deep.multi === true && SEARCH_TIERS.deep.maxEngines === 6 && SEARCH_TIERS.deep.minSources === 2 && SEARCH_TIERS.deep.budgetMs === 30000);
+check("off = 跟随 provider / 不限制并发 / 1 目标 / 30s",
+  SEARCH_TIERS.off.multi === false && SEARCH_TIERS.off.maxEngines === 0 && SEARCH_TIERS.off.minSources === 1 && SEARCH_TIERS.off.budgetMs === 30000);
+check("档位能驱动既有两个旋钮（selectEngines / resolveMinSources）",
+  selectEngines(POOL, SEARCH_TIERS.fast.maxEngines).length === 1
+  && resolveMinSources(SEARCH_TIERS.deep.minSources, 4) === 2);
+// 前后端同源：client.js 由 Rollup 打包同一个 lib/search_tiers.js，不再内联第二份档位表。
 {
   const { readFileSync } = await import("node:fs");
   const { fileURLToPath } = await import("node:url");
   const pathMod = await import("node:path");
   const here = pathMod.dirname(fileURLToPath(import.meta.url));
   const clientSrc = readFileSync(pathMod.join(here, "..", "lib", "client.js"), "utf8");
-  const m = clientSrc.match(/MULTI_PRESET_VALUES\s*=\s*\{([\s\S]*?)\n\s*\};/);
-  check("交叉校验：client.js 内联档位表存在", Boolean(m));
-  if (m) {
-    for (const [id, p] of Object.entries(MULTI_PRESETS)) {
-      const re = new RegExp(`${id}\\s*:\\s*\\{\\s*maxEngines:\\s*${p.maxEngines}\\s*,\\s*minSources:\\s*${p.minSources}\\s*\\}`);
-      check(`交叉校验：client.js 的 ${id} 与后端一致（${p.maxEngines}/${p.minSources}）`, re.test(m[1]));
-    }
-  }
+  check("交叉校验：client.js 打包了共享档位表", clientSrc.includes("SEARCH_TIERS") && clientSrc.includes("SEARCH_PROFILES"));
+  check("交叉校验：client.js 不再内联 MULTI_PRESET_VALUES", !clientSrc.includes("MULTI_PRESET_VALUES"));
+  check("交叉校验：旧 multiPreset 文案已移除", !clientSrc.includes("multiPreset"));
 }
 
-// ---------- G. 搜索强度档位（#69 第二步 · 第一小块） ----------
-check("档位只认四个合法值", SEARCH_PROFILES.join() === "off,fast,balanced,deep");
-check("非法档位归 off", normalizeSearchProfile("turbo") === "off");
-check("大小写与空格不影响", normalizeSearchProfile("  DEEP ") === "deep");
-check("undefined / null 归 off", normalizeSearchProfile(undefined) === "off" && normalizeSearchProfile(null) === "off");
-
+// ---------- G2. 档位接线 ----------
 check("off 不接管路由", profileAppliesTo("off", "auto") === false);
 check("provider 空 / auto / multi 时接管", profileAppliesTo("fast", "") && profileAppliesTo("fast", "auto") && profileAppliesTo("deep", "multi"));
 check("点名了具体引擎就不接管", profileAppliesTo("deep", "bing") === false);
 check("非法档位同样不接管", profileAppliesTo("turbo", "auto") === false);
 
-check("只有 deep 走多引擎", profileWantsMulti("deep") === true && !profileWantsMulti("fast") && !profileWantsMulti("balanced") && !profileWantsMulti("off"));
+check("balanced / deep 走多引擎，fast / off 不走", profileWantsMulti("deep") === true && profileWantsMulti("balanced") === true && !profileWantsMulti("fast") && !profileWantsMulti("off"));
 
 check("上限：显式配置优先", effectiveMaxEngines(3, "deep") === 3);
 check("上限：没配时 deep = 6", effectiveMaxEngines(0, "deep") === 6);
@@ -188,6 +179,10 @@ check("上限：fast = 1，balanced = 3", effectiveMaxEngines(0, "fast") === 1 &
 check("上限：off 保持不限制", effectiveMaxEngines(0, "off") === 0);
 check("上限：非数字配置也能回落到档位", effectiveMaxEngines("abc", "deep") === 6);
 check("上限：负数配置回落到档位", effectiveMaxEngines(-2, "deep") === 6);
+
+check("目标源数：显式配置优先", effectiveMinSources(4, "deep") === 4);
+check("目标源数：没配时 deep = 2，其余 = 1",
+  effectiveMinSources(0, "deep") === 2 && effectiveMinSources(0, "off") === 1 && effectiveMinSources(0, "fast") === 1 && effectiveMinSources(0, "balanced") === 1);
 
 // ---------- H. 档位接线（源码断言：路由与缓存 key 都认档位） ----------
 {
@@ -198,12 +193,14 @@ check("上限：负数配置回落到档位", effectiveMaxEngines(-2, "deep") ==
   const src = readFileSync(path.join(here, "..", "lib", "index.js"), "utf8");
   const clientSrc = readFileSync(path.join(here, "..", "lib", "client.js"), "utf8");
 
-  check("路由：deep → multi，其余 → auto", src.includes('profileWantsMulti(searchProfile) ? "multi" : "auto"'));
+  check("路由：balanced/deep → multi，fast → auto", src.includes('profileWantsMulti(searchProfile) ? "multi" : "auto"'));
   check("路由：显式引擎优先于档位", src.includes('const profileDrives = explicitEngine === "" && profileAppliesTo('));
   check("缓存 key 用生效上限而不是原始配置", src.includes("effectiveMaxEngines(cfg.multiMaxEngines, searchProfile)"));
+  check("缓存 key 用生效目标源数", src.includes("effectiveMinSources(cfg.multiMinSources, searchProfile)"));
   check("multi 选择引擎用同一份生效上限", src.includes("effectiveMaxEngines(cfgMulti.multiMaxEngines, cfgMulti.searchProfile)"));
+  check("multi 目标源数用同一份生效值", src.includes("effectiveMinSources(cfgMulti.multiMinSources, cfgMulti.searchProfile)"));
   check("schema 默认 off", src.includes('searchProfile: z.string().default("off")'));
-  check("设置页有四个档位", ["off", "fast", "balanced", "deep"].every((v) => clientSrc.includes(`value: "${v}"`)));
+  check("设置页渲染四个档位按钮", clientSrc.includes("SEARCH_PROFILES.map((id) =>") && clientSrc.includes("applyTier(id)"));
   check("设置页能写回档位", clientSrc.includes('path: ["searchProfile"]'));
 }
 

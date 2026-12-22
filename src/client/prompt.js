@@ -1,6 +1,7 @@
 // Client module (prompt); edit here and run `npm run build`.
 import { TOOL_TOGGLES } from "./copy.js";
 import { ENGINES, normalizeFallbackOrder, DEFAULT_ZH_POOL, DEFAULT_EN_POOL } from "./catalog.js";
+import { normalizeSearchProfile, profileAppliesTo, profileWantsMulti } from "../../lib/search_tiers.js";
 
 const PROMPT_TEXT = {
   en: {
@@ -155,7 +156,10 @@ const composeBuiltinPrompt = (lang, cfg) => {
     : [...new Set([...customOrder, ...(allowlist.size > 0 ? [...allowlist] : [])])].filter(inAllowlist);
   // 空白名单只用于迁移旧配置（按旧禁用列表换算一次）。
   const enabled = chain.filter((id) => (allowlist.size > 0 ? true : !disabled.has(id)));
-  const preferred = cfg.provider || "bing";
+  const profile = normalizeSearchProfile(cfg.searchProfile);
+  const preferred = profileAppliesTo(profile, cfg.provider)
+    ? (profileWantsMulti(profile) ? "multi" : "auto")
+    : (cfg.provider || "bing");
   const state = [copy.mode({ mode: preferred, engines: enabled.join(", ") || "none" })];
   if (preferred === "multi") {
     const zhPool = (Array.isArray(cfg.zhPool) ? cfg.zhPool : DEFAULT_ZH_POOL).filter((id) => enabled.includes(id));

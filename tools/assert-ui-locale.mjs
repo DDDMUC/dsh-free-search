@@ -826,19 +826,41 @@ await check("module-scope helpers are not called before their definition at load
   }
 });
 
-// 执行档位的说明必须指向正确的方向。它曾经写着「上面两个数字」，但那两个
-// 输入框在下面；而且现在是三个数字。「当前：deep」也和按钮上的 Deep 不一致。
-await check("the preset hint points at the fields below it", async () => {
-  const fs = await import("node:fs");
+// 搜索档位合并后：只有一组 Fast/Balanced/Deep 档位按钮（不再有第二组「执行档位」），
+// 点击档位同时决定路由档位与并发/目标源数，数字字段仍可手动覆盖。
+await check("one unified search tier control drives routing and Multi numbers", async () => {
   const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+  assert.equal(client.includes("MULTI_PRESET_VALUES"), false, "the inline preset table should be gone");
+  assert.equal(client.includes("multiPresetHint"), false, "the second preset row should be gone");
+  assert.match(client, /const applyTier = \(id\) =>/);
 
-  assert.equal(/上面两个数字/.test(client), false, "the fields are below the buttons, not above");
-  assert.equal(/the two numbers above/.test(client), false);
-  assert.match(client, /改下面的数字/, "says where the fields actually are");
+  const f = fixture({ active: "en", value: {} });
+  const r = await render(f);
+  try {
+    const tierButtons = () => r.card.root.findAllByType("button")
+      .filter((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-presetBtn"));
+    assert.deepEqual(tierButtons().map((n) => nodeText(n)), ["Follow the existing setting", "Fast · 1/1", "Balanced · 3/1", "Deep · 6/2"]);
 
-  // 当前值的显示名要和按钮一致（按钮写 Deep，说明就不能写 deep）。
-  assert.match(client, /const presetName = \(id\) =>/, "a display-name helper exists");
-  assert.match(client, /presetName\(presetOf\(/, "the hint uses it");
+    const clickTier = async (name) => {
+      const button = tierButtons().find((n) => new RegExp(name).test(nodeText(n)));
+      assert.ok(button, `${name} tier button is missing`);
+      await act(async () => button.props.onClick());
+    };
+
+    await clickTier("Deep");
+    assert.equal(tierButtons().find((n) => /Deep/.test(nodeText(n))).props["aria-pressed"], true);
+    await act(async () => saveButton(r.card).props.onClick());
+    assert.equal(f.config.searchProfile, "deep");
+    assert.equal(f.config.multiMaxEngines, 6);
+    assert.equal(f.config.multiMinSources, 2);
+
+    await clickTier("Balanced");
+    assert.equal(tierButtons().find((n) => /Balanced/.test(nodeText(n))).props["aria-pressed"], true);
+    await act(async () => saveButton(r.card).props.onClick());
+    assert.equal(f.config.searchProfile, "balanced");
+    assert.equal(f.config.multiMaxEngines, 3);
+    assert.equal(f.config.multiMinSources, 1);
+  } finally { await r.close(); }
 });
 // 三个 Multi 数字是同一件事的三个参数，竖排会把一件事拆成三屏。
 await check("the three Multi numbers share one row", async () => {
