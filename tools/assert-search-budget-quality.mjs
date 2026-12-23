@@ -236,8 +236,13 @@ try {
       async search(ctx) {
         globalThis.__fqCalls["slow-probe"] = (globalThis.__fqCalls["slow-probe"] ?? 0) + 1;
         return await new Promise((resolve, reject) => {
-          if (ctx.signal?.aborted) { reject(new Error("aborted")); return; }
-          ctx.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+          const abort = () => {
+            globalThis.__fqAborted["slow-probe"] = true;
+            reject(new Error("aborted"));
+          };
+          globalThis.__fqAborted = globalThis.__fqAborted ?? {};
+          if (ctx.signal?.aborted) { abort(); return; }
+          ctx.signal?.addEventListener("abort", abort, { once: true });
         });
       },
     };`,
@@ -367,16 +372,120 @@ try {
     const slowProvider = budgetHarness.getProvider();
     const started = Date.now();
     let error = null;
+    // AbortSignal.timeout 的定时器不会保住事件循环；测试进程需要自己的 ref 定时器
+    // 撑到预算触发，否则进程会在 Promise 尚未 settle 时直接退出。
+    const keepAlive = setTimeout(() => {}, 5000);
     try {
-      await slowProvider.search({ query: "deepseek harness", maxResults: 3 });
-    } catch (caught) {
-      error = caught;
+      try {
+        await slowProvider.search({ query: "deepseek harness", maxResults: 3 });
+      } catch (caught) {
+        error = caught;
+      }
+    } finally {
+      clearTimeout(keepAlive);
     }
     const elapsed = Date.now() - started;
     assert.ok(error, "slow engine must time out");
     assert.match(error.message, /search timed out after 1s/);
     assert.ok(elapsed >= 800, `timed out too early (${elapsed}ms)`);
     assert.ok(elapsed < 4000, `budget overrun (${elapsed}ms)`);
+  });
+
+  await checkAsync("multi budget aborts outstanding engines and keeps partial results", async () => {
+    globalThis.__fqCalls = {};
+    globalThis.__fqAborted = {};
+    const multiHarness = makeHarness(
+      {
+        provider: "good-probe",
+        cache: false,
+        searchBudgetMs: 1000,
+        disabledEngines: [...ALL_ENGINES],
+        allowedEngines: ["good-probe", "slow-probe"],
+      },
+      { captureTools: true },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    const multiTool = multiHarness.tools.get("multi_search");
+    assert.ok(multiTool, "multi_search must be registered");
+    const started = Date.now();
+    const value = await multiTool.execute({
+      query: "deepseek harness",
+      engines: ["good-probe", "slow-probe"],
+      maxResults: 3,
+    });
+    const elapsed = Date.now() - started;
+    assert.equal(value.provider, "multi_search");
+    assert.ok(
+      value.sources?.some((source) => source.url === "https://deepseek.test/harness"),
+      "partial results from engines that answered must be kept",
+    );
+    assert.match(String(value.content ?? ""), /slow-probe.*timeout/i);
+    assert.ok(elapsed >= 800, `multi budget fired too early (${elapsed}ms)`);
+    assert.ok(elapsed < 3500, `multi budget overrun (${elapsed}ms)`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(
+      globalThis.__fqAborted["slow-probe"],
+      true,
+      "hitting the multi budget must abort the outstanding engine request",
+    );
+  });
+
+  await checkAsync("caller abort cancels an in-flight multi search promptly", async () => {
+    globalThis.__fqAborted = {};
+    const cancelHarness = makeHarness({
+      provider: "multi",
+      cache: false,
+      searchBudgetMs: 1500,
+      zhPool: ["bing"],
+      enPool: ["bing"],
+      disabledEngines: [...ALL_ENGINES],
+      allowedEngines: ["bing"],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    const cancelProvider = cancelHarness.getProvider();
+    assert.notEqual(cancelProvider, null, "provider must register");
+    const originalFetch = globalThis.fetch;
+    let bingCalls = 0;
+    globalThis.fetch = async (url, init = {}) => {
+      if (!/bing\.com/.test(String(url))) return await originalFetch(url, init);
+      bingCalls += 1;
+      return await new Promise((resolve, reject) => {
+        const abort = () => {
+          globalThis.__fqAborted["bing-stub"] = true;
+          reject(new Error("aborted"));
+        };
+        if (init.signal?.aborted) {
+          abort();
+          return;
+        }
+        init.signal?.addEventListener("abort", abort, { once: true });
+      });
+    };
+    try {
+      const controller = new AbortController();
+      const started = Date.now();
+      const pending = cancelProvider.search({ query: "deepseek harness", maxResults: 3 }, controller.signal);
+      setTimeout(() => controller.abort(), 150);
+      let error = null;
+      try {
+        await pending;
+      } catch (caught) {
+        error = caught;
+      }
+      const elapsed = Date.now() - started;
+      assert.equal(bingCalls, 1, "the multi search must actually be in flight");
+      assert.ok(error, "an aborted multi search must reject instead of returning partial results");
+      assert.match(String(error.message), /abort/i);
+      assert.ok(elapsed < 1000, `caller abort was not prompt (${elapsed}ms)`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal(
+        globalThis.__fqAborted["bing-stub"],
+        true,
+        "caller abort must reach the in-flight engine request",
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 } finally {
   if (savedHome === undefined) delete process.env.DSH_HOME;
@@ -386,6 +495,7 @@ try {
   process.argv.length = 0;
   process.argv.push(...savedArgv);
   delete globalThis.__fqCalls;
+  delete globalThis.__fqAborted;
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 

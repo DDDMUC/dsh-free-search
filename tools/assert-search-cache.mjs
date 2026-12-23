@@ -73,12 +73,13 @@ try {
   };
 
   globalThis.__cacheProbeCalls = 0;
-  mod.apply(ctx, {
+  const config = {
     provider: "cache-probe",
     cache: true,
     cacheTtl: 5,
     disabledEngines: ALL_ENGINES,
-  });
+  };
+  mod.apply(ctx, config);
   await new Promise((resolve) => setTimeout(resolve, 800));
   assert.notEqual(provider, null, "the probe provider must register");
 
@@ -101,6 +102,48 @@ try {
     const third = await provider.search({ query: "cache-hit probe 2", maxResults: 3 });
     assert.notEqual(third._cache, "hit");
     assert.equal(globalThis.__cacheProbeCalls, 2);
+  });
+
+  await check("the cache key covers budget, result ceiling, and result-changing settings", async () => {
+    const { buildCacheKey } = mod;
+    const base = ["q", 5, "", "auto", [], [], [], 0, 1, [], [], "off"];
+    const baseKey = buildCacheKey(...base);
+    assert.notEqual(baseKey, buildCacheKey(...base, { searchBudgetMs: 1000 }));
+    assert.notEqual(baseKey, buildCacheKey(...base, { multiMaxResults: 10 }));
+    assert.notEqual(baseKey, buildCacheKey(...base, { fallbackOn: ["quota"] }));
+    assert.notEqual(baseKey, buildCacheKey(...base, { keylessFirst: false }));
+    assert.notEqual(baseKey, buildCacheKey(...base, { engineAccessPolicy: { exa: "authOnly" } }));
+    assert.notEqual(baseKey, buildCacheKey(...base, { quotaKeyFailover: false }));
+    assert.notEqual(baseKey, buildCacheKey(...base, { lang: "ja" }));
+    assert.notEqual(baseKey, buildCacheKey(...base, { bingMarket: "ja-JP" }));
+    assert.notEqual(baseKey, buildCacheKey(...base, { safeSearch: "strict" }));
+    assert.equal(
+      buildCacheKey(...base, { engineAccessPolicy: { exa: "authOnly" } }),
+      buildCacheKey(...base, { engineAccessPolicy: { exa: "authOnly" } }),
+      "the same settings must produce the same key",
+    );
+  });
+
+  await check("changing budget or result ceiling invalidates an existing cache entry", async () => {
+    const before = globalThis.__cacheProbeCalls;
+    config.multiMaxResults = 1;
+    const afterCeiling = await provider.search({ query: "cache-hit probe", maxResults: 3 });
+    assert.notEqual(afterCeiling._cache, "hit", "changing multiMaxResults must miss the old cache entry");
+    assert.equal(globalThis.__cacheProbeCalls, before + 1);
+
+    config.searchBudgetMs = 5000;
+    const afterBudget = await provider.search({ query: "cache-hit probe", maxResults: 3 });
+    assert.notEqual(afterBudget._cache, "hit", "changing searchBudgetMs must miss the old cache entry");
+    assert.equal(globalThis.__cacheProbeCalls, before + 2);
+
+    config.safeSearch = "strict";
+    const afterSafeSearch = await provider.search({ query: "cache-hit probe", maxResults: 3 });
+    assert.notEqual(afterSafeSearch._cache, "hit", "changing a result-changing setting must miss the old cache entry");
+    assert.equal(globalThis.__cacheProbeCalls, before + 3);
+
+    const repeated = await provider.search({ query: "cache-hit probe", maxResults: 3 });
+    assert.equal(repeated._cache, "hit", "an unchanged configuration must still hit the new cache entry");
+    assert.equal(globalThis.__cacheProbeCalls, before + 3);
   });
 
   await check("the hit path still attributes the engine to the activity record", async () => {

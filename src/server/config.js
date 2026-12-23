@@ -601,7 +601,18 @@ const SEARCH_BUDGET_MS = 30000;
 // fallback 条目（实际引擎 ≠ 首选引擎时）TTL = 配置 TTL 的 1/5（默认 5 分钟 → 60s）：
 // 首选引擎恢复后最多 1 分钟即可拿到新结果，避免回退结果被完整 TTL 钉死；首选成功条目仍用完整 TTL。
 
-function buildCacheKey(query, maxResults, timeRangeLabel, preferred, disabledEngines = [], fallbackOrder = [], blockedDomains = [], multiMaxEngines = 0, multiMinSources = 1, zhPool = [], enPool = [], poolPolicy = "off") {
+function canonicalCacheKeyValue(value) {
+  if (value === undefined || value === null) return null;
+  if (Array.isArray(value)) return value.map(canonicalCacheKeyValue);
+  if (typeof value === "object") {
+    const out = {};
+    for (const key of Object.keys(value).sort()) out[key] = canonicalCacheKeyValue(value[key]);
+    return out;
+  }
+  return value;
+}
+
+function buildCacheKey(query, maxResults, timeRangeLabel, preferred, disabledEngines = [], fallbackOrder = [], blockedDomains = [], multiMaxEngines = 0, multiMinSources = 1, zhPool = [], enPool = [], poolPolicy = "off", extra = {}) {
   const disabledKey = normalizeDisabledEngines(disabledEngines).slice().sort().join(",");
   const orderKey = normalizeFallbackOrder(fallbackOrder).join(",");
   // #72：黑名单参与 key——改了 blockedDomains 后旧缓存自然失效，不会 5 分钟内仍命中旧结果。
@@ -613,7 +624,11 @@ function buildCacheKey(query, maxResults, timeRangeLabel, preferred, disabledEng
   // #152：池策略决定按次计费引擎是否入池，进而改变实际跑哪些引擎。
   const policy = normalizePoolPolicy(poolPolicy);
   const poolKey = `${policy}|${normalizeLanguagePool(zhPool, DEFAULT_ZH_POOL, policy).join(",")}|${normalizeLanguagePool(enPool, DEFAULT_EN_POOL, policy).join(",")}`;
-  return [query ?? "", maxResults ?? 5, timeRangeLabel ?? "", preferred, disabledKey, orderKey, blockedKey, multiKey, poolKey].join("\u0000");
+  // #69：搜索总预算、multi 结果上限以及其它会改变结果语义的配置也必须进 key，
+  // 否则改完设置后 5 分钟内仍会命中旧结果。调用方把新增设置放在这个可选对象里，
+  // 保持旧的 12 个位置参数兼容。
+  const extraKey = JSON.stringify(canonicalCacheKeyValue(extra));
+  return [query ?? "", maxResults ?? 5, timeRangeLabel ?? "", preferred, disabledKey, orderKey, blockedKey, multiKey, poolKey, extraKey].join("\u0000");
 }
 //#endregion
 

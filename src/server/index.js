@@ -921,7 +921,7 @@ function apply(ctx, config) {
   // Run the keyless tier first when a key is configured and keylessFirst is on; if that
   // tier is out of quota, rate limited, needs auth or is unreachable, run again with the key.
   // A failed keyless tier rests for a while so the next searches go straight to the key.
-  const withKeylessFirst = async (engine, run) => {
+  const withKeylessFirst = async (engine, run, signal) => {
     const probe = keyedTierProbes[engine];
     if (!probe) return run();
     const mode = accessPolicyFor(engine);
@@ -945,6 +945,7 @@ function apply(ctx, config) {
       try {
         return await runTagged(run, "authenticated");
       } catch (error) {
+        if (signal?.aborted) throw error;
         const failure = classifyFailure(error);
         if (failure.rateLimited || !KEYED_RETRY_WITH_KEYLESS.has(failure.class)) throw error;
         logger.warn(`free-search: ${engine} keyed tier failed [${failure.class}] (${redactSecrets(failure.message, environmentSecrets())}), retrying with the keyless tier`);
@@ -967,6 +968,7 @@ function apply(ctx, config) {
       }
       return result;
     } catch (error) {
+      if (signal?.aborted) throw error;
       const failure = classifyFailure(error);
       const keylessBlocked = engine === "firecrawl" && isFirecrawlKeylessBlocked();
       if (!keylessBlocked && !KEYLESS_RETRY_WITH_KEY.has(failure.class)) throw error;
@@ -978,7 +980,7 @@ function apply(ctx, config) {
   };
   for (const id of Object.keys(keyedTierProbes)) {
     const keyFirstRunner = engineRunners[id];
-    engineRunners[id] = (args) => withKeylessFirst(id, () => keyFirstRunner(args));
+    engineRunners[id] = (args) => withKeylessFirst(id, () => keyFirstRunner(args), args?.signal);
   }
 
   // -------------------------------------------------------------------------
@@ -1154,7 +1156,48 @@ function apply(ctx, config) {
       const cacheTtlMs = (Math.min(Math.max(Number(cfg.cacheTtl ?? 5), 0), 5)) * 60 * 1000;
       const cacheEnabled = cfg.cache !== false && cacheTtlMs > 0;
       const cacheKey = cacheEnabled
-        ? buildCacheKey(request.query, request.maxResults, timeRangeLabel, preferred, disabledEngines, fallbackOrder, cfg.blockedDomains, effectiveMaxEngines(cfg.multiMaxEngines, searchProfile), effectiveMinSources(cfg.multiMinSources, searchProfile), cfg.zhPool, cfg.enPool, cfg.poolPolicy)
+        ? buildCacheKey(
+            request.query,
+            request.maxResults,
+            timeRangeLabel,
+            preferred,
+            disabledEngines,
+            fallbackOrder,
+            cfg.blockedDomains,
+            effectiveMaxEngines(cfg.multiMaxEngines, searchProfile),
+            effectiveMinSources(cfg.multiMinSources, searchProfile),
+            cfg.zhPool,
+            cfg.enPool,
+            cfg.poolPolicy,
+            {
+              searchProfile,
+              searchBudgetMs: budgetMs,
+              multiMaxResults: normalizeMultiMaxResults(cfg.multiMaxResults),
+              fallbackOn: normalizeFallbackOn(cfg.fallbackOn),
+              chainEnabled: Array.isArray(cfg.chainEnabled) ? cfg.chainEnabled.slice() : [],
+              keylessFirst: cfg.keylessFirst === true,
+              engineAccessPolicy: cfg.engineAccessPolicy ?? {},
+              quotaKeyFailover: cfg.quotaKeyFailover !== false,
+              lang: String(cfg.lang ?? "zh").trim().toLowerCase() || "zh",
+              bingMarket: cfg.bingMarket ?? "",
+              safeSearch: cfg.safeSearch ?? "off",
+              snippetMaxChars: cfg.snippetMaxChars ?? 600,
+              snippetBudgetChars: cfg.snippetBudgetChars ?? 0,
+              deepseekToolsMinScore: cfg.deepseekToolsMinScore ?? 0,
+              zhipuSearchEngine: cfg.zhipuSearchEngine ?? "",
+              metasoScope: cfg.metasoScope ?? "",
+              yandexSearchType: cfg.yandexSearchType ?? "",
+              yuanbaoMode: cfg.yuanbaoMode ?? 0,
+              yuanbaoSite: cfg.yuanbaoSite ?? "",
+              googleCseId: cfg.googleCseId ?? "",
+              perplexityModel: cfg.perplexityModel ?? "",
+              perplexityBaseUrl: cfg.perplexityBaseUrl ?? "",
+              deepseekToolsBaseUrl: cfg.deepseekToolsBaseUrl ?? "",
+              tavilyBaseUrl: cfg.tavilyBaseUrl ?? "",
+              searxngInstances: Array.isArray(cfg.searxngInstances) ? cfg.searxngInstances.slice() : [],
+              degoogInstances: Array.isArray(cfg.degoogInstances) ? cfg.degoogInstances.slice() : [],
+            },
+          )
         : null;
       if (cacheKey !== null) {
         const hit = searchCache.get(cacheKey);
@@ -1188,7 +1231,7 @@ function apply(ctx, config) {
       if (preferred === "multi") {
         if (typeof runMultiSearch !== "function") throw new Error("multi search is not initialized");
         try {
-          const multi = await runMultiSearch({ query: request.query, maxResults: request.maxResults, timeRange: request.timeRange });
+          const multi = await runMultiSearch({ query: request.query, maxResults: request.maxResults, timeRange: request.timeRange, signal });
           // seenIn 是 multi 的内部溯源信息，不该原样写进对话历史；但面板要用它
           // 标出「这条来源是哪个引擎找到的」。改名成 engines 再交给下游。
           const providerSources = (multi.sources ?? []).map(({ seenIn, ...source }) =>
@@ -1212,6 +1255,8 @@ function apply(ctx, config) {
           }
           return { ...cached, _cache: "miss" };
         } catch (error) {
+          // 调用方主动取消时不得把取消伪装成 multi 失败再回退到单引擎链。
+          if (signal?.aborted) throw error;
           // Multi 失败不直接让搜索失败：记录原因后回退到普通单引擎链（Note 里会说明）。
           multiFailure = error instanceof Error ? error.message : String(error);
           logger.warn(`free-search: multi search failed (${multiFailure}), falling back to the single-engine chain`);
@@ -1274,9 +1319,10 @@ function apply(ctx, config) {
         }
       }
       if (chain.length === 0) throw new Error("all search engines are unavailable (disabled or cooling down)");
-      // 总超时预算：串行回退时限制整条引擎链的总时长，防止各引擎超时累加达分钟级
+      // 总超时预算：从请求开始计时，multi 失败回退到单引擎链时也只使用剩余预算，
+      // 防止「multi 用完预算 + 回退链再来一份」让一次搜索拖到双倍时长。
       const BUDGET_MS = budgetMs;
-      const deadline = Date.now() + BUDGET_MS;
+      const deadline = searchStartedAt + BUDGET_MS;
       const attempts = [];
       const failureDetails = [];
       let lowQualityFallback = null;
@@ -1438,8 +1484,10 @@ function apply(ctx, config) {
           }
           logger.warn(`free-search: ${engine} returned 0 results, trying next engine`);
         } catch (error) {
+          if (signal?.aborted) throw new Error("search aborted");
           lastError = error;
-          if (!signal?.aborted && Date.now() >= deadline) {
+          // effSignal 到点即本次请求的预算超时：不要把超时当引擎故障写进冷却表。
+          if (effSignal.aborted || Date.now() >= deadline) {
             if (lowQualityFallback) return finishLowQuality(lowQualityFallback);
             throw new Error(`search timed out after ${BUDGET_MS / 1000}s`);
           }
@@ -1606,6 +1654,9 @@ function apply(ctx, config) {
       }
       if (String(ns) === FREE_SEARCH_NS) {
         if (typeof refreshPrompt === "function") refreshPrompt();
+        // 任何自由搜索设置变更都让旧结果缓存失效；缓存 key 也覆盖了影响结果语义的字段，
+        // 这里再清一次作为配置变更的兜底。
+        searchCache.clear();
         try {
           retakeFetchIfForced();
         } catch {}
@@ -1865,7 +1916,7 @@ function apply(ctx, config) {
   });
 
   // 测试工具：让 agent 逐个测试所有搜索引擎，报告可用性
-  const runEngineTest = async (engine, query, timeRange, maxResults = 2) => {
+  const runEngineTest = async (engine, query, timeRange, maxResults = 2, signal) => {
     const cfg = current();
     // #72：runEngineTest 也被 multi_search 工具 / 设置页 bridge 直接调用，
     // 不经过 provider.search，所以这里必须自行设置活动黑名单
@@ -1880,89 +1931,108 @@ function apply(ctx, config) {
     const q = query || "DeepSeek Harness";
     const n = Math.min(Math.max(Number(maxResults) || 2, 1), 20);
     const tr = parseTimeRange(timeRange);
+    const abortError = () => (signal?.reason instanceof Error ? signal.reason : new Error("search aborted"));
+    const throwIfAborted = () => {
+      if (signal?.aborted) throw abortError();
+    };
+    const abortableDelay = (ms) =>
+      new Promise((resolve) => {
+        if (signal?.aborted) return resolve();
+        const onAbort = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        }, ms);
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
+    throwIfAborted();
     const attempt = async () => {
+      throwIfAborted();
       switch (engine) {
         case "ddg":
-          return await searchDdgHtml(q, n, { ...cfg, timeRange: tr });
+          return await searchDdgHtml(q, n, { ...cfg, timeRange: tr }, signal);
         case "ddg-lite":
-          return await searchDdgLite(q, n, { ...cfg, timeRange: tr });
+          return await searchDdgLite(q, n, { ...cfg, timeRange: tr }, signal);
         case "bing":
-          return await searchBing(q, n, cfg);
+          return await searchBing(q, n, cfg, signal);
         case "searxng":
-          return await searchSearxng(q, n, { ...cfg, timeRange: tr, searxngBearerToken: await resolveApiKey("SEARXNG_BEARER_TOKEN", "searxngBearerToken") });
+          return await searchSearxng(q, n, { ...cfg, timeRange: tr, searxngBearerToken: await resolveApiKey("SEARXNG_BEARER_TOKEN", "searxngBearerToken") }, signal);
         case "degoog":
           return await searchDegoog(q, n, {
             ...cfg,
             timeRange: tr,
             lang: searchLanguage(configLanguage(cfg)),
             degoogApiKey: await resolveApiKey("DEGOOG_API_KEY", "degoogApiKey"),
-          });
+          }, signal);
         case "anysearch": {
           const key = await resolveApiKey("ANYSEARCH_API_KEY", "anysearchApiKey");
-          return await searchAnysearch(q, n, undefined, key);
+          return await searchAnysearch(q, n, signal, key);
         }
         case "exa": {
           const key = await resolveApiKey("EXA_API_KEY", "exaApiKey");
-          if (key) return await searchExa(q, n, key, tr);
-          return await searchExaMCP(q, 2, tr);
+          if (key) return await searchExa(q, n, key, tr, signal);
+          return await searchExaMCP(q, 2, tr, signal);
         }
         case "tavily": {
           const key = await resolveApiKey("TAVILY_API_KEY", "tavilyApiKey");
-          return await searchTavily(q, n, key, tr, undefined, cfg.tavilyBaseUrl);
+          return await searchTavily(q, n, key, tr, signal, cfg.tavilyBaseUrl);
         }
         case "keenable": {
           const key = await resolveApiKey("KEENABLE_API_KEY", "keenableApiKey");
-          return await searchKeenable(q, n, key, tr);
+          return await searchKeenable(q, n, key, tr, signal);
         }
         case "firecrawl": {
           const key = await resolveApiKey("FIRECRAWL_API_KEY", "firecrawlApiKey");
           if (!key && isFirecrawlKeylessBlocked()) {
             throw new Error("Firecrawl keyless tier is blocked from this network (VPN/proxy egress, remembered for 6h) — configure FIRECRAWL_API_KEY or use another engine");
           }
-          return await searchFirecrawl(q, n, key, tr);
+          return await searchFirecrawl(q, n, key, tr, signal);
         }
         case "parallel": {
           const key = await resolveApiKey("PARALLEL_API_KEY", "parallelApiKey");
-          if (key) return await searchParallel(q, n, key, tr);
-          return await searchParallelMCP(q, n, tr);
+          if (key) return await searchParallel(q, n, key, tr, signal);
+          return await searchParallelMCP(q, n, tr, signal);
         }
         case "zhipu": {
           const key = await resolveApiKey("ZHIPU_API_KEY", "zhipuApiKey");
           if (!key) return { ok: false, error: "ZHIPU_API_KEY not configured" };
-          return await searchZhipu(q, n, key, tr, undefined, cfg.zhipuSearchEngine);
+          return await searchZhipu(q, n, key, tr, signal, cfg.zhipuSearchEngine);
         }
         case "perplexity": {
           const key = await resolveApiKey("PERPLEXITY_API_KEY", "perplexityApiKey");
           const baseUrl = String(cfg.perplexityBaseUrl ?? "").trim();
           if (!key && !baseUrl) return { ok: false, error: "PERPLEXITY_API_KEY not configured" };
-          return await searchPerplexity(q, n, key, { baseUrl, model: cfg.perplexityModel });
+          return await searchPerplexity(q, n, key, { baseUrl, model: cfg.perplexityModel }, signal);
         }
         case "deepseek-official": {
           const key = await resolveApiKey("DEEPSEEK_API_KEY", "deepseekApiKey");
           if (!key) return { ok: false, error: "DEEPSEEK_API_KEY not configured" };
-          return await searchDeepSeekOfficial(q, n, key);
+          return await searchDeepSeekOfficial(q, n, key, signal);
         }
         case "deepseek-tools": {
           const key =
             (await resolveApiKey("DEEPSEEK_TOOLS_API_KEY", "deepseekToolsApiKey")) ||
             (await resolveApiKey("DEEPSEEK_API_KEY", "deepseekApiKey"));
           if (!key) return { ok: false, error: "DEEPSEEK_TOOLS_API_KEY / DEEPSEEK_API_KEY not configured" };
-          return await searchDeepSeekTools(q, n, key, tr, undefined, cfg.deepseekToolsBaseUrl, cfg.snippetMaxChars, cfg.snippetBudgetChars, cfg.deepseekToolsMinScore);
+          return await searchDeepSeekTools(q, n, key, tr, signal, cfg.deepseekToolsBaseUrl, cfg.snippetMaxChars, cfg.snippetBudgetChars, cfg.deepseekToolsMinScore);
         }
         case "serper": {
           const key = await resolveApiKey("SERPER_API_KEY", "serperApiKey");
           if (!key) return { ok: false, error: "SERPER_API_KEY not configured" };
-          return await searchSerper(q, n, key, { lang: cfg.lang, timeRange: tr }, undefined);
+          return await searchSerper(q, n, key, { lang: cfg.lang, timeRange: tr }, signal);
         }
         case "serpbase": {
           const key = await resolveApiKey("SERPBASE_API_KEY", "serpbaseApiKey");
           if (!key) return { ok: false, error: "SERPBASE_API_KEY not configured" };
-          return await searchSerpbase(q, n, key, cfg);
+          return await searchSerpbase(q, n, key, cfg, signal);
         }
         case "serply": {
           const key = await resolveApiKey("SERPLY_API_KEY", "serplyApiKey");
           if (!key) return { ok: false, error: "SERPLY_API_KEY not configured" };
-          return await searchSerply(q, n, key, cfg);
+          return await searchSerply(q, n, key, cfg, signal);
         }
         case "google": {
           const key = await resolveApiKey("GOOGLE_CSE_API_KEY", "googleCseApiKey");
@@ -1971,12 +2041,12 @@ function apply(ctx, config) {
           return await searchGoogle(q, n, key, cfg.googleCseId, tr, {
             lang: searchLanguage(configLanguage(cfg)),
             safeSearch: cfg.safeSearch,
-          });
+          }, signal);
         }
         case "metaso": {
           const key = await resolveApiKey("METASO_API_KEY", "metasoApiKey");
           if (!key) return { ok: false, error: "METASO_API_KEY not configured" };
-          return await searchMetaso(q, n, key, cfg.metasoScope, tr);
+          return await searchMetaso(q, n, key, cfg.metasoScope, tr, signal);
         }
         case "yandex": {
           const key = await resolveApiKey("YANDEX_API_KEY", "yandexApiKey");
@@ -1986,59 +2056,59 @@ function apply(ctx, config) {
             searchType: cfg.yandexSearchType,
             lang: searchLanguage(configLanguage(cfg)),
             safeSearch: cfg.safeSearch,
-          }, tr);
+          }, tr, signal);
         }
         case "yuanbao": {
           const key = await resolveApiKey("TENCENTCLOUD_WSA_APIKEY", "yuanbaoApiKey");
           if (!key) return { ok: false, error: "TENCENTCLOUD_WSA_APIKEY not configured" };
-          return await searchYuanbao(q, n, key, { mode: cfg.yuanbaoMode, site: cfg.yuanbaoSite }, tr);
+          return await searchYuanbao(q, n, key, { mode: cfg.yuanbaoMode, site: cfg.yuanbaoSite }, tr, signal);
         }
         case "specstream": {
           const key = await resolveApiKey("SPECSTREAM_API_KEY", "specstreamApiKey");
           if (!key) return { ok: false, error: "SPECSTREAM_API_KEY not configured" };
-          return await searchSpecStream(q, n, key);
+          return await searchSpecStream(q, n, key, signal);
         }
         case "tapline": {
           const key = await resolveApiKey("TAPLINE_API_KEY", "taplineApiKey");
           if (!key) return { ok: false, error: "TAPLINE_API_KEY not configured" };
-          return await searchTapline(q, n, key, tr);
+          return await searchTapline(q, n, key, tr, signal);
         }
         case "searchapi": {
           const key = await resolveApiKey("SEARCHAPI_API_KEY", "searchapiApiKey");
           if (!key) return { ok: false, error: "SEARCHAPI_API_KEY not configured" };
-          return await searchSearchApi(q, n, key, cfg, tr);
+          return await searchSearchApi(q, n, key, cfg, tr, signal);
         }
         case "serpapi": {
           const key = await resolveApiKey("SERPAPI_API_KEY", "serpapiApiKey");
           if (!key) return { ok: false, error: "SERPAPI_API_KEY not configured" };
-          return await searchSerpApi(q, n, key, cfg, tr);
+          return await searchSerpApi(q, n, key, cfg, tr, signal);
         }
         case "agy": {
           if (!agyAvailable()) return { ok: false, error: "Antigravity CLI not installed (install Antigravity or set AGY_BIN)" };
-          return await searchAgy(q, n, {});
+          return await searchAgy(q, n, { signal });
         }
         case "doubao": {
           const key = await resolveDoubaoKey();
           if (!key) return { ok: false, error: "DOUBAO_SEARCH_API_KEY not configured" };
-          return await searchDoubao(q, n, key, tr);
+          return await searchDoubao(q, n, key, tr, signal);
         }
         case "zhihu_global": {
           const key = await resolveZhihuKey();
           if (!key) return { ok: false, error: "ZHIHU_API_KEY not configured" };
-          return await searchZhihuGlobal(q, n, key, tr);
+          return await searchZhihuGlobal(q, n, key, tr, signal);
         }
         case "zhihu_site": {
           const key = await resolveZhihuKey();
           if (!key) return { ok: false, error: "ZHIHU_API_KEY not configured" };
-          return await searchZhihuSite(q, n, key);
+          return await searchZhihuSite(q, n, key, signal);
         }
         case "you": {
           const key = await resolveYoucomKey();
-          return await searchYoucom(q, n, key);
+          return await searchYoucom(q, n, key, signal);
         }
         default: {
           if (SERP_FAMILY.has(engine)) {
-            return await searchSerpEngine(engine, q, { maxResults: n, timeRange: tr });
+            return await searchSerpEngine(engine, q, { maxResults: n, timeRange: tr, signal });
           }
           // #222：外部引擎（扩展包）没有 case 分支，runner 由 registerExternalEngine
           // 写进 engineRunners。multi_search / free_search_test / 设置页「测试引擎」
@@ -2046,7 +2116,7 @@ function apply(ctx, config) {
           // unknown engine。只认已登记的外部 id，内置引擎仍只走上面的显式分支。
           const runner = externalEngineIds.has(engine) ? engineRunners[engine] : undefined;
           if (typeof runner === "function") {
-            return await runner({ query: q, maxResults: n, timeRange: tr });
+            return await runner({ query: q, maxResults: n, timeRange: tr, signal });
           }
           return { ok: false, error: `unknown engine: ${engine}` };
         }
@@ -2061,12 +2131,16 @@ function apply(ctx, config) {
     // 这里自行按 key 环长度重试，否则第 2、3 把 key 永远不会被调用。
     const attemptWithKeyRotation = async () => {
       for (let i = 0; ; i += 1) {
+        throwIfAborted();
         const startedAt = Date.now();
         try {
-          const result = await engineRuntime.run(engine, engineConcurrency(engine), () => withKeylessFirst(engine, attempt));
+          const result = await engineRuntime.run(engine, engineConcurrency(engine), () => withKeylessFirst(engine, attempt, signal), { signal });
+          if (signal?.aborted) throw abortError();
           engineRuntime.record(engine, { ms: Date.now() - startedAt, sources: result.sources?.length ?? 0 });
           return result;
         } catch (error) {
+          // 取消/超时中止不是引擎故障：不要冷却 key 或引擎，也不要触发 key 轮换重试。
+          if (signal?.aborted) throw error;
           const failure = classifyFailure(error);
           engineRuntime.record(engine, { ms: Date.now() - startedAt, error: failure });
           const keys = keyRingLengthFor(engine);
@@ -2099,15 +2173,26 @@ function apply(ctx, config) {
       const result = await attemptWithKeyRotation();
       // 付费引擎无 key：直接透传失败结果
       if (result.ok === false) return result;
-      // 免费引擎偶发反爬/空结果时重试一次
+      // 免费引擎偶发反爬/空结果时重试一次；已取消/到预算时不得再等 1.5s 重试。
       if (result.sources && result.sources.length === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
+        throwIfAborted();
+        await abortableDelay(1500);
+        throwIfAborted();
         const retried = await attemptWithKeyRotation();
         if (retried.ok === false) return retried;
         return finalize(retried);
       }
       return finalize(result);
     } catch (error) {
+      if (signal?.aborted) {
+        const aborted = abortError();
+        return {
+          ok: false,
+          error: redactSecrets(aborted.message, environmentSecrets()),
+          failureClass: "transient",
+          ...(accessModeOf(aborted) ? { accessMode: accessModeOf(aborted) } : {}),
+        };
+      }
       const failure = classifyFailure(error);
       return {
         ok: false,
@@ -2153,8 +2238,10 @@ function apply(ctx, config) {
 
   // #144：multi_search 工具直连本函数，不经过 provider.search，所以面板记录不到。
   // 这里补一层活动记录；从 provider.search（multi 模式）进来时已经有 run，不能重复记。
-  const runMultiSearchOnce = async ({ query, maxResults, engines, timeRange } = {}) => {
+  const runMultiSearchOnce = async ({ query, maxResults, engines, timeRange, signal } = {}) => {
     if (!query || !String(query).trim()) throw new Error("query is required");
+    const abortError = () => (signal?.reason instanceof Error ? signal.reason : new Error("search aborted"));
+    if (signal?.aborted) throw abortError();
     const multiStartedAt = Date.now();
     // #72：multi_search 工具直连本函数、不经过 provider.search，自行设置活动黑名单
     setActiveBlockedDomains(current().blockedDomains);
@@ -2201,6 +2288,7 @@ function apply(ctx, config) {
           }).filter((engine) => !poolSet.has(engine) && !isCoolingDown(engine));
         })();
 
+    if (signal?.aborted) throw abortError();
     if (targetEngines.length === 0) throw new Error("No enabled engines selected");
 
     // 调用方显式点名引擎时，资格过滤与并发上限都不再二次干预——尊重原意
@@ -2224,6 +2312,7 @@ function apply(ctx, config) {
       }
       availability.set(engine, ok);
     }
+    if (signal?.aborted) throw abortError();
     const { eligible, missing: missingKeys } = explicitEngines
       ? { eligible: targetEngines, missing: [] }
       : partitionByCredentials(targetEngines, (engine) => availability.get(engine) !== false);
@@ -2251,31 +2340,72 @@ function apply(ctx, config) {
       searchProfile: cfgMulti.searchProfile,
     });
     const multiDeadlineAt = Date.now() + multiBudgetMs;
+    const budgetTimeoutError = () => new Error(`search budget ${multiBudgetMs / 1000}s exceeded (timed out)`);
     const outcomes = [];
+    if (signal?.aborted) throw abortError();
+    // 并发轮次的取消控制：到总预算时 abort 所有在飞引擎；调用方取消则直接合入每个
+    // 引擎的信号并在 race 里立刻结束，不等任何适配器自己慢慢返回。
+    const roundAbort = new AbortController();
+    let budgetTimedOut = false;
+    const roundSignal = signal ? AbortSignal.any([signal, roundAbort.signal]) : roundAbort.signal;
     // #144：面板要看到每个引擎的起止，否则 multi 那条记录只剩「引擎 暂无」。
     const runEngine = async (engine) => {
       attemptedEngines.push(engine);
       const act = activityCurrentRun();
       if (act) activityEngineStart(act, engine);
       try {
-        const res = await runEngineTest(engine, q, timeRange, limit);
+        const res = await runEngineTest(engine, q, timeRange, limit, roundSignal);
+        // 到点/取消后返回的迟到结果不再入账；超时引擎由下面的 race 收口并写活动记录。
+        if (budgetTimedOut || signal?.aborted) return;
         outcomes.push({ engine, res });
         if (act) {
           if (res?.ok === false) activityEngineEnd(act, engine, { error: res.error, accessMode: accessModeOf(res) });
           else activityEngineEnd(act, engine, { count: res?.sources?.length ?? 0, accessMode: accessModeOf(res) });
         }
       } catch (error) {
+        if (budgetTimedOut || signal?.aborted) return;
         outcomes.push({ engine, res: { ok: false, error: error instanceof Error ? error.message : String(error) } });
         if (act) activityEngineEnd(act, engine, { error });
       }
     };
-    await Promise.race([
-      Promise.all(selectedEngines.map(runEngine)),
-      new Promise((resolve) => setTimeout(resolve, Math.max(0, multiDeadlineAt - Date.now()))),
-    ]);
+    let roundTimer = null;
+    let onCallerAbort = null;
+    const timeoutRace = new Promise((resolve) => {
+      roundTimer = setTimeout(() => {
+        budgetTimedOut = true;
+        roundAbort.abort(budgetTimeoutError());
+        resolve("timeout");
+      }, Math.max(0, multiDeadlineAt - Date.now()));
+    });
+    const callerRace = signal
+      ? new Promise((resolve) => {
+          onCallerAbort = () => {
+            roundAbort.abort(abortError());
+            resolve("aborted");
+          };
+          if (signal.aborted) onCallerAbort();
+          else signal.addEventListener("abort", onCallerAbort, { once: true });
+        })
+      : null;
+    let roundWinner;
+    try {
+      roundWinner = await Promise.race([
+        Promise.all(selectedEngines.map(runEngine)),
+        timeoutRace,
+        ...(callerRace ? [callerRace] : []),
+      ]);
+    } finally {
+      if (roundTimer !== null) clearTimeout(roundTimer);
+      if (onCallerAbort && signal) signal.removeEventListener("abort", onCallerAbort);
+    }
+    if (signal?.aborted || roundWinner === "aborted") throw abortError();
     const settledEngines = new Set(outcomes.map((o) => o.engine));
     for (const engine of selectedEngines) {
-      if (!settledEngines.has(engine)) failedEngines.push(`${engine} [timeout] (search budget exceeded)`);
+      if (!settledEngines.has(engine)) {
+        failedEngines.push(`${engine} [timeout] (search budget exceeded)`);
+        const actTimeout = activityCurrentRun();
+        if (actTimeout) activityEngineEnd(actTimeout, engine, { error: budgetTimeoutError() });
+      }
     }
     const rawResults = [];
 
@@ -2317,17 +2447,28 @@ function apply(ctx, config) {
         minSources,
         chain: topUpChain,
       })) {
+        if (signal?.aborted) throw abortError();
         if (enginesUsed.length >= minSources) break; // 边跑边查，达标即止
-        if (Date.now() >= multiDeadlineAt) {
+        const remainingTopUpMs = multiDeadlineAt - Date.now();
+        if (remainingTopUpMs <= 0) {
           // 补跑是串行的（每个引擎都有自己的超时），不设总预算时可能累加到分钟级
           failedEngines.push(`top-up [timeout] (search budget ${multiBudgetMs / 1000}s exceeded)`);
           break;
         }
+        const topUpTimeout = AbortSignal.timeout(remainingTopUpMs);
+        const topUpSignal = signal ? AbortSignal.any([signal, topUpTimeout]) : topUpTimeout;
         try {
           const actTopUp = activityCurrentRun();
           if (actTopUp) activityEngineStart(actTopUp, engine);
-          const res = await runEngineTest(engine, q, timeRange, limit);
+          const res = await runEngineTest(engine, q, timeRange, limit, topUpSignal);
           attemptedEngines.push(engine);
+          if (signal?.aborted) throw abortError();
+          if (topUpTimeout.aborted) {
+            const timeoutError = budgetTimeoutError();
+            if (actTopUp) activityEngineEnd(actTopUp, engine, { error: timeoutError });
+            failedEngines.push(`${engine} [timeout] (search budget ${multiBudgetMs / 1000}s exceeded)`);
+            break;
+          }
           if (actTopUp) {
             if (res?.ok === false) activityEngineEnd(actTopUp, engine, { error: res.error, accessMode: accessModeOf(res) });
             else activityEngineEnd(actTopUp, engine, { count: res?.sources?.length ?? 0, accessMode: accessModeOf(res) });
@@ -2343,6 +2484,11 @@ function apply(ctx, config) {
             failedEngines.push(`${engine} [${res.failureClass ?? classifyFailure(res.error).class}] (${res.error ?? "unknown error"})`);
           }
         } catch (error) {
+          if (signal?.aborted) {
+            const actCatchAbort = activityCurrentRun();
+            if (actCatchAbort) activityEngineEnd(actCatchAbort, engine, { error });
+            throw abortError();
+          }
           const failure = classifyFailure(error);
           failedEngines.push(`${engine} [${failure.class}] (${failure.message})`);
           const actCatch = activityCurrentRun();
@@ -2667,7 +2813,7 @@ function apply(ctx, config) {
               return [{ type: "text", text: `Search engine test:\n${wrapUntrustedBlock(lines.join("\n"))}` }];
             },
           },
-          async execute(args) {
+          async execute(args, exec) {
             const disabled = new Set(effectiveDisabledEngines(current()));
             const explicit = Array.isArray(args.engines) && args.engines.length > 0;
             const engines = explicit
@@ -2684,7 +2830,7 @@ function apply(ctx, config) {
               // 虚拟模式（auto/multi）：走 provider.search 真实路由/并发，报告实际生效的引擎
               if (SEARCH_MODES.includes(engine)) {
                 try {
-                  const r = await provider.search({ query: args.query, maxResults: 2, engine });
+                  const r = await provider.search({ query: args.query, maxResults: 2, engine }, exec?.signal);
                   const sources = r.sources ?? [];
                   if (sources.length === 0) {
                     results.push({ engine, status: "fail", error: "0 results" });
@@ -2700,7 +2846,7 @@ function apply(ctx, config) {
                 }
                 continue;
               }
-              const r = await runEngineTest(engine, args.query);
+              const r = await runEngineTest(engine, args.query, undefined, 2, exec?.signal);
               if (r.ok) {
                 const item = {
                   engine,
@@ -3052,7 +3198,7 @@ function apply(ctx, config) {
               return [{ type: "text", text: `Search (${value.provider}${args.timeRange ? `, timeRange=${args.timeRange}` : ""}):\n${wrapUntrustedBlock(body)}${confidence}${qualityNote}` }];
             },
           },
-          async execute(args) {
+          async execute(args, exec) {
             if (!args.query || !String(args.query).trim()) throw new Error("query is required");
             const request = {
               query: args.query,
@@ -3062,7 +3208,7 @@ function apply(ctx, config) {
             // engine 指定时：仅当该引擎可用才优先（仍走回退链，失败自动换引擎）
             if (args.engine && (isKnownEngine(args.engine) || args.engine === "auto" || args.engine === "multi")) request.engine = args.engine;
             const startedAt = Date.now();
-            const result = await provider.search(request);
+            const result = await provider.search(request, exec?.signal);
             // lossless JSON 不允许 undefined 字段：按存在的值构造对象，缺字段直接省略
             return {
               provider: result.provider || result._provider || autoDefaultProvider,
@@ -3180,12 +3326,13 @@ function apply(ctx, config) {
               return [{ type: "text", text: `Multi-Search (${value.provider}):\n${wrapUntrustedBlock(body)}${confidence}${qualityNote}` }];
             },
           },
-          async execute(args) {
+          async execute(args, exec) {
             const startedAt = Date.now();
             const result = await runMultiSearch({
               query: args.query,
               maxResults: args.maxResults,
               engines: args.engines,
+              signal: exec?.signal,
             });
             // runMultiSearch is shared with the default Multi Search web_search mode,
             // where SearchProvider may use `truncated`. The tool schema is strict
