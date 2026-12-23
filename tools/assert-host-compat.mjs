@@ -123,13 +123,13 @@ check("top-level and dsh.engines.dsh state the same requirement", () => {
 });
 
 check("engines.dsh covers every DSH release this plugin is verified against", () => {
-  for (const version of ["0.2.1-rc.2", "0.2.1-rc.5", "0.2.2-rc.1", "0.2.2-rc.2", "0.2.2-rc.3", "0.3.0-rc.1", "0.3.0-rc.2", "0.3.0"]) {
+  for (const version of ["0.2.1-rc.2", "0.2.1-rc.5", "0.2.2-rc.1", "0.2.2-rc.2", "0.2.2-rc.3", "0.3.0-rc.1", "0.3.0-rc.2", "0.3.0", "0.4.0-alpha.1"]) {
     assert.equal(satisfies(version, enginesDsh), true, `engines.dsh rejects ${version}`);
   }
 });
 
 check("engines.dsh still rejects hosts outside the declared support line", () => {
-  for (const version of ["0.1.6", "0.2.0-rc.1", "0.4.0-0", "0.4.0", "1.0.0"]) {
+  for (const version of ["0.1.6", "0.2.0-rc.1", "0.5.0-0", "0.5.0", "1.0.0"]) {
     assert.equal(satisfies(version, enginesDsh), false, `engines.dsh accepts ${version}`);
   }
 });
@@ -137,10 +137,10 @@ check("engines.dsh still rejects hosts outside the declared support line", () =>
 check("every @deepseek-ai/dsh* peer keeps the same host line as engines.dsh", () => {
   assert.ok(peers.length > 0, "no DSH peer dependencies declared");
   for (const [name, range] of peers) {
-    for (const version of ["0.2.1-rc.2", "0.2.2-rc.1", "0.2.2-rc.3", "0.3.0-rc.1", "0.3.0-rc.2", "0.3.0"]) {
+    for (const version of ["0.2.1-rc.2", "0.2.2-rc.1", "0.2.2-rc.3", "0.3.0-rc.1", "0.3.0-rc.2", "0.3.0", "0.4.0-alpha.1"]) {
       assert.equal(satisfies(version, range), true, `${name} rejects supported host ${version}`);
     }
-    for (const version of ["0.1.6", "0.4.0-0", "0.4.0"]) {
+    for (const version of ["0.1.6", "0.5.0-0", "0.5.0"]) {
       assert.equal(satisfies(version, range), false, `${name} accepts unsupported host ${version}`);
     }
   }
@@ -150,7 +150,7 @@ check("the market's AND of engines and peers has no unsatisfiable gap", () => {
   // Whatever the market reports to the user must agree with the gate for the
   // hosts this manifest claims: no version inside engines.dsh may be rejected
   // by a peer range.
-  for (const version of ["0.2.1-rc.2", "0.2.1-rc.5", "0.2.2-rc.1", "0.2.2-rc.2", "0.2.2-rc.3", "0.3.0-rc.1", "0.3.0-rc.2", "0.3.0"]) {
+  for (const version of ["0.2.1-rc.2", "0.2.1-rc.5", "0.2.2-rc.1", "0.2.2-rc.2", "0.2.2-rc.3", "0.3.0-rc.1", "0.3.0-rc.2", "0.3.0", "0.4.0-alpha.1"]) {
     const accepted = satisfies(version, enginesDsh) && peers.every(([, range]) => satisfies(version, range));
     assert.equal(accepted, true, `market verdict disagrees with engines.dsh for ${version}`);
   }
@@ -158,7 +158,7 @@ check("the market's AND of engines and peers has no unsatisfiable gap", () => {
 
 check("dsh.compatibility.dshReleases names the verified releases", () => {
   const releases = pkg.dsh?.compatibility?.dshReleases ?? {};
-  for (const version of ["0.2.1-rc.2", "0.2.2-rc.1", "0.2.2-rc.3", "0.3.0-rc.2"]) {
+  for (const version of ["0.2.1-rc.2", "0.2.2-rc.1", "0.2.2-rc.3", "0.3.0-rc.2", "0.4.0-alpha.1"]) {
     assert.equal(releases[version], "compatible", `dshReleases does not mark ${version} compatible`);
   }
 });

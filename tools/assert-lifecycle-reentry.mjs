@@ -49,7 +49,7 @@ check("the nested auth inject hangs off the settings context", () => {
   // 用外层 ctx 会把子 fiber 挂到插件根上：web / settings 每重提供一次就多挂一个，
   // 旧的随 sctx 撤不掉，一路累积到卸载。
   assert.match(index, /sctx\.inject/, "the nested inject must use sctx");
-  const at = index.indexOf('["connection.authentication"]');
+  const at = index.indexOf('["connection:authentication"]');
   assert.ok(at > 0, "the auth inject is missing");
   const around = index.slice(Math.max(0, at - 400), at);
   assert.equal(/^\s*ctx\.inject\(\[$/m.test(around.trim().split("\n").pop() ?? ""), false,

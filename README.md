@@ -31,7 +31,7 @@
 
 ### 安装
 
-要求 **DSH 0.2.1-rc.2 到 0.3.x**（`engines.dsh` = `>=0.2.1-rc.2 <0.4.0-0`）。
+要求 **DSH 0.2.1-rc.2 到 0.4.x**（`engines.dsh` = `>=0.2.1-rc.2 <0.5.0-0`；0.4 线已在 0.4.0-alpha.1 上实测）。
 
 ```sh
 # 从 npm 安装核心插件
@@ -148,7 +148,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 
 ### Installation
 
-Requires **DSH 0.2.1-rc.2 through 0.3.x** (`engines.dsh` = `>=0.2.1-rc.2 <0.4.0-0`).
+Requires **DSH 0.2.1-rc.2 through 0.4.x** (`engines.dsh` = `>=0.2.1-rc.2 <0.5.0-0`; the 0.4 line is tested on 0.4.0-alpha.1).
 
 ```sh
 # From npm
