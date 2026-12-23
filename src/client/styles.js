@@ -222,6 +222,7 @@ const css = [
   ".dshfs-platform input:focus-visible,.dshfs-check input:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(0,113,227,.3)}",
   // 「全选」在同一列里要贴左，不要被 flex column 拉满整行。
   ".dshfs-selectAll{align-self:flex-start}",
+  ".dshfs-toolsControls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}",
   ".dshfs-priorityList{display:flex;flex-direction:column;gap:6px}",
   ".dshfs-priorityRow{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid rgba(0,0,0,.08);border-radius:10px;background:rgba(0,0,0,.02);box-sizing:border-box;min-height:42px}",
   "@media (prefers-color-scheme: dark){.dshfs-priorityRow{border-color:rgba(255,255,255,.09);background:rgba(255,255,255,.035)}}",

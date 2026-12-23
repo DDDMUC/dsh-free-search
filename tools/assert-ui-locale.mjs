@@ -970,6 +970,26 @@ await check("prompt preview uses the shared builder for tier, pools, ceiling and
   } finally { await r.close(); }
 });
 
+await check("toolbox toggle is exposed in the tools segment and saves", async () => {
+  const f = fixture({ active: "en", value: { toolbox: false } });
+  const r = await render(f);
+  try {
+    const box = r.card.root.findAllByType("input")
+      .find((n) => n.props["aria-label"] === "Merge into extra_search toolbox");
+    assert.ok(box, "toolbox checkbox should render in the tools segment");
+    assert.equal(box.props.checked, false);
+    const previewAreas = () => r.card.root.findAllByType("textarea")
+      .filter((n) => n.props.readOnly === true)
+      .map((n) => String(n.props.value ?? ""));
+    assert.doesNotMatch(previewAreas()[1], /call extra_search mode research when/);
+
+    await act(async () => box.props.onChange({ target: { checked: true } }));
+    await act(async () => saveButton(r.card).props.onClick());
+    assert.equal(f.config.toolbox, true);
+    assert.match(previewAreas()[1], /call extra_search mode research when/);
+  } finally { await r.close(); }
+});
+
 // 三个 Multi 数字是同一件事的三个参数，竖排会把一件事拆成三屏。
 await check("the three Multi numbers share one row", async () => {
   const f = fixture({ active: "en", value: {} });
