@@ -87,4 +87,11 @@ await check("runAssertions aggregates failures, stderr and timeout-style errors"
   assert.match(text, /3 scripts, 5 checks, failed: bad\.mjs, crash\.mjs/);
 });
 
+await check("runner pins the offline auto default and disables activity persistence", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./run-assertions.mjs", import.meta.url), "utf8");
+  assert.match(src, /DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST: "1"/);
+  assert.match(src, /DSH_FREE_SEARCH_DEFAULT: process\.env\.DSH_FREE_SEARCH_DEFAULT \?\? "bing"/);
+});
+
 console.log(`OK: ${checks} test runner checks passed`);

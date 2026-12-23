@@ -1,7 +1,7 @@
 // Client module (settings); edit here and run `npm run build`.
 import { bridgeUrl, NS, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeExtensions, bridgeExtensionsInstall, bridgeExtensionsRemove, bridgeExtensionsProgress } from "./bridge.js";
 import { tt, savedUiLang, sidebarEntryController, slashCommandsController, activityPanelController, subscribeUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
-import { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, TOOL_COPY } from "./copy.js";
+import { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails } from "./copy.js";
 import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
 import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
 import { recentPositionEdits, ENGINES, engineLabel, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
@@ -1655,6 +1655,7 @@ function FreeSearchCard(props) {
     ? promptToolsLang
     : (["zh", "en", "ru"].includes(uiId) ? uiId : "en");
   const toolLines = systemCopy(toolsLang).toolLines;
+  const toolDetails = buildToolDetails(toolsLang);
   const promptSegments = [
     { key: "state", title: t.segState, builtins: { en: blocksEn.state, zh: blocksZh.state, ru: blocksRu.state }, pages: promptStatePages, setPages: setPromptStatePages, index: promptStateIndex, setIndex: setPromptStateIndex },
     { key: "constraints", title: t.segConstraints, builtins: { en: blocksEn.constraints, zh: blocksZh.constraints, ru: blocksRu.constraints }, pages: promptConstraintsPages, setPages: setPromptConstraintsPages, index: promptConstraintsIndex, setIndex: setPromptConstraintsIndex },
@@ -1664,7 +1665,7 @@ function FreeSearchCard(props) {
   const renderToolRow = (toolId) => {
     const on = !disabledTools.includes(toolId);
     const expanded = expandedTool === toolId;
-    const copy = TOOL_COPY[toolsLang]?.[toolId];
+    const copy = toolDetails[toolId];
     const params = copy ? Object.entries(copy.params) : [];
     return react_jsx_runtime.jsxs("div", {
       className: "dshfs-toolRow",

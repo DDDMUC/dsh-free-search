@@ -11,7 +11,7 @@ import {
   INSTALLABLE_ENGINES,
   installableEngine,
 } from "../lib/external_engines.js";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
   pnpmInvocation,
   resolvePnpm,
@@ -571,24 +571,16 @@ await check("a bridge route that is missing says so, instead of a JSON parse err
   assert.match(src, /route-unavailable/, "a non-ok response needs its own code");
   assert.match(src, /restart dsh/, "and it must say how to fix it");
 
-  // Run the real helper against a 404 body.
-  const probe = path.join(os.tmpdir(), "probe-readbridge-" + process.pid + ".mjs");
-  fs.writeFileSync(probe, `
-const src = ${JSON.stringify(src)};
-const make = (status, text) => ({ ok: status >= 200 && status < 300, status, text: async () => text });
-const fn = eval("(" + src.replace(/^async function readBridgeJson/, "async function") + ")");
-const out = await fn(make(404, "not found"), "extensions-remove");
-console.log(JSON.stringify(out));
-`);
-  try {
-    const raw = execFileSync(process.execPath, [probe], { encoding: "utf8", stdio: "pipe" });
-    const out = JSON.parse(raw);
-    assert.equal(out.ok, false);
-    assert.equal(out.code, "route-unavailable");
-    assert.match(out.message, /HTTP 404/);
-    assert.match(out.message, /not found/);
-    assert.equal(/Unexpected token/.test(out.message), false, "never surface a JSON parse error");
-  } finally { fs.rmSync(probe, { force: true }); }
+  // Run the real helper against a 404 body in-process: spawning a temporary
+  // probe script made this check depend on a child process exiting cleanly.
+  const make = (status, text) => ({ ok: status >= 200 && status < 300, status, text: async () => text });
+  const fn = new Function(`return (${src.replace(/^async function readBridgeJson/, "async function")})`)();
+  const out = await fn(make(404, "not found"), "extensions-remove");
+  assert.equal(out.ok, false);
+  assert.equal(out.code, "route-unavailable");
+  assert.match(out.message, /HTTP 404/);
+  assert.match(out.message, /not found/);
+  assert.equal(/Unexpected token/.test(out.message), false, "never surface a JSON parse error");
 });
 // A removal and an install share one job map. The installable row reads that
 // map too, so a leftover `done` from a removal used to print
