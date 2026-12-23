@@ -37,17 +37,18 @@ node tools/assert-parallel-ask.mjs
 
 ## 浏览器 E2E
 
-`npm run test:e2e` 运行 `tools/e2e/run.mjs`：用 esbuild 打包 React harness，本地静态服务器加载真实的 `lib/client.js`，在 headless Chromium 中通过假 DSH 宿主（`tools/e2e/harness.js`）验证设置页保存、嵌入插件详情页底栏贴底、三语切换、扩展安装/卸载以及热重载样式复用。E2E 不访问真实宿主或网络，CI 中作为独立 `e2e` job 运行。
+`npm run test:e2e` 运行 `tools/e2e/run.mjs`：用 esbuild 打包 React harness，本地静态服务器加载真实的 `lib/client.js`，在 headless Chromium 中通过假 DSH 宿主（`tools/e2e/harness.js`）验证设置页保存、嵌入插件详情页底栏贴底、三语切换、扩展安装/卸载、诊断导出、目录跳转以及热重载样式复用。E2E 不访问真实宿主或网络，CI 中作为独立 `e2e` job 运行。
 
-沙箱只允许写 workspace 时，本地跑 e2e 前先把 `TEMP`/`TMP`/`TMPDIR` 指到仓库或工单内目录，否则 esbuild 写默认 `%TEMP%` 会报 `error: Failed to write to output file: open …\vendor.js: Access is denied.`，看起来像代码失败（2026-12-22 实测：默认 `%TEMP%` exit=1，指向工作区目录后 6 项全过）。CI 不受影响，runner 的临时目录可写。
+沙箱只允许写 workspace 时，本地跑 e2e 前先把 `TEMP`/`TMP`/`TMPDIR` 指到仓库或工单内目录，否则 esbuild 写默认 `%TEMP%` 会报 `error: Failed to write to output file: open …\vendor.js: Access is denied.`，看起来像代码失败（2026-12-22 实测：默认 `%TEMP%` exit=1，指向工作区目录后 7 项全过）。CI 不受影响，runner 的临时目录可写。注意先创建目标目录，`tools/e2e/run.mjs` 的 `fs.mkdtempSync` 不会自动创建父目录：
 
 ```powershell
+New-Item -ItemType Directory -Force .tmp-e2e | Out-Null
 $env:TEMP=$env:TMP=$env:TMPDIR="$PWD\.tmp-e2e"; pnpm test:e2e
 ```
 
 ## 源码与构建产物
 
-- 源码位于 `src/client/**`（客户端，拆为 prompt / styles / i18n / copy / catalog / bridge / components / activity / settings / state / entry）与 `src/server/**`（服务端，拆为 uncertainty / config / prompt / legacy-config / bridge / index）。
+- 源码位于 `src/client/**`（客户端，拆为 styles / i18n / copy / catalog / bridge / components / activity / settings / state / entry）与 `src/server/**`（服务端，拆为 uncertainty / config / prompt / legacy-config / bridge / index）。
 - `npm run build`（`tools/build.mjs`）用 Rollup 生成发布产物 `lib/client.js`（保留 DSH `window.__ModuleLoader__.load` 包装与 React 外部依赖）和 `lib/index.js`（保留其它 `lib/*.js` 模块为外部引用）；`__PLUGIN_VERSION__` 从 `package.json` 注入。
 - `tools/assert-build-fresh.mjs` 纳入 `npm test`，源码改了但没重新构建会直接失败；`tools/release.mjs` 在发布提交前自动重建并提交两份产物。
 
