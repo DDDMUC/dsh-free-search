@@ -37,11 +37,12 @@ check("the cooldown starts inactive", () => {
 });
 
 check("the cooldown is keyed by the proxy configuration", () => {
+  const before = Date.now();
   markFirecrawlKeylessBlocked("proxy-A");
   const now = Date.now();
   assert.equal(isFirecrawlKeylessBlocked(now, "proxy-A"), true, "same proxy stays blocked");
   assert.equal(isFirecrawlKeylessBlocked(now, "proxy-B"), false, "a different proxy is not blocked");
-  markFirecrawlKeylessBlocked("proxy-A");
-  assert.equal(isFirecrawlKeylessBlocked(now + 6 * 60 * 60 * 1000 + 1, "proxy-A"), false, "the block expires");
+  // 以 before 为基准：标记发生在 [before, now] 之间，直到点不晚于 before + 冷却时长。
+  assert.equal(isFirecrawlKeylessBlocked(before + 6 * 60 * 60 * 1000 + 1000, "proxy-A"), false, "the block expires");
 });
 console.log(`OK: ${checks} firecrawl keyless checks passed`);
