@@ -177,7 +177,7 @@ await check("discovery runs at apply time and registers a runner per engine", as
   assert.match(applyBlock, /void discover\(\);/, "discovery must not block apply");
   // Registering after keylessFirst wrapping is intentional: external engines have
   // no keyless tier, so they must not be re-wrapped.
-  const keylessAt = applyBlock.indexOf("withKeylessFirst(id, () => keyFirstRunner(args))");
+  const keylessAt = applyBlock.indexOf("withKeylessFirst(id, () => keyFirstRunner(args), args?.signal)");
   const externalAt = applyBlock.indexOf("const registerExternalEngine");
   assert.ok(keylessAt > 0 && externalAt > keylessAt, "external registration must come after the keyless wrapper");
 });
