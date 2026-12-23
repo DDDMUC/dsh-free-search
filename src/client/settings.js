@@ -1000,6 +1000,7 @@ function FreeSearchCard(props) {
     ops.push({ op: "set", path: ["promptDisplayPages"], value: promptDisplayPages });
     ops.push({ op: "set", path: ["promptDisplayIndex"], value: Math.max(0, Math.min(promptDisplayIndex, PROMPT_PAGE_COUNT - 1 + promptDisplayPages.length)) });
     ops.push({ op: "set", path: ["disabledTools"], value: disabledTools });
+    ops.push({ op: "set", path: ["toolbox"], value: toolbox === true });
     ops.push({
       op: "set",
       path: ["deepResearchTimeoutSec"],
@@ -1842,22 +1843,45 @@ function FreeSearchCard(props) {
             }),
           ],
         }),
-        react_jsx_runtime.jsxs("label", {
-          className: "dshfs-platform dshfs-selectAll",
+        react_jsx_runtime.jsxs("div", {
+          className: "dshfs-toolsControls",
           children: [
-            react_jsx_runtime.jsx("input", {
-              type: "checkbox",
-              checked: disabledTools.length === 0,
-              disabled: !ready || saving,
-              ref: (node) => { if (node) node.indeterminate = disabledTools.length > 0 && disabledTools.length < TOOL_IDS.length; },
-              onChange: () => {
-                setDisabledTools(disabledTools.length === 0 ? TOOL_IDS.slice() : []);
-                setDirty(true);
-                setFailed(false);
-                setSaveError("");
-              },
+            react_jsx_runtime.jsxs("label", {
+              className: "dshfs-platform dshfs-selectAll",
+              children: [
+                react_jsx_runtime.jsx("input", {
+                  type: "checkbox",
+                  checked: disabledTools.length === 0,
+                  disabled: !ready || saving,
+                  ref: (node) => { if (node) node.indeterminate = disabledTools.length > 0 && disabledTools.length < TOOL_IDS.length; },
+                  onChange: () => {
+                    setDisabledTools(disabledTools.length === 0 ? TOOL_IDS.slice() : []);
+                    setDirty(true);
+                    setFailed(false);
+                    setSaveError("");
+                  },
+                }),
+                t.toolSelectAll,
+              ],
             }),
-            t.toolSelectAll,
+            react_jsx_runtime.jsxs("label", {
+              className: "dshfs-platform",
+              children: [
+                react_jsx_runtime.jsx("input", {
+                  type: "checkbox",
+                  "aria-label": t.toolboxLabel,
+                  checked: toolbox,
+                  disabled: !ready || saving,
+                  onChange: (e) => {
+                    setToolbox(e.target.checked);
+                    setDirty(true);
+                    setFailed(false);
+                    setSaveError("");
+                  },
+                }),
+                react_jsx_runtime.jsx(HintCard, { text: t.toolboxHint, children: t.toolboxLabel }),
+              ],
+            }),
           ],
         }),
         TOOL_IDS.map(renderToolRow),

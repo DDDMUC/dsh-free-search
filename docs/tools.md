@@ -165,7 +165,7 @@ Search engine test:
 
 #### 工具箱模式（extra_search）
 
-打开 `toolbox: true` 后，长尾工具不再各自向模型声明 schema，而是收进一个 `extra_search({ mode, args })` 工具：模型按 mode 选工具、把参数放进 `args`，调用由被映射工具自己的定义执行（execute / render / finalizeContent 原样复用，行为与独立工具一致）。`advanced_search` 不受影响，仍是独立工具；`deep_research`（装了深度研究扩展才注册）也不收进来。
+打开 `toolbox: true`（或在设置页「提示词管理 → 工具」勾选「合并为 extra_search 工具箱」）后，长尾工具不再各自向模型声明 schema，而是收进一个 `extra_search({ mode, args })` 工具：模型按 mode 选工具、把参数放进 `args`，调用由被映射工具自己的定义执行（execute / render / finalizeContent 原样复用，行为与独立工具一致）。`advanced_search` 不受影响，仍是独立工具；`deep_research`（装了深度研究扩展才注册）也不收进来。
 
 - **mode 列表**（wire 顺序）：`weather`、`video`、`domain`、`multi`、`research`、`cache`、`platform`、`diagnose`、`paper`、`citations`，分别对应 weather、video_search、domain_search、multi_search、research、cache_search、platform_search、free_search_test、scholar_fulltext、scholar_citations。
 - **参数校验**：`args` 先按被映射工具的 schema 校验（含未知键检查），不通过时把该 schema 一并返回，方便模型重试。
