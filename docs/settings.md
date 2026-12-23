@@ -223,7 +223,7 @@ deepseekToolsBaseUrl: ""    # custom /v1/tools/search endpoint or base; empty = 
 ### 代理说明（国内用户）
 本插件有两条独立的出网路径，代理由两处设置分别控制：
 
-1. **搜索**（`web_search` / `multi_search` / `advanced_search` / `platform_search` / `video_search` 等）走 `globalThis.fetch`（undici），是否代理由 undici 的全局 dispatcher 决定 → 设置页 **搜索代理**（`searchProxy`），支持 `http` / `https` / `socks5`。
+1. **搜索**（`web_search` / `multi_search` / `advanced_search` / `platform_search` / `video_search` 等）走 `globalThis.fetch`（undici），是否代理由 undici 的全局 dispatcher 决定 → 设置页 **搜索代理**（`searchProxy`），支持 `http` / `https` / `socks5`。知乎 MCP（`zhihu_global` / `zhihu_site`）同样跟随搜索代理；未配置 `searchProxy` 时跟随 `HTTP(S)_PROXY` / `NO_PROXY` 环境代理（回环地址与 `no_proxy` 命中项直连，直连仍用 `node:https`）。
 2. **抓取正文**（`web_fetch` 与 `research` 的 T1 直连、T1.5 无头浏览器，以及 exa / firecrawl / crawl4ai 的云端调用）用 `node:https` 与子进程，走 HTTP `CONNECT` 隧道 → 设置页 **抓取代理**（`fetchProxy`）。**这一层看不到 `searchProxy`** —— 两边是两套传输，undici 的 dispatcher 管不到 `node:https`（#197）。
 
 抓取层按这个顺序取代理：
