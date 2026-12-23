@@ -14,6 +14,10 @@ const root = new URL("..", import.meta.url);
 const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
 const install = fs.readFileSync(new URL("lib/external_install.js", root), "utf8");
 
+// 不让 apply() 的启动地区探测发真实网络请求：测试只需要确定性的默认值，
+// 否则网络/代理卡住时后台 fetch 可能拖住进程退出（并行跑全量时表现为超时）。
+if (!process.env.DSH_FREE_SEARCH_DEFAULT) process.env.DSH_FREE_SEARCH_DEFAULT = "bing";
+
 const mod = await import(new URL("lib/index.js", root));
 const {
   ALL_ENGINES,
