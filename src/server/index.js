@@ -1679,11 +1679,19 @@ function apply(ctx, config) {
     // 有些测试桩（以及很旧的宿主）的 sctx 上只有 get/effect，没有 inject。
     // 没有就退回 sctx —— 那一层本来就要兜住「宿主没提供 authentication」。
     if (typeof sctx.inject === "function") {
-      sctx.inject(["connection.authentication"], (actx) => {
+      const bindAuthContext = (actx) => {
         connectionContext = actx;
         actx.effect(() => () => {
           if (connectionContext === actx) connectionContext = sctx;
         }, "free-search: bridge auth context");
+      };
+      // DSH 0.4 renamed the associated service key to `connection:authentication`;
+      // 0.3 hosts only know the dot form, and 0.4 still normalises it (a later
+      // release drops the alias). Inject the 0.4 key first and keep the dot key
+      // as the fallback so one bundle serves both lines.
+      sctx.inject(["connection:authentication"], bindAuthContext);
+      sctx.inject(["connection.authentication"], (actx) => {
+        if (connectionContext === sctx) bindAuthContext(actx);
       });
     }
     sctx.effect(() => {
