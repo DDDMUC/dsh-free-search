@@ -20,6 +20,7 @@ import { createFetchProvider } from "../../lib/fetch_provider.js";
 import { setActiveSearchProxy, setSearchProxyResolver, proxyFetch } from "../../lib/proxy_fetch.js";
 import { setConfiguredFetchProxy } from "../../lib/proxy.js";
 import { fetchWeather, formatWeather, sanitizeWeatherResult, WEATHER_OUTPUT_SCHEMA } from "../../lib/weather.js";
+import { searchLocalFiles, formatLocalFileResults, LOCAL_FILE_SEARCH_OUTPUT_SCHEMA } from "../../lib/local_file_search.js";
 import { setActiveBlockedDomains, getActiveBlockedDomains, isDomainBlocked, normalizeDomainList, applyBlockedFilterToResult } from "../../lib/domain_filter.js";
 import {
   INSTALLABLE_ENGINES,
@@ -189,9 +190,10 @@ const Config = z.object({
   promptDisplayIndex: z.number().default(0).volatile(),
   // #102：按工具开关，关掉就不注册（工具 schema 一并从上下文消失）。
   disabledTools: z.array(z.string()).default([]).volatile(),
-  // Hide the long-tail tools behind one extra_search tool. Not volatile:
-  // switching it restarts the plugin so every registration is redone.
-  toolbox: z.boolean().default(false),
+  // Hide the long-tail tools behind one extra_search tool. Volatile: the
+  // toolbox flag is part of each localizedEffect key, so saving it re-registers
+  // the long-tail tools and extra_search without restarting the plugin.
+  toolbox: z.boolean().default(false).volatile(),
   // Optional deep research extension (installed from the Extensions area).
   // 3600s is the ceiling for one `deep_research` call; 0 = no timeout.
   deepResearchTimeoutSec: z.number().default(3600).volatile(),
@@ -388,6 +390,7 @@ function apply(ctx, config) {
   // #102：工具开关查询（每次调用都读最新配置，保存后即时生效）。
   const toolEnabled = (id) => !normalizeDisabledTools(current().disabledTools).includes(id);
   const toolbox = createToolbox({ isOn: () => current().toolbox === true });
+  const toolboxKey = () => (current().toolbox === true ? "tb:1" : "tb:0");
   const logger = ctx.logger;
   // 本地首次安装/首次运行标记（只写 DSH_HOME，不上报任何地方）。
   // 老版本升级上来的用户没有这个标记，用已有状态/迁移标记兜底判为老用户。
@@ -2764,6 +2767,7 @@ function apply(ctx, config) {
       // The id list is part of the schema, so a change to the allowlist must
       // re-register the tool or the description goes stale.
       getKey: () => engineIdsPrompt(current()),
+      getStateKey: toolboxKey,
       register: (lang) => {
       const dispose = toolbox.register(sctx,
         defineTool({
@@ -2893,6 +2897,7 @@ function apply(ctx, config) {
       ns: FREE_SEARCH_NS,
       getLang: () => toolLanguageOf(current()),
       getEnabled: () => toolEnabled("platform_search"),
+      getStateKey: toolboxKey,
       register: (lang) => {
       const dispose = toolbox.register(sctx,
         defineTool({
@@ -3001,6 +3006,7 @@ function apply(ctx, config) {
       ns: FREE_SEARCH_NS,
       getLang: () => toolLanguageOf(current()),
       getEnabled: () => toolEnabled("video_search"),
+      getStateKey: toolboxKey,
       register: (lang) => {
       const dispose = toolbox.register(sctx,
         defineTool({
@@ -3095,6 +3101,7 @@ function apply(ctx, config) {
       ns: FREE_SEARCH_NS,
       getLang: () => toolLanguageOf(current()),
       getEnabled: () => toolEnabled("weather"),
+      getStateKey: toolboxKey,
       register: (lang) => {
       const dispose = toolbox.register(sctx,
         defineTool({
@@ -3128,6 +3135,51 @@ function apply(ctx, config) {
         dispose();
       };
     } });
+  });
+
+  // 本地文件搜索工具：只读、不联网，按关键词或正则搜索指定目录下的文本文件。
+  // 自动跳过隐藏/依赖/敏感/二进制/超大文件，结果留在本机。
+  ctx.inject(["tools"], (sctx) => {
+    localizedEffect(sctx, {
+      label: "free-search: local file search tool",
+      ns: FREE_SEARCH_NS,
+      getLang: () => toolLanguageOf(current()),
+      getEnabled: () => toolEnabled("file_search"),
+      getStateKey: toolboxKey,
+      register: (lang) => {
+        const dispose = toolbox.register(sctx,
+          defineTool({
+            name: "file_search",
+            description: toolDescription(lang, "file_search"),
+            parameters: {
+              query: { type: "string", description: toolParam(lang, "file_search", "query") },
+              path: { type: "string", description: toolParam(lang, "file_search", "path") },
+              glob: { type: "string", description: toolParam(lang, "file_search", "glob") },
+              regex: { type: "boolean", description: toolParam(lang, "file_search", "regex") },
+              caseSensitive: { type: "boolean", description: toolParam(lang, "file_search", "caseSensitive") },
+              maxResults: { type: "number", description: toolParam(lang, "file_search", "maxResults") },
+              contextLines: { type: "number", description: toolParam(lang, "file_search", "contextLines") },
+            },
+            output: {
+              schema: LOCAL_FILE_SEARCH_OUTPUT_SCHEMA,
+              render(_args, value) {
+                return [{ type: "text", text: wrapUntrustedBlock(formatLocalFileResults(value)) }];
+              },
+            },
+            async execute(args, exec) {
+              return await searchLocalFiles({ ...args, signal: exec?.signal });
+            },
+            finalizeContent(exec, result) {
+              const text = result.content;
+              return typeof text === "string" && text.length > 0 ? [{ type: "text", text }] : undefined;
+            },
+          })
+        );
+        return () => {
+          if (typeof dispose === "function") dispose();
+        };
+      },
+    });
   });
 
   // 高级搜索工具：支持时间过滤（time_range）和指定引擎（engine）。
@@ -3262,6 +3314,7 @@ function apply(ctx, config) {
       getLang: () => toolLanguageOf(current()),
       getEnabled: () => toolEnabled("multi_search"),
       getKey: () => String(normalizeMultiMaxResults(current().multiMaxResults)),
+      getStateKey: toolboxKey,
       register: (lang) => {
       const dispose = toolbox.register(sctx,
         defineTool({

@@ -24,7 +24,7 @@ Server 不监听端口，协议消息走 stdout，诊断日志走 stderr。
 
 ## 工具
 
-共 14 个工具：
+共 15 个工具：
 
 | 工具 | 作用 |
 |---|---|
@@ -39,6 +39,7 @@ Server 不监听端口，协议消息走 stdout，诊断日志走 stderr。
 | `video_search` | Bing Videos / DDG Videos |
 | `research` | 轻量多引擎检索 + 抓取 + 证据摘要 |
 | `cache_search` | 检索本地研究缓存 |
+| `file_search` | 在本地目录中只读搜索文本文件（关键词/正则、glob、上下文；不联网） |
 | `free_search_test` | 逐引擎探测 |
 | `doctor` | 本地配置、凭据、缓存、工具诊断 |
 | `weather` | 1–7 天天气 |

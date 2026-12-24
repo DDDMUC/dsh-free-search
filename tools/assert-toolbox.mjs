@@ -1,5 +1,6 @@
 // One-tool toolbox (extra_search). No network: hidden tools are never executed for real.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 
 const { apply, TOOL_IDS, composeInjectedPrompt } = await import("../lib/index.js");
 const { TOOLBOX_MODES, TOOLBOX_TOOLS, toolboxModes, defineExtraSearch, argProblems } = await import("../lib/toolbox.js");
@@ -13,14 +14,16 @@ const check = async (name, fn) => {
 
 // Fake host: records top-level tool registrations in order and the prompt section.
 function load(config) {
+  const cfg = { lang: "en", provider: "ddg", ...config };
   const tools = new Map();
   const sections = [];
+  const listeners = [];
   const svc = {
     settings: { mutate: async () => {}, configure() {}, describe: () => [] },
-    tools: { register: (definition) => { tools.set(definition.name, definition); return () => tools.delete(definition.name); } },
+    tools: { register: (definition) => { tools.set(definition.name, definition); return () => { if (tools.get(definition.name) === definition) tools.delete(definition.name); }; } },
     systemPrompt: { section: (section) => { sections.push(section.text); return () => {}; } },
     effect: (fn) => { fn(); return () => {}; },
-    on: () => {},
+    on: (name, fn) => { if (name === "settings/document-updated") listeners.push(fn); },
   };
   const ctx = {
     logger: { info() {}, warn() {}, debug() {} },
@@ -29,8 +32,9 @@ function load(config) {
     inject: (deps, cb) => { if (deps.every((dep) => ["tools", "systemPrompt", "settings"].includes(dep))) cb(svc); },
     web: { registerSearchProvider() {}, registerFetchProvider() {} },
   };
-  apply(ctx, { lang: "en", provider: "ddg", ...config });
-  return { tools, prompt: sections.at(-1) ?? "" };
+  apply(ctx, cfg);
+  const emit = (ns) => { for (const fn of listeners) fn(ns); };
+  return { tools, prompt: sections.at(-1) ?? "", cfg, emit };
 }
 const wire = (definition) => JSON.stringify({ name: definition.name, description: definition.description, parameters: definition.parameters });
 
@@ -41,6 +45,7 @@ const MAPPING = {
   multi: "multi_search",
   research: "research",
   cache: "cache_search",
+  file: "file_search",
   platform: "platform_search",
   diagnose: "free_search_test",
   paper: "scholar_fulltext",
@@ -152,12 +157,34 @@ await check("toolbox prompt drops the hidden tool lines and points research at e
 
 await check("disabledTools removes a mode; all hidden tools off removes extra_search", () => {
   const { tools } = load({ toolbox: true, disabledTools: ["weather", "free_search_test"] });
-  assert.deepEqual(tools.get("extra_search").parameters.properties.mode.enum, ["video", "domain", "multi", "research", "cache", "platform", "paper", "citations"]);
+  assert.deepEqual(tools.get("extra_search").parameters.properties.mode.enum, ["video", "domain", "multi", "research", "cache", "file", "platform", "paper", "citations"]);
   assert.equal(tools.get("extra_search").description.includes("weather:"), false);
   assert.deepEqual(toolboxModes(TOOLBOX_TOOLS), []);
   const none = load({ toolbox: true, disabledTools: [...TOOLBOX_TOOLS] });
   assert.deepEqual([...none.tools.keys()], ["advanced_search"]);
   assert.equal(none.prompt.includes("extra_search"), false);
+});
+
+await check("toolbox is volatile and saving it re-registers tools without a restart (#247)", async () => {
+  const source = fs.readFileSync(new URL("../src/server/index.js", import.meta.url), "utf8");
+  assert.match(source, /toolbox: z\.boolean\(\)\.default\(false\)\.volatile\(\)/);
+
+  const host = load({ toolbox: false });
+  assert.deepEqual([...host.tools.keys()], TOOL_IDS.filter((id) => id !== "parallel_fetch"));
+  assert.equal(host.tools.has("extra_search"), false);
+
+  host.cfg.toolbox = true;
+  host.emit("web-search-free");
+  assert.deepEqual([...host.tools.keys()], ["advanced_search", "extra_search"]);
+  const extra = host.tools.get("extra_search");
+  for (const [mode, tool] of Object.entries(MAPPING)) {
+    await assert.rejects(extra.execute({ mode, args: { zz_not_a_param: 1 } }, {}), new RegExp(`\\(${tool}\\)`), `${mode} must reach ${tool} after switching toolbox on`);
+  }
+
+  host.cfg.toolbox = false;
+  host.emit("web-search-free");
+  assert.deepEqual([...host.tools.keys()].sort(), TOOL_IDS.filter((id) => id !== "parallel_fetch").sort());
+  assert.equal(host.tools.has("extra_search"), false);
 });
 
 console.log(`OK: ${checks} toolbox checks passed`);

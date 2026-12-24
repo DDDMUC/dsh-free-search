@@ -119,6 +119,7 @@ const TOOL_PARAM_TYPES = {
   multi_search: { query: "string", maxResults: "number", engines: "array" },
   research: { question: "string", depth: "number" },
   cache_search: { query: "string", limit: "number" },
+  file_search: { query: "string", path: "string", glob: "string", regex: "boolean", caseSensitive: "boolean", maxResults: "number", contextLines: "number" },
   domain_search: { engine: "string", query: "string", sources: "array", sort: "string", yearFrom: "number", yearTo: "number", maxResults: "number" },
   scholar_fulltext: { doi: "string", url: "string", query: "string", maxChars: "number" },
   scholar_citations: { doi: "string", query: "string", direction: "string", limit: "number" },

@@ -22,12 +22,12 @@
 - **核心内置 36 个引擎**：18 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、5 个 HTML SERP 引擎等）和 18 个需要 key 的引擎。
 - **10 个可选扩展引擎**：7 个 keyed 搜索（`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun`）与 3 个模型内置搜索（`openai`、`gemini`、`claude`）按需安装，不默认打进核心。
 - **自动回退与冷却**：搜索失败会按失败类别（quota / auth / bot-wall / transient / invalid-response）分类，自动换下一个引擎并做进程内冷却；支持 `fallbackOn` 控制。
-- **工具**：核心 `web_search` / `web_fetch`，插件提供 `advanced_search`、`multi_search`、`research`、`cache_search`、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`weather`、`free_search_test`、`parallel_fetch`。
-- **工具箱模式（toolbox）**：打开后长尾工具（weather、video_search、domain_search、multi_search、research、cache_search、platform_search、free_search_test、scholar_fulltext、scholar_citations）不再各自向模型声明 schema，改由一个 `extra_search({ mode, args })` 工具到达；调用仍由被映射工具自己的定义执行，行为不变。`advanced_search` 保持独立工具。详见 [docs/tools.md](./docs/tools.md)。
+- **工具**：核心 `web_search` / `web_fetch`，插件提供 `advanced_search`、`multi_search`、`research`、`cache_search`、`file_search`（本地文本文件只读搜索）、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`weather`、`free_search_test`、`parallel_fetch`。
+- **工具箱模式（toolbox）**：打开后长尾工具（weather、video_search、domain_search、multi_search、research、cache_search、file_search、platform_search、free_search_test、scholar_fulltext、scholar_citations）不再各自向模型声明 schema，改由一个 `extra_search({ mode, args })` 工具到达；调用仍由被映射工具自己的定义执行，行为不变。`advanced_search` 保持独立工具。详见 [docs/tools.md](./docs/tools.md)。
 - **学术检索**：`domain_search engine=scholar` 跨源聚合（OpenAlex / Crossref / arXiv / Semantic Scholar / PubMed / Europe PMC / OpenAIRE / DOAJ / ChinaXiv 等）、OA 全文提取、参考文献与被引关系。详见 [docs/academic.md](./docs/academic.md)。
 - **抓取质量链**：直连 → 浏览器 → Exa Firecrawl Crawl4AI → 可选 DeepSeek 兼容端点；`web_fetch` 支持 SSRF 校验、代理与 PDF。Parallel 兜底默认 `off`，可选 `ask` 模式（失败后由模型询问用户，同意才发送 URL）。
 - **网页设置页**：引擎切换、API key、多 key、白名单/回退顺序、语言池、安全搜索、提示词四段分页、扩展安装/卸载、诊断与升级。
-- **MCP server（stdio）**：独立 npx 运行，14 个工具，支持加载可选扩展引擎包，详见 [docs/mcp.md](./docs/mcp.md)。
+- **MCP server（stdio）**：独立 npx 运行，15 个工具，支持加载可选扩展引擎包，详见 [docs/mcp.md](./docs/mcp.md)。
 
 ### 安装
 
@@ -89,7 +89,7 @@ dsh plugin --profile web add dsh-free-search dsh-free-search-engine-openai dsh-f
 npx -y -p dsh-free-search dsh-free-search-mcp
 ```
 
-提供 14 个工具：`web_search`、`advanced_search`、`web_fetch`、`multi_search`、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`research`、`cache_search`、`free_search_test`、`doctor`、`weather`。
+提供 15 个工具：`web_search`、`advanced_search`、`web_fetch`、`multi_search`、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`research`、`cache_search`、`file_search`、`free_search_test`、`doctor`、`weather`。
 
 #### MCP 扩展引擎
 
@@ -113,7 +113,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 | [docs/engines.md](./docs/engines.md) | 内置与扩展引擎列表、额度分层、官网/key 链接 |
 | [docs/settings.md](./docs/settings.md) | 设置页、配置文件、提示词分页、失败分类、抓取接管、正文抽取、代理 |
 | [docs/tavily-key-failover.md](./docs/tavily-key-failover.md) | Tavily 配额错误分类、Key 冷却与同请求轮换 |
-| [docs/tools.md](./docs/tools.md) | 搜索/抓取/研究/平台/视频/缓存工具、时间过滤、本地切换工具 |
+| [docs/tools.md](./docs/tools.md) | 搜索/抓取/研究/平台/视频/缓存/本地文件搜索工具、时间过滤、本地切换工具 |
 | [docs/academic.md](./docs/academic.md) | 学术源、`scholar` 聚合、`scholar_fulltext`、`scholar_citations` |
 | [docs/mcp.md](./docs/mcp.md) | MCP server 工具、环境变量、扩展引擎加载 |
 | [docs/tests.md](./docs/tests.md) | 离线断言、覆盖范围、数据安全 |
@@ -139,12 +139,12 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 - **36 built-in engines**: 18 keyless engines (DuckDuckGo HTML/Lite, Bing, SearXNG, Degoog, AnySearch, Exa, Tavily, Keenable, Firecrawl, Parallel, You.com, Antigravity CLI, 5 HTML SERP engines, etc.) and 18 keyed engines.
 - **10 optional extension engines**: 7 keyed search engines (`brave`, `outcrawl`, `tinyfish`, `jina`, `baidu`, `kimi`, `aliyun`) and 3 model-built-in search engines (`openai`, `gemini`, `claude`), installed only when needed.
 - **Automatic fallback and cooldown**: failures are classified (quota / auth / bot-wall / transient / invalid-response), fallback moves to the next engine and cools failing engines per process; configurable with `fallbackOn`.
-- **Tools**: core `web_search` / `web_fetch`; plugin tools `advanced_search`, `multi_search`, `research`, `cache_search`, `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `weather`, `free_search_test`, `parallel_fetch`.
-- **One-Tool Toolbox (`toolbox`)**: with the option on, the long-tail tools (weather, video_search, domain_search, multi_search, research, cache_search, platform_search, free_search_test, scholar_fulltext, scholar_citations) no longer declare their schemas to the model one by one; a single `extra_search({ mode, args })` tool reaches them, and each call still runs the mapped tool's own definition, so behaviour is unchanged. `advanced_search` stays a top-level tool (see [docs/tools.md](./docs/tools.md), Chinese).
+- **Tools**: core `web_search` / `web_fetch`; plugin tools `advanced_search`, `multi_search`, `research`, `cache_search`, `file_search` (read-only local text file search), `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `weather`, `free_search_test`, `parallel_fetch`.
+- **One-Tool Toolbox (`toolbox`)**: with the option on, the long-tail tools (weather, video_search, domain_search, multi_search, research, cache_search, file_search, platform_search, free_search_test, scholar_fulltext, scholar_citations) no longer declare their schemas to the model one by one; a single `extra_search({ mode, args })` tool reaches them, and each call still runs the mapped tool's own definition, so behaviour is unchanged. `advanced_search` stays a top-level tool (see [docs/tools.md](./docs/tools.md), Chinese).
 - **Academic search**: `domain_search engine=scholar` aggregates OpenAlex / Crossref / arXiv / Semantic Scholar / PubMed / Europe PMC / OpenAIRE / DOAJ / ChinaXiv; `scholar_fulltext` and `scholar_citations` cover open-access full text and citation graphs (see [docs/academic.md](./docs/academic.md), Chinese).
 - **Fetch quality chain**: direct → browser → Exa/Firecrawl/Crawl4AI → optional DeepSeek-compatible endpoint. `web_fetch` includes SSRF protection, proxy support and PDF handling. The Parallel fallback is `off` by default; optional `ask` mode asks the user after a failed fetch before sending the URL.
 - **Web settings**: engine switching, API keys, multi-key, allowlist/fallback order, language pools, safe search, paged prompt editing, extension install/uninstall, diagnostics and upgrade.
-- **MCP server (stdio)**: standalone via npx, 14 tools, loads optional extension engine packages (see [docs/mcp.md](./docs/mcp.md), Chinese).
+- **MCP server (stdio)**: standalone via npx, 15 tools, loads optional extension engine packages (see [docs/mcp.md](./docs/mcp.md), Chinese).
 
 ### Installation
 
@@ -206,7 +206,7 @@ The repo ships a standalone stdio MCP server that does not need the DSH runtime:
 npx -y -p dsh-free-search dsh-free-search-mcp
 ```
 
-Tools (14): `web_search`, `advanced_search`, `web_fetch`, `multi_search`, `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `research`, `cache_search`, `free_search_test`, `doctor`, `weather`.
+Tools (15): `web_search`, `advanced_search`, `web_fetch`, `multi_search`, `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `research`, `cache_search`, `file_search`, `free_search_test`, `doctor`, `weather`.
 
 #### MCP extension engines
 
@@ -230,7 +230,7 @@ A missing key for one extension only fails that engine. Model-built-in search ex
 | [docs/engines.md](./docs/engines.md) | Built-in and extension engines, quota tiers, links |
 | [docs/settings.md](./docs/settings.md) | Settings page, config file, prompts, failure classes, fetch takeover, extraction, proxy |
 | [docs/tavily-key-failover.md](./docs/tavily-key-failover.md) | Tavily quota classification, per-key cooldown and same-request rotation |
-| [docs/tools.md](./docs/tools.md) | Search/fetch/research/platform/video/cache tools, time filters, local switcher |
+| [docs/tools.md](./docs/tools.md) | Search/fetch/research/platform/video/cache/local file search tools, time filters, local switcher |
 | [docs/academic.md](./docs/academic.md) | Academic sources, `scholar` aggregation, `scholar_fulltext`, `scholar_citations` |
 | [docs/mcp.md](./docs/mcp.md) | MCP tools, environment variables, extension loading |
 | [docs/tests.md](./docs/tests.md) | Offline assertions and coverage |

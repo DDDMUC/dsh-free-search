@@ -163,15 +163,23 @@ Search engine test:
 - **存储位置与清理**：默认写入 `~/.cache/dsh-free-search/research.db`，可用环境变量 `RESEARCH_CACHE_DIR` 换成别的目录（指向备份盘、或想随项目走时用）。**清理方式**：删除该目录即可，没有后台任务残留、没有注册表项。缓存 7 天后过期，查询时惰性清理，过期行不占检索结果。
 - **`node:sqlite` 不可用时降级**：无法加载 `node:sqlite` 时缓存整体禁用（no-op）——`research` 正常运行，`cache_search` 返回空数组，插件不会因此报错。`node:sqlite` 自 v22.13.0 / v23.4.0 起免 flag；22.5–22.12 需以 `--experimental-sqlite` 启动，否则同样走 no-op。
 
+#### 本地文件搜索（file_search）
+
+`file_search` 在当前机器的本地目录里只读搜索文本文件，用来查项目代码、笔记或文档，不联网、不上传任何内容。
+
+- **参数**：`query`（必填，关键词或正则）、`path`（目录或单个文件，默认当前工作目录，支持 `~`）、`glob`（文件名过滤，如 `*.md` 或 `**/*.ts`）、`regex`（把 query 当 JavaScript 正则，默认 false）、`caseSensitive`（区分大小写，默认 false）、`maxResults`（最多返回条数，1–50，默认 10）、`contextLines`（每条匹配附带的上下文行数，0–5，默认 1）。
+- **返回**：相对路径、行号、匹配行文本及可选上下文；结果包在 `<untrusted-web-content>` 内，按不可信内容处理。
+- **安全边界**：只读、仅遍历本地文件系统；自动跳过隐藏文件和隐藏目录、`node_modules` / `.git` / 常见构建产物目录、敏感凭据文件（`.env*`、`credentials.*`、`secrets.*`、`*.pem` / `*.key` 等）、二进制文件和超过 1 MB 的文件；单个文件直接指定时同样应用敏感文件检查；符号链接不跟随；最多扫描 10000 个文件后返回已收集结果并标记 truncated。搜索内容不会离开本机。
+
 #### 工具箱模式（extra_search）
 
 打开 `toolbox: true`（或在设置页「提示词管理 → 工具」勾选「合并为 extra_search 工具箱」）后，长尾工具不再各自向模型声明 schema，而是收进一个 `extra_search({ mode, args })` 工具：模型按 mode 选工具、把参数放进 `args`，调用由被映射工具自己的定义执行（execute / render / finalizeContent 原样复用，行为与独立工具一致）。`advanced_search` 不受影响，仍是独立工具；`deep_research`（装了深度研究扩展才注册）也不收进来。
 
-- **mode 列表**（wire 顺序）：`weather`、`video`、`domain`、`multi`、`research`、`cache`、`platform`、`diagnose`、`paper`、`citations`，分别对应 weather、video_search、domain_search、multi_search、research、cache_search、platform_search、free_search_test、scholar_fulltext、scholar_citations。
+- **mode 列表**（wire 顺序）：`weather`、`video`、`domain`、`multi`、`research`、`cache`、`file`、`platform`、`diagnose`、`paper`、`citations`，分别对应 weather、video_search、domain_search、multi_search、research、cache_search、file_search、platform_search、free_search_test、scholar_fulltext、scholar_citations。
 - **参数校验**：`args` 先按被映射工具的 schema 校验（含未知键检查），不通过时把该 schema 一并返回，方便模型重试。
 - **与 disabledTools 的互动**：被关掉的工具对应的 mode 从 enum 里消失；全部关掉时 `extra_search` 也不注册。
 - **提示词**：工具段不再列出被收进来的工具，改为 `extra_search` 一行；「搜索与抓取」约束里的 research 一句改指向 `extra_search` 的 research 模式。
-- **非 volatile**：`toolbox` 改动会重启插件、重新注册全部工具，设置保存后即时生效。
+- **volatile**：`toolbox` 是 volatile 字段，设置页保存后通过 `settings/document-updated` 触发各工具重新注册，长尾工具在顶层与 `extra_search` 之间即时切换，无需重启插件。
 
 ### 本地引擎切换工具（tools/）
 

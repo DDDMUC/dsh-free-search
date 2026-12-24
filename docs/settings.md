@@ -156,7 +156,7 @@ promptDisplayIndex: 0        # 当前注入第几页（0 = 内置英文，1 = �
 promptToolsLang: ""          # the language of the tool lines, zh or en; empty follows promptLanguage
 promptToolsLang: ""          # 工具段那句话的语言，zh 或 en；留空跟随 promptLanguage
 disabledTools: []           # 关掉的工具不再注册（例如 [domain_search]），schema 一并从上下文消失
-toolbox: false              # true = 长尾工具收进一个 extra_search 工具（非 volatile：改动会重启插件、重新注册工具）
+toolbox: false              # true = 长尾工具收进一个 extra_search 工具（volatile：保存后即时重注册，无需重启插件）
 bingMarket: zh-CN           # Bing 市场；留空 = 自动（不发送 mkt）
 fetchProviderTakeover: true # false = 保留你显式 pin 的 fetchProvider: http
 fetchProviderForce: false # true = 连 DSH 搜索开关写进来的 deepseek-fetch-api 也接管（#142）

@@ -34,7 +34,7 @@ check("toolLanguageOf 是唯一的语言来源", () => {
 
 check("所有工具注册都改用 toolLanguageOf", () => {
   const n = (index.match(/getLang: \(\) => toolLanguageOf\(current\(\)\)/g) ?? []).length;
-  assert.equal(n, 6, `expected 6 tool registrations, found ${n}`);
+  assert.equal(n, 7, `expected 7 tool registrations, found ${n}`);
   assert.equal((index.match(/getLang: \(\) => promptLanguageOf\(\current\(\)\)/g) ?? []).length, 0);
 });
 

@@ -1,6 +1,8 @@
 // MCP stdio surface: initialize, tools, calls and errors. No network.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { createMcpHandler, searchWeb, fetchWeb, multiSearchWeb, searchDomain, getWeather, searchPlatformWeb, searchVideosWeb, researchWeb, searchCachedPages, testEngines } from "../lib/mcp_server.js";
 import { MCP_ENGINE_IDS, MCP_KEYED_ENGINES, MCP_KEYLESS_ENGINES, runMcpEngine } from "../lib/mcp_engines.js";
 
@@ -67,10 +69,10 @@ await check("initialize negotiates the protocol and advertises tools", async () 
   assert.equal(fallback.result.protocolVersion, "2025-06-18");
 });
 
-await check("tools/list exposes search, advanced, fetch, multi, domain, scholar fulltext, platform, video and weather with JSON Schema", async () => {
+await check("tools/list exposes search, advanced, fetch, multi, domain, scholar fulltext, platform, video, cache, file search and weather with JSON Schema", async () => {
   const response = await handler({ jsonrpc: "2.0", id: 1, method: "tools/list" });
   const names = response.result.tools.map((tool) => tool.name);
-  assert.deepEqual(names, ["web_search", "advanced_search", "web_fetch", "multi_search", "domain_search", "scholar_fulltext", "scholar_citations", "weather", "platform_search", "video_search", "research", "cache_search", "free_search_test", "doctor"]);
+  assert.deepEqual(names, ["web_search", "advanced_search", "web_fetch", "multi_search", "domain_search", "scholar_fulltext", "scholar_citations", "weather", "platform_search", "video_search", "research", "cache_search", "file_search", "free_search_test", "doctor"]);
   const byName = Object.fromEntries(response.result.tools.map((tool) => [tool.name, tool]));
   assert.deepEqual(byName.web_search.inputSchema.required, ["query"]);
   assert.equal(byName.web_search.inputSchema.additionalProperties, false);
@@ -85,6 +87,9 @@ await check("tools/list exposes search, advanced, fetch, multi, domain, scholar 
   assert.deepEqual(byName.video_search.inputSchema.required, ["query"]);
   assert.deepEqual(byName.research.inputSchema.required, ["question"]);
   assert.deepEqual(byName.cache_search.inputSchema.required, ["query"]);
+  assert.deepEqual(byName.file_search.inputSchema.required, ["query"]);
+  assert.equal(byName.file_search.inputSchema.additionalProperties, false);
+  assert.equal(byName.file_search.inputSchema.properties.max_results.maximum, 50);
   assert.deepEqual(byName.free_search_test.inputSchema.required, ["engines"]);
   assert.equal(byName.doctor.inputSchema.required, undefined);
   assert.equal(byName.multi_search.inputSchema.properties.engines.type, "array");
@@ -191,6 +196,26 @@ await check("tools/call returns text content", async () => {
     params: { name: "doctor", arguments: {} },
   });
   assert.equal(doctor.result.content[0].text, "doctor stub");
+});
+
+await check("file_search runs the local search offline and maps snake_case options", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "free-search-mcp-"));
+  try {
+    fs.writeFileSync(path.join(dir, "note.txt"), "alpha\nNeedle here\nomega\n");
+    const result = await handler({
+      jsonrpc: "2.0",
+      id: 13,
+      method: "tools/call",
+      params: { name: "file_search", arguments: { query: "needle", path: dir, max_results: 5, context_lines: 1 } },
+    });
+    assert.equal(result.result.isError, false);
+    const text = result.result.content[0].text;
+    assert.match(text, /note\.txt:2: Needle here/);
+    assert.match(text, /1: alpha/);
+    assert.match(text, /3: omega/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 await check("tool failures are isError results, protocol errors stay errors", async () => {
