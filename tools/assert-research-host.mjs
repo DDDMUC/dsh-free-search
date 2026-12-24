@@ -293,6 +293,174 @@ await check("a host without sessionController uses agents.createSession", async 
   host.close();
 });
 
+await check("DSH 0.4 workspace entities resolve the main directory for a native session", async () => {
+  const workspaceDir = path.join(tmpRoot, "ws-04");
+  const handlers = new Set();
+  const requests = [];
+  const envQueries = [];
+  const attached = [];
+  class WorkspaceEntity {
+    constructor() {
+      this.id = "ws-04";
+      this.title = "free-search-research";
+    }
+    get defaultEnvironmentId() {
+      return "env-04";
+    }
+    attachSession(sessionId) {
+      attached.push(sessionId);
+    }
+  }
+  const agent = {
+    id: "s-agent-04",
+    followup(message) {
+      requests.push(message);
+      setTimeout(() => {
+        for (const handler of handlers) {
+          handler({ session: { header: { id: "s-agent-04" } } }, { type: "turn/start" });
+          handler(
+            { session: { header: { id: "s-agent-04" } } },
+            {
+              type: "assistant/message",
+              data: { message: { content: [{ type: "text", text: "native report 0.4" }] } },
+            },
+          );
+          handler({ session: { header: { id: "s-agent-04" } } }, { type: "turn/end" });
+        }
+      }, 5);
+    },
+    cancel() {},
+  };
+  const ctx = {
+    get(name) {
+      if (name === "workspaceRegistry") {
+        return {
+          async create(workspacePath, title) {
+            assert.equal(workspacePath, path.join(tmpRoot, "ws-04-created"));
+            assert.equal(title, "Deep Research");
+            return new WorkspaceEntity();
+          },
+          async rename(request) {
+            return { workspace: { workspaceId: request.workspaceId, title: request.title } };
+          },
+          environments: {
+            mainDirectory(id) {
+              envQueries.push(id);
+              return workspaceDir;
+            },
+          },
+        };
+      }
+      if (name === "agents") {
+        return {
+          async createSession(request) {
+            requests.push(request);
+            return { agent };
+          },
+        };
+      }
+      return null;
+    },
+    on(_event, handler) {
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    },
+  };
+  const host = createResearchHost({
+    ctx,
+    workspacePath: path.join(tmpRoot, "ws-04-created"),
+    timeoutMs: 5000,
+    quietMs: 5,
+    serviceWaitMs: 10,
+    sleep: async () => {},
+  });
+  const result = await host.run({ prompt: "native 0.4" });
+  assert.equal(result.text, "native report 0.4");
+  assert.equal(result.workspaceId, "ws-04");
+  assert.deepEqual(requests[0], { cwd: workspaceDir });
+  assert.equal(requests[1].role, "user");
+  assert.deepEqual(envQueries, ["env-04"]);
+  assert.deepEqual(attached, [], "headless sessions do not attach to a web workspace");
+  host.close();
+});
+
+await check("DSH 0.4 workspace entities keep prototype methods for sessionController", async () => {
+  const handlers = new Set();
+  const attached = [];
+  class WorkspaceEntity {
+    constructor() {
+      this.id = "ws-04-web";
+      this.title = "free-search-research";
+    }
+    get defaultEnvironmentId() {
+      return "env-04-web";
+    }
+    attachSession(sessionId) {
+      attached.push(sessionId);
+    }
+  }
+  const ctx = {
+    get(name) {
+      if (name === "workspaceRegistry") {
+        return {
+          async create() {
+            return new WorkspaceEntity();
+          },
+          async rename(request) {
+            return { workspace: { workspaceId: request.workspaceId, title: request.title } };
+          },
+          environments: {
+            mainDirectory() {
+              return path.join(tmpRoot, "ws-04-web");
+            },
+          },
+        };
+      }
+      if (name === "sessionController") {
+        return {
+          async create() {
+            return { sessionId: "s-web-04" };
+          },
+          async rename() {},
+          async prompt() {
+            setTimeout(() => {
+              for (const handler of handlers) {
+                handler({ session: { header: { id: "s-web-04" } } }, { type: "turn/start" });
+                handler(
+                  { session: { header: { id: "s-web-04" } } },
+                  {
+                    type: "assistant/message",
+                    data: { message: { content: [{ type: "text", text: "web report 0.4" }] } },
+                  },
+                );
+                handler({ session: { header: { id: "s-web-04" } } }, { type: "turn/end" });
+              }
+            }, 5);
+          },
+        };
+      }
+      return null;
+    },
+    on(_event, handler) {
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    },
+  };
+  const host = createResearchHost({
+    ctx,
+    workspacePath: path.join(tmpRoot, "ws-04-web-created"),
+    timeoutMs: 5000,
+    quietMs: 5,
+    serviceWaitMs: 10,
+    sleep: async () => {},
+  });
+  const result = await host.run({ prompt: "web 0.4" });
+  assert.equal(result.text, "web report 0.4");
+  assert.equal(result.workspaceId, "ws-04-web");
+  assert.deepEqual(attached, ["s-web-04"]);
+  host.close();
+});
+
 await check("a missing sessionController produces a clear failure", async () => {
   const broken = {
     get() {
