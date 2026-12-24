@@ -118,6 +118,7 @@ function FreeSearchCard(props) {
   const [searchProxy, setSearchProxy] = react.useState("");
   const [fetchProxy, setFetchProxy] = react.useState("");
   const [fetchUsesSearchProxy, setFetchUsesSearchProxy] = react.useState(false);
+  const [githubPrefix, setGithubPrefix] = react.useState("");
   const [allowFakeIpCidrs, setAllowFakeIpCidrs] = react.useState("");
   const [fetchPrefer, setFetchPrefer] = react.useState("exa");
   const [parallelFetch, setParallelFetch] = react.useState("off");
@@ -615,6 +616,7 @@ function FreeSearchCard(props) {
           setSearchProxy(String(v.searchProxy ?? ""));
           setFetchProxy(String(v.fetchProxy ?? ""));
           setFetchUsesSearchProxy(v.fetchUsesSearchProxy === true);
+          setGithubPrefix(String(v.githubPrefix ?? ""));
           setAllowFakeIpCidrs((Array.isArray(v.allowFakeIpCidrs) ? v.allowFakeIpCidrs : []).join("\n"));
           setFetchPrefer(v.fetchPrefer === "firecrawl" ? "firecrawl" : "exa");
           const fetchMode = v.parallelFetch ?? "off";
@@ -1061,6 +1063,7 @@ function FreeSearchCard(props) {
     ops.push({ op: "set", path: ["searchProxy"], value: String(searchProxy ?? "").trim() });
     ops.push({ op: "set", path: ["fetchProxy"], value: String(fetchProxy ?? "").trim() });
     ops.push({ op: "set", path: ["fetchUsesSearchProxy"], value: fetchUsesSearchProxy === true });
+    ops.push({ op: "set", path: ["githubPrefix"], value: String(githubPrefix ?? "").trim() });
     ops.push({ op: "set", path: ["deepseekFetchBaseUrl"], value: deepseekFetchUrl.trim() });
     ops.push({
       op: "set",
@@ -3274,6 +3277,32 @@ react_jsx_runtime.jsxs("div", {
                         children: t.fetchProxyInheritLabel,
                       }),
                     ],
+                  }),
+                ],
+              }),
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-field",
+                children: [
+                  react_jsx_runtime.jsx("div", {
+                    className: "dshfs-label",
+                    children: react_jsx_runtime.jsx(HintCard, {
+                      text: t.githubPrefixHint,
+                      children: t.githubPrefixLabel,
+                    }),
+                  }),
+                  react_jsx_runtime.jsx("input", {
+                    className: "dshfs-input",
+                    type: "text",
+                    placeholder: t.githubPrefixPlaceholder,
+                    value: githubPrefix,
+                    spellCheck: false,
+                    disabled: !ready || saving,
+                    onChange: (e) => {
+                      setGithubPrefix(e.target.value);
+                      setDirty(true);
+                      setFailed(false);
+                      setSaveError("");
+                    },
                   }),
                 ],
               }),

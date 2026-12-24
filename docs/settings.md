@@ -164,6 +164,7 @@ browserFetch: true           # 直连失败时用系统浏览器无头渲染
 allowFakeIpCidrs: []          # 显式放行的保留网段，例如 Clash/mihomo fake-ip 的 198.18.0.0/15
 fetchPrefer: exa             # exa | firecrawl —— 两者都失败后先试哪个 keyed 抓取层
 parallelFetch: off           # off | ask | keyless | keyed（默认关闭；仅在其他抓取方式都失败时兜底）
+githubPrefix: ""             # #249：可选 GitHub 专用 URL 前缀代理（仅 https，例如 https://gh-proxy.org/）；留空关闭
 deepseekFetchBaseUrl: ""    # 可选：DeepSeek 抓取端点。官方填 https://api.deepseek.com/v1/tools（代码补 /fetch；只写 https://api.deepseek.com 也会自动补成官方路径）；自建网关填 http://127.0.0.1:3000/v1 或完整 …/fetch。留空不启用；失败自动回落直连 / exa / firecrawl
 deepseekFetchApiKey: ...     # 可选：只给这个抓取端点用；留空依次复用工具 key、DEEPSEEK_API_KEY
 region: cn-zh               # DuckDuckGo 区域（可选）
@@ -254,6 +255,16 @@ export NO_PROXY=localhost,127.0.0.1,::1    # 可选
 - 不依赖 Node 24 的 `NODE_USE_ENV_PROXY`，Node ≥ 22 即可；该变量只影响 undici 那条路径。
 
 Windows 用户：桌面快捷方式已内置 `NODE_USE_ENV_PROXY=1` + `HTTPS_PROXY`（`set NODE_USE_ENV_PROXY=1&& set HTTPS_PROXY=...`）。
+
+#### GitHub 前缀代理（可选，默认关闭）
+
+有些网络环境用 URL 前缀型 GitHub 加速代理（例如 `https://gh-proxy.org/`）访问 GitHub。设置页的 **GitHub 前缀代理**（`githubPrefix`）支持这种代理，而不是通用 URL 转发器：
+
+- 只对三个 HTTPS host 生效：`api.github.com`、`raw.githubusercontent.com`、`github.com`；非 GitHub host 与子域名（如 `gist.github.com`）保持直连。
+- 只接受干净的 `https://` 前缀（不能带用户名密码、查询串或 `#`）；末尾 `/` 会自动补全。留空（默认）或不合法时按直连处理。
+- 覆盖 `platform_search` 的 GitHub 查询、`domain_search` 的 `github_releases`，以及 `web_fetch` 的 **T1 直连层**；返回结果仍保留原始 GitHub URL。**T1.5 无头浏览器**、T0 自定义抓取端点和 T2/T3/T4/Parallel 云端抓取层不走前缀代理。
+- 例：`githubPrefix: https://gh-proxy.org/` 时，`https://api.github.com/search/repositories?q=foo` 会请求 `https://gh-proxy.org/https://api.github.com/search/repositories?q=foo`，结果里的链接仍是原始 GitHub 地址。
+- 前缀代理会看到请求 URL（含查询串）和响应内容，请只在信任该代理时启用；不要把它用于携带凭据的地址。`web_fetch` T1 重写后的请求仍经过 `net_guard` 校验前缀代理主机与每一跳重定向；GitHub 查询/发布接口把前缀当作你显式配置的可信上游。
 
 ### 插件内升级与引擎扩展自动迁移
 

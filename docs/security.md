@@ -19,6 +19,7 @@
 | `parallel_fetch` 兜底 | `lib/parallel_fetch_tool.js` | 先过 `net_guard.assertUrl()`，且必须经用户批准才把 URL 发给 Parallel |
 | MCP server | `lib/mcp_server.js` | 复用 `createFetchProvider` 与 research 抓取链，继承同一守卫 |
 | 搜索/学术 API 固定端点 | `lib/engines/*`、`lib/proxy_fetch.js`、`lib/fetch_upstream.js` | 固定上游端点或用户显式配置的网关地址；用户配置的本地网关（如 `http://127.0.0.1:3000`）按信任配置处理 |
+| GitHub 前缀代理（#249） | `lib/github_prefix.js` → `searchGithub` / `github_releases` / `web_fetch` T1 | 默认关闭、仅用户显式配置的 HTTPS 前缀；仅重写 `api.github.com` / `raw.githubusercontent.com` / `github.com` 三个 host；`web_fetch` T1 仍经 `net_guard` 校验前缀代理主机与每一跳重定向，GitHub 查询/发布接口把前缀当作用户显式配置的可信上游；T1.5 浏览器层不走前缀；不带凭据；结果 URL 还原为原始 GitHub 地址 |
 | 扩展引擎 / 扩展研究包 (extension packages) | `lib/external_engines.js`、`lib/external_research.js` | 安装的 npm 扩展包属于用户显式信任的可执行代码，插件只传查询参数、不传用户 URL；安装前应自行审查包来源 |
 
 ## 已知边界与残余风险
@@ -26,6 +27,7 @@
 - **代理侧 DNS**：走隧道代理时主机名最终由代理解析；本机预检只能降低风险，不能像直连 lookup 那样把解析结果固定到连接。对严格内网隔离场景应使用可信代理或直连。
 - **云端抓取层**：exa/firecrawl/crawl4ai/Parallel 由第三方服务抓取目标 URL，重定向由第三方处理；本机守卫只保证不把私网/本机 URL 发出去。
 - **用户配置的本地端点**：`deepseekFetchBaseUrl`、自定义搜索引擎 base URL 等属于用户显式配置，允许指向本机；它们不接受来自不可信网页的重定向。
+- **GitHub 前缀代理**：`githubPrefix` 是用户显式配置的第三方转发点，会看到经它转发的 GitHub 请求 URL、查询串与响应；只对三个 GitHub host 生效，不能当作任意 host 的前缀代理。重写前先校验原始 URL；`web_fetch` T1 仍由 `net_guard` 校验前缀代理主机与每一跳重定向，GitHub API 查询（`platform_search` / `github_releases`）把前缀当作用户显式配置的可信上游；不要在 URL 中携带凭据，也不要把它与 `allowFakeIpCidrs` 之外的私网地址混用。
 - **扩展包**：扩展引擎以普通 npm 包运行在宿主进程内，无法用本插件的守卫沙箱限制其自身网络行为；只安装可信扩展。
 
 ## 回归测试

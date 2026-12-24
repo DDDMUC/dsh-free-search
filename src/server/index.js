@@ -222,6 +222,10 @@ const Config = z.object({
   // Opt-in inheritance. Deliberately off: someone may keep the search proxy for
   // scraping-heavy engines while fetching everything else direct.
   fetchUsesSearchProxy: z.boolean().default(false).volatile(),
+  // #249: optional URL-prefix proxy for GitHub hosts only (api.github.com,
+  // raw.githubusercontent.com, github.com). Default empty = off. Must be https;
+  // only the web_fetch T1 direct tier uses it (the browser tier does not).
+  githubPrefix: z.string().default("").volatile(),
   // #160: custom browser executable. Empty = probe the built-in candidate list;
   // set = use exactly this path, and skip T1.5 entirely when it is missing
   // (falling back to another browser would hide a bad path).
@@ -1822,6 +1826,7 @@ function apply(ctx, config) {
     browserPath: () => current().browserPath ?? "",
     browserProxy: () => current().browserProxy ?? "system",
     extract: () => current().extract ?? "off",
+    githubPrefix: () => current().githubPrefix ?? "",
     prefer: () => (current().fetchPrefer === "firecrawl" ? "firecrawl" : "exa"),
     parallelFetch: (url) => {
       const cfg = current();
@@ -2956,7 +2961,9 @@ function apply(ctx, config) {
                 );
               }
               const limit = Math.min(args.maxResults ?? 5, 10);
-              let result = await searchPlatform(platform, args.query, limit, undefined, configLanguage(current()));
+              let result = await searchPlatform(platform, args.query, limit, undefined, configLanguage(current()), {
+                githubPrefix: current().githubPrefix ?? "",
+              });
               if (platform === "vimeo" && (result.sources ?? []).length === 0) {
                 // Vimeo 搜索页有时不返回结果：退回网页搜索（site: 过滤）
                 try {
