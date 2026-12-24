@@ -233,9 +233,14 @@ const Config = z.object({
   // #201：无头浏览器从哪找代理。system = 不传参数，交给 Chromium 读桌面 / 系统代理
   // （默认，保持原行为）；direct = 强制直连；follow = 跟随抓取代理，没有就直连。
   browserProxy: z.string().default("system").volatile(),
-  // #204：抓取到的 HTML 是否先抽正文再交给宿主。默认 off，行为与之前完全一致；
-  // simple = 零依赖启发式，抽不出来就回退原 HTML。
+  // #204 / #250：抓取到的 HTML 是否先抽正文再交给宿主。默认 off，行为与之前完全一致；
+  // simple = 零依赖启发式，抽不出来就回退原 HTML；cli = 外部命令（stdin HTML -> stdout 文本），
+  // 失败回退 simple。
   extract: z.string().default("off").volatile(),
+  // #250: external extractor (extract: "cli"). Empty command = not enabled.
+  // extractArgs is passed to execFile verbatim (no shell).
+  extractCommand: z.string().default("").volatile(),
+  extractArgs: z.array(z.string()).default([]).volatile(),
   // Opt-in reserved ranges for transparent-proxy fake-ip DNS (Clash/mihomo
   // commonly use 198.18.0.0/15). Loopback / RFC1918 / link-local stay blocked.
   allowFakeIpCidrs: z.array(z.string()).default([]).volatile(),
@@ -1826,6 +1831,8 @@ function apply(ctx, config) {
     browserPath: () => current().browserPath ?? "",
     browserProxy: () => current().browserProxy ?? "system",
     extract: () => current().extract ?? "off",
+    extractCommand: () => current().extractCommand ?? "",
+    extractArgs: () => current().extractArgs ?? [],
     githubPrefix: () => current().githubPrefix ?? "",
     prefer: () => (current().fetchPrefer === "firecrawl" ? "firecrawl" : "exa"),
     parallelFetch: (url) => {

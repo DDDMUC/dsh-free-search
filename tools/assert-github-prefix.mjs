@@ -95,10 +95,10 @@ check("config is volatile and wired through the server, GitHub lookups and fetch
   assert.match(vertical, /options\.githubPrefix = String\(getConfig\(\)\?\.githubPrefix \?\? ""\)\.trim\(\)/);
   assert.match(fetchProvider, /import \{ githubRequestUrl, restoreGithubUrl \} from "\.\/github_prefix\.js"/);
   assert.match(fetchProvider, /const directUrl = githubRequestUrl\(url, githubPrefixValue\)/);
-  assert.match(fetchProvider, /httpsGetFollow\(directUrl,/);
+  assert.match(fetchProvider, /directFetch\(directUrl,/);
   assert.match(fetchProvider, /restoreGithubUrl\(r\.url, githubPrefixValue\)/);
   // T1.5 browser tier keeps the original URL.
-  assert.match(fetchProvider, /browserDumpDom\(browserPath, url,/);
+  assert.match(fetchProvider, /browserDump\(browserPath, url,/);
 });
 
 check("settings card round-trips githubPrefix, explains the scope, and has all three locales", () => {

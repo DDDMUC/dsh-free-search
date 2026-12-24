@@ -84,7 +84,7 @@ await check("both HTML return points slim the body before the host truncates it"
   assert.match(source, /const slim = revealWeChatContent\(slimHtml\(r\.text\), (?:r\.url|finalUrl) \|\| url\)/, "the direct tier slims before returning");
   assert.match(source, /const slim = revealWeChatContent\(slimHtml\(html\), url\)/, "the browser tier slims too");
   assert.equal(
-    (source.match(/content: stripLoneSurrogates\(body\)/g) ?? []).length,
+    (source.match(/content: stripLoneSurrogates\(extracted\.content\)/g) ?? []).length,
     2,
     "both return points hand the slimmed body to the host",
   );

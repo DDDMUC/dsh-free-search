@@ -113,8 +113,10 @@ function FreeSearchCard(props) {
   const [browserPath, setBrowserPath] = react.useState("");
   // #201：浏览器层的代理档位。system 是默认，保持原行为。
   const [browserProxy, setBrowserProxy] = react.useState("system");
-  // #204：抓取后是否先抽正文。默认关，行为与之前一致。
-  const [extract, setExtract] = react.useState(false);
+  // #204 / #250：off / simple / cli；cli 另用命令与参数（每行一个）两个字段。
+  const [extract, setExtract] = react.useState("off");
+  const [extractCommand, setExtractCommand] = react.useState("");
+  const [extractArgs, setExtractArgs] = react.useState("");
   const [searchProxy, setSearchProxy] = react.useState("");
   const [fetchProxy, setFetchProxy] = react.useState("");
   const [fetchUsesSearchProxy, setFetchUsesSearchProxy] = react.useState(false);
@@ -612,7 +614,9 @@ function FreeSearchCard(props) {
           setBrowserFetch(v.browserFetch !== false);
           setBrowserPath(String(v.browserPath ?? ""));
           setBrowserProxy(["system", "direct", "follow"].includes(v.browserProxy) ? v.browserProxy : "system");
-          setExtract(v.extract === "simple");
+          setExtract(["off", "simple", "cli"].includes(v.extract) ? v.extract : "off");
+          setExtractCommand(String(v.extractCommand ?? ""));
+          setExtractArgs((Array.isArray(v.extractArgs) ? v.extractArgs.map((arg) => String(arg ?? "")) : []).join("\n"));
           setSearchProxy(String(v.searchProxy ?? ""));
           setFetchProxy(String(v.fetchProxy ?? ""));
           setFetchUsesSearchProxy(v.fetchUsesSearchProxy === true);
@@ -1059,7 +1063,13 @@ function FreeSearchCard(props) {
     ops.push({ op: "set", path: ["browserFetch"], value: browserFetch });
     ops.push({ op: "set", path: ["browserPath"], value: String(browserPath ?? "").trim() });
     ops.push({ op: "set", path: ["browserProxy"], value: ["system", "direct", "follow"].includes(browserProxy) ? browserProxy : "system" });
-    ops.push({ op: "set", path: ["extract"], value: extract ? "simple" : "off" });
+    ops.push({ op: "set", path: ["extract"], value: ["off", "simple", "cli"].includes(extract) ? extract : "off" });
+    ops.push({ op: "set", path: ["extractCommand"], value: String(extractCommand ?? "").trim() });
+    ops.push({
+      op: "set",
+      path: ["extractArgs"],
+      value: String(extractArgs ?? "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0),
+    });
     ops.push({ op: "set", path: ["searchProxy"], value: String(searchProxy ?? "").trim() });
     ops.push({ op: "set", path: ["fetchProxy"], value: String(fetchProxy ?? "").trim() });
     ops.push({ op: "set", path: ["fetchUsesSearchProxy"], value: fetchUsesSearchProxy === true });
@@ -3389,22 +3399,89 @@ react_jsx_runtime.jsxs("div", {
                         ],
                       })
                     : null,
-                  // #204：正文抽取。T1 和 T1.5 都生效，与浏览器开关无关。
-                  react_jsx_runtime.jsxs("label", {
-                    className: "dshfs-platform",
+                  // #250：正文抽取三选一（关闭 / 内置 simple / 外部命令 cli）。
+                  // T1 和 T1.5 都生效，与浏览器开关无关。
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-field",
                     children: [
-                      react_jsx_runtime.jsx("input", {
-                        type: "checkbox",
-                        checked: extract,
+                      react_jsx_runtime.jsx("div", {
+                        className: "dshfs-label",
+                        children: react_jsx_runtime.jsx(HintCard, {
+                          text: t.extractHint,
+                          children: t.extractLabel,
+                        }),
+                      }),
+                      react_jsx_runtime.jsx(Dropdown, {
+                        value: extract,
                         disabled: !ready || saving,
                         onChange: (e) => {
-                          setExtract(e.target.checked);
+                          setExtract(["off", "simple", "cli"].includes(e.target.value) ? e.target.value : "off");
                           setDirty(true);
                           setFailed(false);
                           setSaveError("");
                         },
+                        children: [
+                          react_jsx_runtime.jsx("option", { value: "off", children: t.extractModeOff }, "off"),
+                          react_jsx_runtime.jsx("option", { value: "simple", children: t.extractModeSimple }, "simple"),
+                          react_jsx_runtime.jsx("option", { value: "cli", children: t.extractModeCli }, "cli"),
+                        ],
                       }),
-                      react_jsx_runtime.jsx(HintCard, { text: t.extractHint, children: t.extractLabel }),
+                      extract === "cli"
+                        ? react_jsx_runtime.jsxs("div", {
+                            className: "dshfs-field",
+                            children: [
+                              react_jsx_runtime.jsx("div", {
+                                className: "dshfs-label",
+                                children: react_jsx_runtime.jsx(HintCard, {
+                                  text: t.extractCommandHint,
+                                  children: t.extractCommandLabel,
+                                }),
+                              }),
+                              react_jsx_runtime.jsx("input", {
+                                className: "dshfs-input",
+                                type: "text",
+                                placeholder: t.extractCommandPlaceholder,
+                                value: extractCommand,
+                                spellCheck: false,
+                                disabled: !ready || saving,
+                                onChange: (e) => {
+                                  setExtractCommand(e.target.value);
+                                  setDirty(true);
+                                  setFailed(false);
+                                  setSaveError("");
+                                },
+                              }),
+                            ],
+                          })
+                        : null,
+                      extract === "cli"
+                        ? react_jsx_runtime.jsxs("div", {
+                            className: "dshfs-field",
+                            children: [
+                              react_jsx_runtime.jsx("div", {
+                                className: "dshfs-label",
+                                children: react_jsx_runtime.jsx(HintCard, {
+                                  text: t.extractArgsHint,
+                                  children: t.extractArgsLabel,
+                                }),
+                              }),
+                              react_jsx_runtime.jsx("textarea", {
+                                className: "dshfs-textarea",
+                                rows: 3,
+                                placeholder: t.extractArgsPlaceholder,
+                                value: extractArgs,
+                                spellCheck: false,
+                                disabled: !ready || saving,
+                                onChange: (e) => {
+                                  setExtractArgs(e.target.value);
+                                  setDirty(true);
+                                  setFailed(false);
+                                  setSaveError("");
+                                },
+                              }),
+                            ],
+                          })
+                        : null,
                     ],
                   }),
                 ],
