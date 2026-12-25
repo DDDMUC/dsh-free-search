@@ -212,14 +212,33 @@ deepseekToolsBaseUrl: ""    # custom /v1/tools/search endpoint or base; empty = 
 
 `web_fetch` / `research` 的 T1 直连与 T1.5 浏览器拿到的是整页 HTML：导航、侧栏、页脚、评论区都会一起交给宿主转 Markdown，既占 token，也可能把正文尾部挤出截断预算。
 
-设置页打开 **「抓取时提取正文」**（`extract: "simple"`）后，`slimHtml()` 之后会再做一次正文识别：
+设置页 **「抓取时提取正文」** 三选一（`extract`，默认 `off`）：
 
-- 优先 `<article>` / `<main>`，没有就退回 `<body>`；剔除导航、侧栏、页脚、评论、推荐位
-- 解析器是栈式的，不是在 HTML 字符串上跑正则 —— 嵌套容器不会漏删，也不会留下残标签
-- 抽出来不足 300 字符、结构异常或抛错 → 原样返回未抽取的内容，最坏等于没开
-- **默认关闭**。论坛、多栏布局、需要完整结构的页面建议保持关闭
+- `off`：只做 `slimHtml()`，行为与之前一致。
+- `simple`：零依赖内置启发式（`lib/html_extract.js`）。`slimHtml()` 之后再做一次正文识别：
+  - 优先 `<article>` / `<main>`，没有就退回 `<body>`；剔除导航、侧栏、页脚、评论、推荐位
+  - 解析器是栈式的，不是在 HTML 字符串上跑正则 —— 嵌套容器不会漏删，也不会留下残标签
+  - 抽出来不足 300 字符、结构异常或抛错 → 原样返回未抽取的内容，最坏等于没开
+- `cli`：调用本机外部命令，读取两个配套设置：
+  - `extractCommand`（默认空）：命令名或可执行路径；空＝未启用外部抽取，直接回退内置抽取
+  - `extractArgs`（默认 `[]`）：字符串数组；设置页里每行一个参数，不需要加引号
 
-这一层是零依赖的手写实现（`lib/html_extract.js`），不引入 readability 之类的外部包。
+  `cli` 只在 T1 / T1.5 拿到 HTML 且原文 ≥ 300 字符时触发；PDF 与非 HTML 不调用外部程序。它把 `slimHtml()` 之后的 HTML（微信页面保留现有隐藏样式清洗）从 stdin 写入子进程，不传 URL、不写临时文件；用 `execFile(extractCommand, extractArgs)` 原样传参，不经过 shell。子进程只继承 `PATH`、`TEMP`/`TMP`/`TMPDIR`、`HOME`/`USERPROFILE`、`SystemRoot`/`ComSpec`/`PATHEXT`、`LANG`/`LC_ALL` 等最小环境变量，看不到 API key、代理凭据，stderr 不进入正文。超时 15 秒、stdout 上限 8MB、支持取消；退出码 0 且 stdout 去掉首尾空白后 ≥ 300 字符才采用，返回 `body.kind = "text"` 并保留原状态码与 `truncated: false`。命令为空、找不到、非 0 退出、超时、输出过短或超限时，回退到内置 `simple` 抽取（`simple` 也失败则回退 slim 结果），不抛错、不中断后续抓取。
+
+  `cli` 的每次抽取结果来源（`cli` / `simple` / `slim`）与外部失败原因会写入插件日志，格式为 `free-search: extract source=… · mode=… · chars=… · cli=… · <url>`。
+
+`simple` 与 `cli` 都在 T1 / T1.5 两个返回点生效，与浏览器开关无关；代理与 SSRF 策略不变。核心保持零依赖，不新增 npm 依赖。**默认关闭**，论坛、多栏布局、需要完整结构的页面建议保持关闭；外部程序只在用户显式选择 `cli` 且配置了命令时运行。
+
+配置示例：
+
+```yaml
+extract: cli
+extractCommand: trafilatura   # 或可执行文件绝对路径
+extractArgs:
+  - --markdown
+```
+
+示例命令仅示意传参方式；插件不自动探测或安装 trafilatura，也不内置针对某个工具的分支。
 
 ### 代理说明（国内用户）
 本插件有两条独立的出网路径，代理由两处设置分别控制：

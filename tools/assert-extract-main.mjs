@@ -95,19 +95,26 @@ check("plain nav / aside / footer tags are dropped without a noise class", () =>
   assert.ok(out.includes("正文内容"));
 });
 
-check("the provider only extracts when the switch is simple", () => {
+check("the provider gates extraction behind the mode switch at both return points", () => {
   assert.match(index, /extract: z\.string\(\)\.default\("off"\)\.volatile\(\)/, "default off");
   assert.match(index, /extract: \(\) => current\(\)\.extract \?\? "off"/, "reaches the provider");
-  // 两个 HTML 返回点都要走同一个门槛：T1 直连和 T1.5 浏览器。
-  assert.equal((provider.match(/extract\(\) === "simple" \? \(extractMainHtml\(slim\) \?\? slim\) : slim/g) ?? []).length, 2);
+  assert.match(index, /extractCommand: z\.string\(\)\.default\(""\)\.volatile\(\)/);
+  assert.match(index, /extractArgs: z\.array\(z\.string\(\)\)\.default\(\[\]\)\.volatile\(\)/);
+  // 两个 HTML 返回点都走 extractHtmlStage 并记录最终来源；非 HTML 的 allowCli 为 false。
+  assert.equal((provider.match(/await extractHtmlStage\(\{/g) ?? []).length, 2);
+  assert.equal((provider.match(/\n\s+logExtraction\(logger, \{/g) ?? []).length, 2);
+  assert.match(provider, /allowCli: \/html\/i\.test\(String\(r\.contentType \?\? ""\)\)/);
+  assert.match(provider, /allowCli: true/);
   assert.match(provider, /import \{ extractMainHtml \} from "\.\/html_extract\.js"/);
 });
 
-check("the settings card round-trips the switch", () => {
-  assert.match(client, /const \[extract, setExtract\] = react\.useState\(false\)/);
-  assert.match(client, /setExtract\(v\.extract === "simple"\)/);
-  assert.match(client, /path: \["extract"\], value: extract \? "simple" : "off"/);
-  assert.match(client, /checked: extract,/);
+check("the settings card round-trips the three extraction modes", () => {
+  assert.match(client, /const \[extract, setExtract\] = react\.useState\("off"\)/);
+  assert.match(client, /setExtract\(\["off", "simple", "cli"\]\.includes\(v\.extract\) \? v\.extract : "off"\)/);
+  assert.match(client, /path: \["extract"\], value: \["off", "simple", "cli"\]\.includes\(extract\) \? extract : "off"/);
+  assert.match(client, /value: "off", children: t\.extractModeOff/);
+  assert.match(client, /value: "simple", children: t\.extractModeSimple/);
+  assert.match(client, /value: "cli", children: t\.extractModeCli/);
   for (const copy of ["抓取时提取正文", "Extract the main content when fetching"]) {
     assert.ok(client.includes(copy), `copy: ${copy}`);
   }

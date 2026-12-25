@@ -165,6 +165,39 @@ try {
     await page.close();
   });
 
+  await scenario("external extractor fields follow cli mode and save as an argument array", async () => {
+    const page = await newPage();
+    await page.evaluate(() => window.__E2E__.mount({
+      mode: "standalone",
+      locale: "zh",
+      config: { extract: "simple", extractCommand: "old-extractor", extractArgs: ["--old"] },
+    }));
+    await page.waitForSelector(".dshfs-card", { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("抓取时提取正文"), null, { timeout: 10000 });
+    await page.getByRole("button", { name: "内置抽取（simple）" }).click();
+    await page.locator(".dshfs-ddOption[role=option]", { hasText: "外部命令（cli）" }).click();
+    const commandInput = page.locator('input.dshfs-input[placeholder="/path/to/extractor"]');
+    await commandInput.waitFor({ state: "visible", timeout: 5000 });
+    assert.equal(await commandInput.inputValue(), "old-extractor");
+    const argsArea = page.locator('textarea.dshfs-textarea[placeholder="--markdown"]');
+    await argsArea.waitFor({ state: "visible", timeout: 5000 });
+    assert.equal(await argsArea.inputValue(), "--old");
+    await commandInput.fill("/opt/extractor");
+    await argsArea.fill("--markdown\n--lang zh-CN\n\n");
+    const save = page.locator("button").filter({ hasText: /^保存$/ }).last();
+    await save.click();
+    await page.waitForFunction(() => window.__E2E_STATE__.mutations.length > 0, null, { timeout: 10000 });
+    const ops = await page.evaluate(() => window.__E2E_STATE__.mutations.flatMap((m) => m.ops ?? []));
+    assert.equal(ops.find((op) => op.path?.[0] === "extract")?.value, "cli");
+    assert.equal(ops.find((op) => op.path?.[0] === "extractCommand")?.value, "/opt/extractor");
+    assert.deepEqual(ops.find((op) => op.path?.[0] === "extractArgs")?.value, ["--markdown", "--lang zh-CN"]);
+    await page.getByRole("button", { name: "外部命令（cli）" }).click();
+    await page.locator(".dshfs-ddOption[role=option]", { hasText: "关闭" }).click();
+    assert.equal(await page.locator('input.dshfs-input[placeholder="/path/to/extractor"]').count(), 0);
+    assert.equal(await page.locator('textarea.dshfs-textarea[placeholder="--markdown"]').count(), 0);
+    await page.close();
+  });
+
   await scenario("extension install and remove round-trip through the bridge", async () => {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
