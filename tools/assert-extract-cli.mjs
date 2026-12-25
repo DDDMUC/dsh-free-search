@@ -283,15 +283,16 @@ await check("when the CLI fails and simple also finds nothing, the slim HTML is 
 
 await check("timeout kills the child, falls back to simple and leaves no process behind", async () => {
   const pidFile = tmpFile("timeout.pid");
-  const { provider, logger } = makeProvider({ timeoutMs: 800, args: [stubPath, "sleep", "--ms", "10000", "--pid", pidFile] });
+  // 给冷启动 node 子进程留足启动与写 pid 文件的余量，避免并行全量测试高负载下 800ms 内就被 SIGKILL 而读不到 pid 文件
+  const { provider, logger } = makeProvider({ timeoutMs: 2500, args: [stubPath, "sleep", "--ms", "10000", "--pid", pidFile] });
   const started = Date.now();
   const result = await provider.fetch({ url: URL_BASE }, undefined);
-  assert.ok(Date.now() - started < 6000, "timeout should fire near 800ms");
+  assert.ok(Date.now() - started < 9000, "timeout should fire near 2500ms");
   assert.equal(result.body.kind, "html");
   assert.equal(result.body.content, SIMPLE);
   assert.match(extractLogs(logger)[0], /source=simple/);
   assert.match(extractLogs(logger)[0], /cli=timeout/);
-  const pid = Number(fs.readFileSync(pidFile, "utf8"));
+  const pid = await waitForPidFile(pidFile, 1500);
   assert.ok(pid > 0, "child pid was recorded");
   assert.ok(await waitForDead(pid), "child is gone after timeout");
 });
