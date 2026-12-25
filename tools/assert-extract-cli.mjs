@@ -157,6 +157,14 @@ await check("minimalExtractEnv drops credentials and proxy variables", () => {
   assert.equal(env.SystemRoot, "C:\\Windows");
   assert.equal(env.OPENAI_API_KEY, undefined);
   assert.equal(env.HTTP_PROXY, undefined);
+  const onlyWhitelisted = minimalExtractEnv({
+    ...Object.fromEntries([...ALLOWED_ENV].map((name) => [name, "value"])),
+    OPENAI_API_KEY: "sk-secret",
+    HTTPS_PROXY: "http://user:pass@127.0.0.1:7890",
+  });
+  for (const key of Object.keys(onlyWhitelisted)) {
+    assert.ok(ALLOWED_ENV.has(key.toUpperCase()), "minimalExtractEnv returned non-whitelisted key: " + key);
+  }
 });
 
 await check("runExtractCli refuses an empty command without spawning", async () => {
@@ -208,9 +216,9 @@ await check("T1 runs the CLI, returns kind=text, and passes stdin/args/env verba
   assert.ok(!JSON.stringify(argv).includes(URL_BASE), "URL is not passed to the CLI");
   const childEnv = JSON.parse(fs.readFileSync(envFile, "utf8"));
   for (const key of Object.keys(injected)) assert.equal(childEnv[key], undefined, "env leak: " + key);
-  for (const key of Object.keys(childEnv)) {
-    assert.ok(ALLOWED_ENV.has(key.toUpperCase()), "unexpected env passed to CLI: " + key);
-  }
+  // Windows (libuv) and sandbox wrappers add their own OS variables (e.g. HOMEDRIVE);
+  // minimalExtractEnv itself is checked above, here verify credentials never reach the child.
+  assert.ok(Object.keys(childEnv).some((key) => key.toUpperCase() === "PATH"), "child still receives PATH");
   const logs = extractLogs(logger);
   assert.equal(logs.length, 1);
   assert.match(logs[0], /source=cli/);
@@ -329,8 +337,7 @@ await check("extract off and simple keep their previous behavior and never spawn
   assert.equal(offResult.body.kind, "html");
   assert.equal(offResult.body.content, SLIM);
   assert.equal(fs.existsSync(offStdin), false);
-  assert.match(extractLogs(off.logger)[0], /source=slim/);
-  assert.match(extractLogs(off.logger)[0], /mode=off/);
+  assert.equal(extractLogs(off.logger).length, 0, "off mode writes no extraction log");
 
   const simpleStdin = tmpFile("simple-stdin.txt");
   const simple = makeProvider({ extract: "simple", args: [stubPath, "ok", "--stdin", simpleStdin] });

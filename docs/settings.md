@@ -225,7 +225,7 @@ deepseekToolsBaseUrl: ""    # custom /v1/tools/search endpoint or base; empty = 
 
   `cli` 只在 T1 / T1.5 拿到 HTML 且原文 ≥ 300 字符时触发；PDF 与非 HTML 不调用外部程序。它把 `slimHtml()` 之后的 HTML（微信页面保留现有隐藏样式清洗）从 stdin 写入子进程，不传 URL、不写临时文件；用 `execFile(extractCommand, extractArgs)` 原样传参，不经过 shell。子进程只继承 `PATH`、`TEMP`/`TMP`/`TMPDIR`、`HOME`/`USERPROFILE`、`SystemRoot`/`ComSpec`/`PATHEXT`、`LANG`/`LC_ALL` 等最小环境变量，看不到 API key、代理凭据，stderr 不进入正文。超时 15 秒、stdout 上限 8MB、支持取消；退出码 0 且 stdout 去掉首尾空白后 ≥ 300 字符才采用，返回 `body.kind = "text"` 并保留原状态码与 `truncated: false`。命令为空、找不到、非 0 退出、超时、输出过短或超限时，回退到内置 `simple` 抽取（`simple` 也失败则回退 slim 结果），不抛错、不中断后续抓取。
 
-  `cli` 的每次抽取结果来源（`cli` / `simple` / `slim`）与外部失败原因会写入插件日志，格式为 `free-search: extract source=… · mode=… · chars=… · cli=… · <url>`。
+  `cli` 的每次抽取结果来源（`cli` / `simple` / `slim`）与外部失败原因会写入插件日志（`off` 模式不写这条日志），格式为 `free-search: extract source=… · mode=… · chars=… · cli=… · <url>`。
 
 `simple` 与 `cli` 都在 T1 / T1.5 两个返回点生效，与浏览器开关无关；代理与 SSRF 策略不变。核心保持零依赖，不新增 npm 依赖。**默认关闭**，论坛、多栏布局、需要完整结构的页面建议保持关闭；外部程序只在用户显式选择 `cli` 且配置了命令时运行。
 
