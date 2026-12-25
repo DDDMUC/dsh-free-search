@@ -20,25 +20,28 @@ const check = (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
-// 这三个字段的提示必须走 HintCard。
+// 这些字段的提示必须走 HintCard。
 const ON_LABEL = [
   ["browserPathHint", "browserPathLabel"],
   ["fakeIpCidrsHint", "fakeIpCidrsLabel"],
   ["fetchPreferHint", "fetchPreferLabel"],
+  ["sessionPolicyHint", "sessionPolicyLabel"],
+  ["sessionScheduledHint", "sessionScheduledLabel"],
+  ["sessionRulesHint", "sessionRulesLabel"],
 ];
 
-// 一个 JSX 片段里，HintCard 的 text 是这条提示、children 是这个标签。
+// 一个 JSX 片段里，HintCard 的 text 是这条提示、children 是这个标签（或直接给 hintLabel 辅助函数）。
 const hintCardUse = (hint, label) => new RegExp(
-  `text: t\\.${hint},\\s*children: t\\.${label},`,
+  `(?:text: t\\.${hint},\\s*children: t\\.${label},|hintLabel\\(t\\.${hint}, t\\.${label}\\))`,
 );
 
-check("each of the three fields explains itself on the label", () => {
+check("each of these fields explains itself on the label", () => {
   for (const [hint, label] of ON_LABEL) {
     assert.match(client, hintCardUse(hint, label), `${hint} is revealed from ${label}`);
   }
 });
 
-check("none of the three is left as a standing grey paragraph", () => {
+check("none of these is left as a standing grey paragraph", () => {
   for (const [hint] of ON_LABEL) {
     // <p className="dshfs-hint" children: t.<hint> /> 不该再出现。
     const standing = new RegExp(`className: "dshfs-hint"[^}]*children: t\\.${hint}`);

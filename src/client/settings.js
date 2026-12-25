@@ -3056,11 +3056,12 @@ react_jsx_runtime.jsxs("div", {
                   const chosen = new Set([...selected, ...extraSelected]);
                   const options = baseOptions.filter((item) => !engineDisabled(item.id) || chosen.has(item.id));
                   return h("div", {
-                    className: "dshfs-toggles",
+                    className: "dshfs-toggles dshfs-exChips",
                     children: options.map((engine) => {
                       const checked = selected.includes(engine.id);
                       return h("label", {
-                        className: "dshfs-platform",
+                        className: "dshfs-exChip" + (checked ? " dshfs-exChipOn" : ""),
+                        title: labelOf(engine) || engine.id,
                         key: engine.id,
                         children: [
                           h("input", {
@@ -3069,111 +3070,137 @@ react_jsx_runtime.jsxs("div", {
                             disabled: !ready || saving,
                             onChange: (e) => onToggle(engine.id, e.target.checked),
                           }),
-                          h("span", { children: labelOf(engine) || engine.id }),
+                          h("span", { className: "dshfs-exChipName", children: engineShortName(engine, activeUiLocale) || engine.id }),
                         ],
                       });
                     }),
                   });
                 };
+                const fmtCount = (template, n) => String(template ?? "").replace("{n}", String(n));
+                const hintLabel = (hint, label) => react_jsx_runtime.jsx(HintCard, {
+                  text: hint,
+                  children: label,
+                });
+                const fieldItem = (labelText, fieldKey, value, onChange) => hs("div", {
+                  className: "dshfs-sessionField",
+                  children: [
+                    h("span", { className: "dshfs-sessionFieldLabel", children: labelText }),
+                    h("input", {
+                      type: "text",
+                      className: "dshfs-input",
+                      value: value ?? "",
+                      placeholder: t.sessionRuleInputPlaceholder,
+                      "aria-label": labelText,
+                      disabled: !ready || saving,
+                      onChange,
+                    }),
+                  ],
+                }, fieldKey);
                 return hs("div", {
                   className: "dshfs-field",
                   id: "dshfs-session-policy",
                   children: [
-                    h("div", { className: "dshfs-label", children: t.sessionPolicyLabel }),
-                    h("p", { className: "dshfs-hint", children: t.sessionPolicyHint }),
+                    h("div", { className: "dshfs-label", children: hintLabel(t.sessionPolicyHint, t.sessionPolicyLabel) }),
                     hs("div", {
-                      className: "dshfs-sessionPolicyBlock",
+                      className: "dshfs-sessionPolicyBox",
                       children: [
-                        h("div", { className: "dshfs-sessionPolicySubLabel", children: t.sessionScheduledLabel }),
-                        h("p", { className: "dshfs-hint", children: t.sessionScheduledHint }),
-                        renderEngineChips(sessionScheduledDisabled, toggleScheduled),
-                      ],
-                    }),
-                    hs("div", {
-                      className: "dshfs-sessionPolicyBlock",
-                      children: [
-                        h("div", { className: "dshfs-sessionPolicySubLabel", children: t.sessionRulesLabel }),
-                        h("p", { className: "dshfs-hint", children: t.sessionRulesHint }),
-                        ...sessionPolicyRules.map((rule, index) => hs("div", {
-                          className: "dshfs-sessionRule",
-                          "data-session-rule": String(index),
+                        hs("div", {
+                          className: "dshfs-sessionSection",
                           children: [
                             hs("div", {
-                              className: "dshfs-sessionRuleHead",
+                              className: "dshfs-sessionSecHead",
                               children: [
-                                hs("label", {
-                                  className: "dshfs-check",
-                                  children: [
-                                    h("input", {
-                                      type: "checkbox",
-                                      checked: rule.enabled !== false,
-                                      disabled: !ready || saving,
-                                      onChange: (e) => updateRule(index, { enabled: e.target.checked }),
-                                    }),
-                                    h("span", { children: t.sessionRuleEnabled }),
-                                  ],
-                                }),
+                                h("div", { className: "dshfs-sessionSecTitle", children: hintLabel(t.sessionScheduledHint, t.sessionScheduledLabel) }),
+                                h("span", { className: "dshfs-sessionCount", children: fmtCount(t.sessionSelectedCount, sessionScheduledDisabled.length) }),
+                              ],
+                            }),
+                            renderEngineChips(sessionScheduledDisabled, toggleScheduled),
+                          ],
+                        }, "scheduled"),
+                        hs("div", {
+                          className: "dshfs-sessionSection",
+                          children: [
+                            hs("div", {
+                              className: "dshfs-sessionSecHead",
+                              children: [
+                                h("div", { className: "dshfs-sessionSecTitle", children: hintLabel(t.sessionRulesHint, t.sessionRulesLabel) }),
                                 h("button", {
                                   type: "button",
-                                  className: "dshfs-btn dshfs-extRemoveBtn",
-                                  disabled: !ready || saving,
-                                  onClick: () => removeRule(index),
-                                  children: t.poolRemove,
+                                  className: "dshfs-btn dshfs-sessionAddBtn",
+                                  disabled: !ready || saving || sessionPolicyRules.length >= 200,
+                                  onClick: addRule,
+                                  children: t.sessionRuleAdd,
                                 }),
                               ],
                             }),
-                            hs("div", {
-                              className: "dshfs-sessionRuleGrid",
+                            sessionPolicyRules.length === 0
+                              ? h("div", { className: "dshfs-sessionEmpty", children: t.sessionRulesEmpty })
+                              : null,
+                            ...sessionPolicyRules.map((rule, index) => hs("div", {
+                              className: "dshfs-sessionRule" + (rule.enabled === false ? " dshfs-sessionRuleOff" : ""),
+                              "data-session-rule": String(index),
                               children: [
-                                h("input", {
-                                  type: "text",
-                                  className: "dshfs-input",
-                                  value: rule.sessionId,
-                                  placeholder: t.sessionRuleSessionId,
-                                  "aria-label": t.sessionRuleSessionId,
-                                  disabled: !ready || saving,
-                                  onChange: (e) => updateRule(index, { sessionId: e.target.value }),
+                                hs("div", {
+                                  className: "dshfs-sessionRuleHead",
+                                  children: [
+                                    hs("div", {
+                                      className: "dshfs-sessionRuleHeadLeft",
+                                      children: [
+                                        h("span", { className: "dshfs-sessionRuleName", children: fmtCount(t.sessionRuleTitle, index + 1) }),
+                                        hs("label", {
+                                          className: "dshfs-check",
+                                          children: [
+                                            h("input", {
+                                              type: "checkbox",
+                                              checked: rule.enabled !== false,
+                                              disabled: !ready || saving,
+                                              onChange: (e) => updateRule(index, { enabled: e.target.checked }),
+                                            }),
+                                            h("span", { children: t.sessionRuleEnabled }),
+                                          ],
+                                        }),
+                                      ],
+                                    }),
+                                    h("button", {
+                                      type: "button",
+                                      className: "dshfs-btn dshfs-extRemoveBtn",
+                                      disabled: !ready || saving,
+                                      onClick: () => removeRule(index),
+                                      children: t.poolRemove,
+                                    }),
+                                  ],
                                 }),
-                                h("input", {
-                                  type: "text",
-                                  className: "dshfs-input",
-                                  value: rule.cwd,
-                                  placeholder: t.sessionRuleCwd,
-                                  "aria-label": t.sessionRuleCwd,
-                                  disabled: !ready || saving,
-                                  onChange: (e) => updateRule(index, { cwd: e.target.value }),
-                                }),
-                                h("input", {
-                                  type: "text",
-                                  className: "dshfs-input",
-                                  value: rule.agentPreset,
-                                  placeholder: t.sessionRulePreset,
-                                  "aria-label": t.sessionRulePreset,
-                                  disabled: !ready || saving,
-                                  onChange: (e) => updateRule(index, { agentPreset: e.target.value }),
+                                hs("div", {
+                                  className: "dshfs-sessionRuleBody",
+                                  children: [
+                                    hs("div", {
+                                      className: "dshfs-sessionRuleGrid",
+                                      children: [
+                                        fieldItem(t.sessionRuleSessionId, "sessionId", rule.sessionId, (e) => updateRule(index, { sessionId: e.target.value })),
+                                        fieldItem(t.sessionRuleCwd, "cwd", rule.cwd, (e) => updateRule(index, { cwd: e.target.value })),
+                                        fieldItem(t.sessionRulePreset, "preset", rule.agentPreset, (e) => updateRule(index, { agentPreset: e.target.value })),
+                                      ],
+                                    }),
+                                    hs("div", {
+                                      className: "dshfs-sessionEngRow",
+                                      children: [
+                                        h("span", { className: "dshfs-sessionEngLabel", children: t.sessionRuleEngines }),
+                                        h("span", { className: "dshfs-sessionCount", children: fmtCount(t.sessionSelectedCount, rule.disabledEngines.length) }),
+                                      ],
+                                    }),
+                                    renderEngineChips(rule.disabledEngines, (engineId, checked) => {
+                                      updateRule(index, {
+                                        disabledEngines: checked
+                                          ? [...new Set([...rule.disabledEngines, engineId])]
+                                          : rule.disabledEngines.filter((item) => item !== engineId),
+                                      });
+                                    }, rule.disabledEngines),
+                                  ],
                                 }),
                               ],
-                            }),
-                            h("div", { className: "dshfs-sessionPolicySubLabel", children: t.sessionRuleEngines }),
-                            renderEngineChips(rule.disabledEngines, (engineId, checked) => {
-                              updateRule(index, {
-                                disabledEngines: checked
-                                  ? [...new Set([...rule.disabledEngines, engineId])]
-                                  : rule.disabledEngines.filter((item) => item !== engineId),
-                              });
-                            }, rule.disabledEngines),
+                            }, "rule-" + index)),
                           ],
-                        }, "rule-" + index)),
-                        h("div", {
-                          className: "dshfs-sessionRuleAddRow",
-                          children: h("button", {
-                            type: "button",
-                            className: "dshfs-btn",
-                            disabled: !ready || saving || sessionPolicyRules.length >= 200,
-                            onClick: addRule,
-                            children: t.sessionRuleAdd,
-                          }),
-                        }),
+                        }, "rules"),
                       ],
                     }),
                   ],
