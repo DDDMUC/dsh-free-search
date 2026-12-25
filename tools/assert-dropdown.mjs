@@ -26,8 +26,9 @@ check("every dropdown goes through the custom component", () => {
   // #210 的按引擎访问策略在 map 里复用同一个 Dropdown（源码只有一处，运行时 7 个）；
   // Parallel 抓取兜底的三档选择；
   // 搜索档位合并后从下拉改成档位按钮，少一个（13 -> 12）；
-  // #250 新增「抓取时提取正文」off/simple/cli 三档。
-  assert.equal(uses, 13, `expected 13 Dropdown usages, found ${uses}`);
+  // #250 新增「抓取时提取正文」off/simple/cli 三档；
+  // Discussion #226 新增「浏览器类型」自动 / Chromium / Moli 下拉（13 -> 14）。
+  assert.equal(uses, 14, `expected 14 Dropdown usages, found ${uses}`);
   assert.match(client, /jsx[s]?\(Dropdown, \{\s*value: parallelFetch,/);
 });
 

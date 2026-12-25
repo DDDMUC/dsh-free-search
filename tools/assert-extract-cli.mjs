@@ -109,7 +109,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const pidAlive = (pid) => {
   try { process.kill(pid, 0); return true; } catch { return false; }
 };
-const waitForPidFile = async (file, timeoutMs = 3000) => {
+const waitForPidFile = async (file, timeoutMs = 10000) => {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     try {

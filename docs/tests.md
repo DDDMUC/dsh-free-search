@@ -8,7 +8,7 @@ npm run test:e2e  # Playwright 离线浏览器 E2E（需 Chromium）
 npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 ```
 
-当前全量：**185 个脚本，2515 项检查**（1.5.0）。
+当前全量：**186 个脚本，2534 项检查**（master）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发约 4，可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
@@ -31,7 +31,7 @@ node tools/assert-parallel-ask.mjs
   - `assert-mcp-extensions.mjs`（6 条）：MCP 从目录发现扩展、schema enum、实际调用、缺 key、doctor、`MCP_EXTENSIONS_DIR`。
 - **MCP**：`assert-mcp.mjs`（协议协商、15 工具 schema、显式付费引擎、错误处理）、`assert-mcp-response-cap.mjs`、`assert-parallel-mcp.mjs`、`assert-mcp-extensions.mjs`。
 - **本地文件搜索**：`assert-local-file-search.mjs`（8 条：只读遍历、忽略隐藏/依赖/敏感/二进制/超大文件、glob、正则/大小写、上下文、条数截断与取消）；`assert-mcp.mjs` 覆盖 MCP 调用。
-- **抓取与安全**：`assert-fetch-*.mjs`、`assert-fetch-ssrf*.mjs`、`assert-fetch-proxy*.mjs`、`assert-fetch-pdf.mjs`、`assert-fetch-chain.mjs`、`assert-parallel-ask.mjs`（9 条）、`assert-parallel-fetch.mjs`（11 条）、`assert-github-prefix.mjs`（5 条：GitHub 前缀白名单/重写/还原、配置与设置页接线）。
+- **抓取与安全**：`assert-fetch-*.mjs`、`assert-fetch-ssrf*.mjs`、`assert-fetch-proxy*.mjs`、`assert-fetch-pdf.mjs`、`assert-fetch-chain.mjs`、`assert-parallel-ask.mjs`（9 条）、`assert-parallel-fetch.mjs`（11 条）、`assert-github-prefix.mjs`（5 条：GitHub 前缀白名单/重写/还原、配置与设置页接线）、`assert-moli-browser.mjs`（19 条：T1 短正文回退不受 Parallel 开关拦截、Moli 启动参数/守卫代理防绕过/profile 与 TMP 清理/超时与取消、backend 接线）。
 - **学术**：`assert-scholar-*.mjs`、`assert-dblp-challenge.mjs`、`assert-domain-*.mjs`、`assert-vertical.mjs`。
 - **设置页与提示词**：`assert-prompt-*.mjs`、`assert-tool-language.mjs`、`assert-tool-detail-preview.mjs`、`assert-ui-locale.mjs`、`assert-mobile-layout.mjs`、`assert-multikey-layout.mjs` 等。
 - **打包与发布**：`assert-package-files.mjs` 检查 `files` 白名单不会漏掉被 import 的模块；`assert-upgrade-version.mjs`、`assert-upgrade-version.mjs`、`tools/release.mjs` 覆盖版本升级。

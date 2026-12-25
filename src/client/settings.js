@@ -140,6 +140,7 @@ function FreeSearchCard(props) {
   const [fetchProviderForce, setFetchProviderForce] = react.useState(false);
   const [browserFetch, setBrowserFetch] = react.useState(true);
   const [browserPath, setBrowserPath] = react.useState("");
+  const [browserBackend, setBrowserBackend] = react.useState("");
   // #201：浏览器层的代理档位。system 是默认，保持原行为。
   const [browserProxy, setBrowserProxy] = react.useState("system");
   // #204 / #250：off / simple / cli；cli 另用命令与参数（每行一个）两个字段。
@@ -645,6 +646,7 @@ function FreeSearchCard(props) {
           setFetchProviderForce(v.fetchProviderForce === true);
           setBrowserFetch(v.browserFetch !== false);
           setBrowserPath(String(v.browserPath ?? ""));
+          setBrowserBackend(v.browserBackend === "chromium" || v.browserBackend === "moli" ? v.browserBackend : "");
           setBrowserProxy(["system", "direct", "follow"].includes(v.browserProxy) ? v.browserProxy : "system");
           setExtract(["off", "simple", "cli"].includes(v.extract) ? v.extract : "off");
           setExtractCommand(String(v.extractCommand ?? ""));
@@ -1108,6 +1110,7 @@ function FreeSearchCard(props) {
     });
     ops.push({ op: "set", path: ["browserFetch"], value: browserFetch });
     ops.push({ op: "set", path: ["browserPath"], value: String(browserPath ?? "").trim() });
+    ops.push({ op: "set", path: ["browserBackend"], value: ["", "chromium", "moli"].includes(browserBackend) ? browserBackend : "" });
     ops.push({ op: "set", path: ["browserProxy"], value: ["system", "direct", "follow"].includes(browserProxy) ? browserProxy : "system" });
     ops.push({ op: "set", path: ["extract"], value: ["off", "simple", "cli"].includes(extract) ? extract : "off" });
     ops.push({ op: "set", path: ["extractCommand"], value: String(extractCommand ?? "").trim() });
@@ -3550,6 +3553,35 @@ react_jsx_runtime.jsxs("div", {
                               setFailed(false);
                               setSaveError("");
                             },
+                          }),
+                        ],
+                      })
+                    : null,
+                  browserFetch
+                    ? react_jsx_runtime.jsxs("div", {
+                        className: "dshfs-field",
+                        children: [
+                          react_jsx_runtime.jsx("div", {
+                            className: "dshfs-label",
+                            children: react_jsx_runtime.jsx(HintCard, {
+                              text: t.browserBackendHint,
+                              children: t.browserBackendLabel,
+                            }),
+                          }),
+                          react_jsx_runtime.jsx(Dropdown, {
+                            value: browserBackend,
+                            disabled: !ready || saving,
+                            onChange: (e) => {
+                              setBrowserBackend(e.target.value);
+                              setDirty(true);
+                              setFailed(false);
+                              setSaveError("");
+                            },
+                            children: [
+                              react_jsx_runtime.jsx("option", { value: "", children: t.browserBackendAuto }, "inherit"),
+                              react_jsx_runtime.jsx("option", { value: "chromium", children: t.browserBackendChromium }, "chromium"),
+                              react_jsx_runtime.jsx("option", { value: "moli", children: t.browserBackendMoli }, "moli"),
+                            ],
                           }),
                         ],
                       })
