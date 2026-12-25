@@ -467,7 +467,7 @@ await (async () => {
         rules: [{ enabled: true, sessionId: "", cwd: "E:\\KB\\投研", agentPreset: "", disabledEngines: ["yuanbao"] }],
       };
       try {
-        const match = { session: makeAgentSession({ id: "sess-cwd-1", promptKind: "user", cwd: "e:/kb/投研" }) };
+        const match = { session: makeAgentSession({ id: "sess-cwd-1", promptKind: "user", cwd: "E:/KB/投研" }) };
         const other = { session: makeAgentSession({ id: "sess-cwd-2", promptKind: "user", cwd: "E:/other" }) };
 
         calls.length = 0;
