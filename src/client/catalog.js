@@ -80,6 +80,22 @@ const setExternalEngines = (value) => {
   externalEngines = value;
 };
 const engineCatalog = () => (externalEngines.length > 0 ? [...ENGINES, ...externalEngines] : ENGINES);
+
+// 胶囊短名：去掉「 · 搜索」「 (FREE)」等后缀；同品牌多引擎保留区分后缀，避免同名混淆。
+const engineShortName = (engine, active) => {
+  if (!engine) return "";
+  const full = String(engineLabel(engine, active) ?? engine.id ?? "");
+  const parts = full.split(" · ");
+  const head = parts[0].split(" (")[0];
+  if (parts.length < 2) return head;
+  const suffix = parts.slice(1).join(" · ").split(" (")[0];
+  const headCount = engineCatalog().filter((item) => {
+    const other = String(engineLabel(item, active));
+    return other.split(" · ")[0].split(" (")[0] === head;
+  }).length;
+  if (headCount <= 1) return head;
+  return /[\u3400-\u9fff]/.test(suffix) ? suffix : `${head} ${suffix}`;
+};
 const catalogEngine = (id) => engineCatalog().find((engine) => engine.id === id) ?? null;
 const isExternalEngine = (id) => externalEngines.some((engine) => engine.id === id);
 // 外部引擎没有内置的 badge（FREE / API KEY）——包自己给名字，角标只在有值时拼。
@@ -323,4 +339,4 @@ const parseBlockedDomains = (text) => {
 };
 
 
-export { recentPositionEdits, ENGINES, engineLabel, STRUCTURAL_BADGES, serverEngineCaps, setServerEngineCaps, capabilityBadge, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, engineLinkTitle, POOL_POLICIES, normalizePoolPolicy, EXPLICIT_ONLY_ENGINES, isExplicitOnlyEngine, SERP_ENGINE_IDS, DEFAULT_FALLBACK_ORDER, OPTIONAL_KEY_ENGINE_IDS, MODEL_SEARCH_ENGINES, isModelSearchEngine, SUMMARY_SEARCH_ENGINES, ENGINE_COST_GROUPS, FALLBACK_CATALOG, fallbackCatalog, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, FALLBACK_CHAIN_IDS, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains };
+export { recentPositionEdits, ENGINES, engineLabel, engineShortName, STRUCTURAL_BADGES, serverEngineCaps, setServerEngineCaps, capabilityBadge, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, engineLinkTitle, POOL_POLICIES, normalizePoolPolicy, EXPLICIT_ONLY_ENGINES, isExplicitOnlyEngine, SERP_ENGINE_IDS, DEFAULT_FALLBACK_ORDER, OPTIONAL_KEY_ENGINE_IDS, MODEL_SEARCH_ENGINES, isModelSearchEngine, SUMMARY_SEARCH_ENGINES, ENGINE_COST_GROUPS, FALLBACK_CATALOG, fallbackCatalog, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, FALLBACK_CHAIN_IDS, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains };

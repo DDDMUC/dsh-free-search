@@ -1,6 +1,7 @@
 // Client module (activity); edit here and run `npm run build`.
-import { bridgeActivity, bridgeActivityPayload, bridgeActivityClear } from "./bridge.js";
+import { bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet } from "./bridge.js";
 import { activityText, countText, subscribeUiLocale, getUiLocale } from "./i18n.js";
+import { catalogEngine, engineLabel, engineShortName } from "./catalog.js";
 import { getOpenInSidebarBrowser } from "./state.js";
 
 function activityAgo(ms, t) {
@@ -219,20 +220,372 @@ const actLinkLines = (text) => {
   return map;
 };
 
+// jsx 接非数组 children、jsxs 接数组 children 且不往 config 里塞 key（key 走第三参）。
+const sessionPolicyEl = (type, props = {}, key) => {
+  const { key: ownKey, ...rest } = props;
+  const k = key !== undefined ? key : ownKey;
+  return Array.isArray(rest.children) ? react_jsx_runtime.jsxs(type, rest, k) : react_jsx_runtime.jsx(type, rest, k);
+};
+
+// #248：右栏顶部切换栏。默认落在「动态」，老用户直达；「本会话」看当前会话的排除。
+function ActivitySwitchBar({ tab, onSelectTab, t, onOpenSettings }) {
+  const h = sessionPolicyEl;
+  const hs = sessionPolicyEl;
+  return hs("div", {
+    className: "dsfs-act-topbar",
+    children: [
+      hs("div", {
+        className: "dsfs-act-seg",
+        role: "group",
+        "aria-label": t.title,
+        children: [
+          h("button", {
+            type: "button",
+            "aria-pressed": tab === "activity" ? "true" : "false",
+            onClick: () => onSelectTab("activity"),
+            children: t.tabActivity,
+          }),
+          h("button", {
+            type: "button",
+            "aria-pressed": tab === "session" ? "true" : "false",
+            onClick: () => onSelectTab("session"),
+            children: t.tabSession,
+          }),
+        ],
+      }),
+      h("a", {
+        className: "dsfs-act-settingsLink",
+        href: "#/panel/dsh-free-search/behavior",
+        title: t.globalSettings,
+        onClick: () => { if (typeof onOpenSettings === "function") onOpenSettings(); },
+        children: t.globalSettings,
+      }),
+    ],
+  });
+}
+
+// #248：右栏「搜索设置」页。紧凑状态卡 + 芯片式排除选择 + 最终排除汇总。
+function SessionPolicyView({ sessionId, t }) {
+  const el = sessionPolicyEl;
+  const [info, setInfo] = react.useState(null);
+  const [busy, setBusy] = react.useState(false);
+  const [copied, setCopied] = react.useState(false);
+  const copyTimerRef = react.useRef(null);
+
+  react.useEffect(() => {
+    let alive = true;
+    let timer = null;
+    const loop = () => {
+      if (!alive) return;
+      bridgeSessionPolicy(sessionId)
+        .then((result) => {
+          if (alive && result?.ok) setInfo(result.value);
+        })
+        .catch(() => {})
+        .then(() => {
+          if (alive) timer = setTimeout(loop, 3000);
+        });
+    };
+    loop();
+    return () => {
+      alive = false;
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [sessionId]);
+
+  react.useEffect(() => () => {
+    if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+  }, []);
+
+  const applyManual = async (nextList) => {
+    if (busy || sessionId === "") return;
+    setBusy(true);
+    try {
+      const result = await bridgeSessionPolicySet(sessionId, nextList);
+      if (result?.ok) setInfo(result.value);
+    } catch {
+      /* 网络抖动时保留当前显示，3 秒轮询会自动对齐 */
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const engineFullName = (id) => {
+    const engine = catalogEngine(id);
+    return (engine ? engineLabel(engine, getUiLocale()) : "") || id;
+  };
+  const engineShort = (id) => engineShortName(catalogEngine(id), getUiLocale()) || engineFullName(id);
+
+  const policyList = Array.isArray(info?.policyDisabled) ? info.policyDisabled : [];
+  const manualList = Array.isArray(info?.manualDisabled) ? info.manualDisabled : [];
+  const finalList = Array.isArray(info?.disabledEngines) ? info.disabledEngines : [];
+  const candidates = Array.isArray(info?.candidateEngines) ? info.candidateEngines : [];
+  const policySet = new Set(policyList);
+  const manualSet = new Set(manualList);
+  const canEdit = sessionId !== "" && !busy;
+
+  const sourceLabel = info?.sourceKind === "schedule"
+    ? t.sourceSchedule
+    : info?.sourceKind === "user"
+      ? t.sourceUser
+      : info?.sourceKind === "retry"
+        ? t.sourceRetry
+        : t.sourceUnknown;
+  const sourceTone = info?.sourceKind === "schedule"
+    ? "is-sched"
+    : (info?.sourceKind === "user" || info?.sourceKind === "retry")
+      ? "is-user"
+      : "is-idle";
+  const sourceTip = info?.sourceKind
+    ? `${t.sessionSourceLabel}: ${sourceLabel}`
+    : `${t.sessionSourceLabel}: ${sourceLabel} · ${t.sourceUnknownTip}`;
+
+  const prov = info?.provenance ?? {};
+  const provScheduled = Array.isArray(prov.scheduled) ? prov.scheduled : [];
+  const provRules = Array.isArray(prov.rules) ? prov.rules : [];
+  const provManual = Array.isArray(prov.manual) ? prov.manual : [];
+  const sourcesForEngine = (id) => {
+    const labels = [];
+    if (provScheduled.includes(id)) labels.push(t.scheduledRuleLabel);
+    for (const r of provRules) {
+      if (Array.isArray(r?.engines) && r.engines.includes(id)) labels.push(t.ruleN.replace("{n}", String(Number(r?.index ?? 0) + 1)));
+    }
+    if (provManual.includes(id)) labels.push(t.manualSourceLabel);
+    return labels;
+  };
+  const tagTip = (label, engines) => label + ": " + (engines.length > 0 ? engines.map((eid) => engineShort(eid)).join(", ") : t.noData);
+
+  const matchedTags = [];
+  if (info?.scheduledApplied) {
+    matchedTags.push({ label: t.scheduledRuleLabel, tip: tagTip(t.scheduledRuleLabel, provScheduled) });
+  }
+  if (Array.isArray(info?.matchedRules)) {
+    for (const rule of info.matchedRules) {
+      const idx = Number(rule?.index ?? 0);
+      const found = provRules.find((r) => Number(r?.index) === idx);
+      const label = t.ruleN.replace("{n}", String(idx + 1));
+      matchedTags.push({ label, tip: tagTip(label, Array.isArray(found?.engines) ? found.engines : []) });
+    }
+  }
+  const matchedLabels = matchedTags.map((item) => item.label);
+
+  const shortSessionId = (sid) => {
+    const raw = String(sid ?? "").replace(/^session-/i, "");
+    if (!raw) return t.noData;
+    return raw.length > 16 ? `${raw.slice(0, 8)}…${raw.slice(-4)}` : raw;
+  };
+  const baseName = (dir) => String(dir ?? "").split(/[\\/]/).filter(Boolean).pop() || String(dir ?? "");
+
+  const copySessionId = () => {
+    if (!sessionId) return;
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(sessionId).catch(() => {});
+      }
+    } catch {}
+    setCopied(true);
+    if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => {
+      setCopied(false);
+      copyTimerRef.current = null;
+    }, 1500);
+  };
+
+  const metaRow = (label, valueNode, titleText, keyText) => el("div", {
+    className: "dsfs-sp-row",
+    children: [
+      el("span", { className: "dsfs-sp-label", children: label }),
+      el("div", { className: "dsfs-sp-val", title: titleText || undefined, children: valueNode }),
+    ],
+  }, keyText);
+
+  const countTip = t.manualCountTip.replace("{m}", String(manualList.length)).replace("{n}", String(candidates.length));
+
+  return el("div", {
+    className: "dsfs-act-scroll dsfs-sp",
+    children: [
+      // 当前会话状态卡
+      el("div", {
+        className: "dsfs-sp-card",
+        children: [
+          el("div", {
+            className: "dsfs-sp-head",
+            children: [
+              el("span", { className: "dsfs-sp-title", children: t.sessionInfoTitle }),
+              el("span", {
+                className: "dsfs-sp-pill " + sourceTone,
+                title: sourceTip,
+                children: [el("i", { className: "dsfs-sp-dot" }), el("span", { children: sourceLabel })],
+              }),
+            ],
+          }),
+          sessionId !== "" || info?.title
+            ? el("div", {
+                className: "dsfs-sp-name",
+                title: info?.title || undefined,
+                children: info?.title || t.untitledSession,
+              })
+            : null,
+          el("div", {
+            className: "dsfs-sp-meta",
+            children: [
+              metaRow(
+                t.policyMatchedLabel,
+                matchedTags.length > 0
+                  ? el("div", {
+                      className: "dsfs-sp-tags",
+                      children: matchedTags.map((item, idx) => el("span", { className: "dsfs-sp-ruleTag", title: item.tip, children: item.label }, String(idx))),
+                    })
+                  : t.noPolicyMatched,
+                undefined,
+                "rules",
+              ),
+              info?.cwd ? metaRow(t.workspaceLabel, baseName(info.cwd), info.cwd, "cwd") : null,
+              info?.agentPreset ? metaRow(t.presetLabel, info.agentPreset, info.agentPreset, "preset") : null,
+            ].filter(Boolean),
+          }),
+          el("div", {
+            className: "dsfs-sp-idRow",
+            children: [
+              el("code", { className: "dsfs-sp-id", title: sessionId || undefined, children: sessionId ? shortSessionId(sessionId) : t.noData }),
+              el("button", {
+                type: "button",
+                className: "dsfs-sp-copyBtn",
+                title: t.copyIdTip,
+                disabled: !sessionId,
+                onClick: copySessionId,
+                children: copied ? t.copiedId : t.copyId,
+              }),
+            ],
+          }),
+        ],
+      }),
+
+      // 本会话排除引擎选择卡
+      el("div", {
+        className: "dsfs-sp-card",
+        children: [
+          el("div", {
+            className: "dsfs-sp-head",
+            children: [
+              el("div", {
+                className: "dsfs-sp-titleGroup",
+                children: [
+                  el("span", { className: "dsfs-sp-title", children: t.extraDisabledLabel }),
+                  el("span", { className: "dsfs-sp-count", title: countTip, children: `${manualList.length}/${candidates.length}` }),
+                ],
+              }),
+              el("div", {
+                className: "dsfs-sp-actions",
+                children: [
+                  el("button", {
+                    type: "button",
+                    className: "dsfs-sp-miniBtn",
+                    disabled: !canEdit,
+                    onClick: () => { void applyManual(candidates.slice()); },
+                    children: t.selectAllEngines,
+                  }),
+                  el("button", {
+                    type: "button",
+                    className: "dsfs-sp-miniBtn",
+                    disabled: !canEdit || manualList.length === 0,
+                    onClick: () => { void applyManual([]); },
+                    children: t.unselectAllEngines,
+                  }),
+                ],
+              }),
+            ],
+          }),
+          el("p", { className: "dsfs-sp-hint", children: t.extraDisabledHint }),
+          policyList.length > 0
+            ? el("p", { className: "dsfs-sp-hint dsfs-sp-hintSub", children: t.extraDisabledHintPolicy })
+            : null,
+          sessionId === "" ? el("p", { className: "dsfs-act-errorText", children: t.noSessionIdHint }) : null,
+          candidates.length > 0
+            ? el("div", {
+                className: "dsfs-sp-engines",
+                children: candidates.map((id) => {
+                  const isPolicy = policySet.has(id);
+                  const checked = isPolicy || manualSet.has(id);
+                  const itemDisabled = !canEdit || isPolicy;
+                  const cls = "dsfs-sp-chip" + (checked ? " is-on" : "") + (isPolicy ? " is-policy" : "");
+                  const srcLabels = sourcesForEngine(id);
+                  return el("button", {
+                    type: "button",
+                    role: "checkbox",
+                    "aria-checked": checked,
+                    "data-engine": id,
+                    "aria-label": engineFullName(id),
+                    title: srcLabels.length > 0 ? `${engineFullName(id)}
+${srcLabels.join(" · ")}` : engineFullName(id),
+                    className: cls,
+                    disabled: itemDisabled,
+                    onClick: () => {
+                      if (itemDisabled) return;
+                      const next = checked
+                        ? manualList.filter((item) => item !== id)
+                        : [...new Set([...manualList, id])];
+                      void applyManual(next);
+                    },
+                    children: [
+                      el("span", { className: "dsfs-sp-box", "aria-hidden": "true", children: checked ? "✓" : "" }),
+                      el("span", { className: "dsfs-sp-chipName", children: engineShort(id) }),
+                      isPolicy ? el("span", { className: "dsfs-sp-ruleMini", children: t.tagPolicy }) : null,
+                    ],
+                  }, id);
+                }),
+              })
+            : el("p", { className: "dsfs-sp-hint", children: t.noData }),
+        ],
+      }),
+
+      // 本会话最终排除汇总卡
+      el("div", {
+        className: "dsfs-sp-card",
+        children: [
+          el("div", {
+            className: "dsfs-sp-head",
+            children: [
+              el("span", { className: "dsfs-sp-title", children: t.finalDisabledLabel }),
+              el("span", { className: "dsfs-sp-count", children: String(finalList.length) }),
+            ],
+          }),
+          finalList.length > 0
+            ? el("div", {
+                className: "dsfs-sp-finals",
+                children: finalList.map((id) => el("span", {
+                  className: "dsfs-sp-finalTag",
+                  title: (() => {
+                    const src = sourcesForEngine(id);
+                    return src.length > 0 ? `${engineFullName(id)}
+${src.join(" · ")}` : engineFullName(id);
+                  })(),
+                  children: engineShort(id),
+                }, id)),
+              })
+            : el("p", { className: "dsfs-sp-hint", children: t.noFinalDisabled }),
+        ],
+      }),
+    ],
+  });
+}
+
 function ActivityBody(props) {      const active = getUiLocale();
   const activeLive = react.useSyncExternalStore(subscribeUiLocale, getUiLocale, getUiLocale);
   const t = activityText(activeLive);
   const sessionId = String(props?.sessionId ?? "");
   const [snapshot, setSnapshot] = react.useState(null);
   const [view, setView] = react.useState("current");
+  const [tab, setTab] = react.useState("activity");
   const [tick, setTick] = react.useState(0);
   // 「模型收到的」一页：正文按需取，不跟着 2 秒快照走。
   const [payload, setPayload] = react.useState(null);
   const [payloadMode, setPayloadMode] = react.useState("tokens");
   const [payloadOpen, setPayloadOpen] = react.useState(-1);
 
-  // 只在面板可见时轮询；不可见立即停。
+  // 只在面板可见且停在「动态」页时轮询；切到「本会话」或卸载立即停。
   react.useEffect(() => {
+    if (tab !== "activity") return undefined;
     let alive = true;
     let timer = null;
     const pull = async () => {
@@ -257,7 +610,7 @@ function ActivityBody(props) {      const active = getUiLocale();
       alive = false;
       if (timer !== null) clearTimeout(timer);
     };
-  }, [sessionId]);
+  }, [sessionId, tab]);
 
   const current = snapshot?.current ?? [];
   const record = snapshot?.latest ?? null;
@@ -295,6 +648,23 @@ function ActivityBody(props) {      const active = getUiLocale();
   };
 
   const state = current.length > 0 ? "run" : record ? "done" : "idle";
+  const onSelectTab = (next) => {
+    setTab(next);
+    if (next === "activity") setView("current");
+  };
+  const switchBar = () => react_jsx_runtime.jsx(ActivitySwitchBar, {
+    tab,
+    onSelectTab,
+    t,
+    onOpenSettings: props?.onOpenSettings,
+  });
+
+  if (tab === "session") {
+    return react_jsx_runtime.jsxs("div", {
+      className: "dsfs-act",
+      children: [switchBar(), react_jsx_runtime.jsx(SessionPolicyView, { sessionId, t })],
+    });
+  }
 
   if (view === "payload") {
     // 「模型收到的」：记录卡上那个「37 条只进了 10 条」点进来就是这里。
@@ -570,6 +940,7 @@ function ActivityBody(props) {      const active = getUiLocale();
   return react_jsx_runtime.jsxs("div", {
     className: "dsfs-act",
     children: [
+      switchBar(),
       react_jsx_runtime.jsx("div", {
         className: "dsfs-act-scroll",
         children: [

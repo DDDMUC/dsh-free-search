@@ -157,6 +157,18 @@ promptToolsLang: ""          # the language of the tool lines, zh or en; empty f
 promptToolsLang: ""          # 工具段那句话的语言，zh 或 en；留空跟随 promptLanguage
 disabledTools: []           # 关掉的工具不再注册（例如 [domain_search]），schema 一并从上下文消失
 toolbox: false              # true = 长尾工具收进一个 extra_search 工具（volatile：保存后即时重注册，无需重启插件）
+sessionEnginePolicy:        # #248：会话/来源级引擎硬排除（volatile，保存即生效）
+  scheduled:
+    disabledEngines: []     # 定时调度（source.kind=schedule）轮次默认排除的引擎，如 [yuanbao]；随后由人类发言的轮次不受影响
+  rules:                    # 每条规则里非空字段取 AND；三项全空的规则不匹配；条件匹配时可与 scheduled 同时叠加
+    - enabled: true
+      sessionId: ""         # 精确匹配会话 id（留空不限）
+      cwd: ""               # 匹配工作区路径（Windows 下忽略大小写与斜杠方向差异）
+      agentPreset: ""       # 匹配会话 header 的 agentPreset（留空不限）
+      disabledEngines: []   # 该规则命中的会话要排除的引擎（如 [yuanbao]）
+# 硬排除含义：不发起请求、不设冷却、不计费、回退/补跑不捡回，显式点名 engine=yuanbao 也跳过；
+# 缓存 key 含生效禁用集合，定时会话不会命中交互会话用元宝写下的缓存。
+# 右侧栏 Free Search 面板「本会话」页还可按 sessionId 设置内存级临时排除（重启失效，只加不减）。
 bingMarket: zh-CN           # Bing 市场；留空 = 自动（不发送 mkt）
 fetchProviderTakeover: true # false = 保留你显式 pin 的 fetchProvider: http
 fetchProviderForce: false # true = 连 DSH 搜索开关写进来的 deepseek-fetch-api 也接管（#142）

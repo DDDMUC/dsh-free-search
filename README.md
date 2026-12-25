@@ -24,6 +24,7 @@
 - **自动回退与冷却**：搜索失败会按失败类别（quota / auth / bot-wall / transient / invalid-response）分类，自动换下一个引擎并做进程内冷却；支持 `fallbackOn` 控制。
 - **工具**：核心 `web_search` / `web_fetch`，插件提供 `advanced_search`、`multi_search`、`research`、`cache_search`、`file_search`（本地文本文件只读搜索）、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`weather`、`free_search_test`、`parallel_fetch`。
 - **工具箱模式（toolbox）**：打开后长尾工具（weather、video_search、domain_search、multi_search、research、cache_search、file_search、platform_search、free_search_test、scholar_fulltext、scholar_citations）不再各自向模型声明 schema，改由一个 `extra_search({ mode, args })` 工具到达；调用仍由被映射工具自己的定义执行，行为不变。`advanced_search` 保持独立工具。详见 [docs/tools.md](./docs/tools.md)。
+- **会话与来源级引擎排除（`sessionEnginePolicy`）**：按定时调度来源（`schedule`）或 `sessionId` / 工作区 `cwd` / `agentPreset` 规则硬排除指定引擎——发起请求前直接跳过（不请求、不冷却、不计费，回退链也不会捡回，显式点名同样跳过）。全局规则在设置页「搜索行为 → 按定时/会话排除引擎」保存后即时生效；右侧栏 `Free Search` 面板顶部可切换「搜索动态」与「搜索设置」，查看当前会话识别来源、命中规则、最终排除项，并设置仅对当前会话生效的临时排除（重启失效）。
 - **学术检索**：`domain_search engine=scholar` 跨源聚合（OpenAlex / Crossref / arXiv / Semantic Scholar / PubMed / Europe PMC / OpenAIRE / DOAJ / ChinaXiv 等）、OA 全文提取、参考文献与被引关系。详见 [docs/academic.md](./docs/academic.md)。
 - **抓取质量链**：直连 → 浏览器 → Exa Firecrawl Crawl4AI → 可选 DeepSeek 兼容端点；`web_fetch` 支持 SSRF 校验、代理与 PDF。Parallel 兜底默认 `off`，可选 `ask` 模式（失败后由模型询问用户，同意才发送 URL）。
 - **网页设置页**：引擎切换、API key、多 key、白名单/回退顺序、语言池、安全搜索、提示词四段分页、扩展安装/卸载、诊断与升级。
@@ -126,7 +127,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 - 初装默认优先免 key 引擎，无需任何 API key 即可搜索。
 - 需要付费/模型内置引擎时在设置页填 key 或写入凭据中心 `~/.dsh/.credentials.yaml`；凭据优先级：凭据中心 > 设置页 > 环境变量。
 - 修改 `web-search-free` 的配置请优先用设置页或 `/free-search-engine`，避免手改 YAML 出错。
-- 测试：`npm test`（184 scripts, 2492 checks，并行运行）；`npm run test:e2e`（Playwright 离线浏览器 E2E）。
+- 测试：`npm test`（185 scripts, 2515 checks，并行运行）；`npm run test:e2e`（Playwright 离线浏览器 E2E）。
 - 问题反馈：设置页底部「导出诊断」会下载已脱敏的诊断文本（隐藏本机路径、不含 API key），提交 issue 时请附上。
 - 源码：`src/client/`、`src/server/` 经 `npm run build` 生成 `lib/client.js`、`lib/index.js`。
 
@@ -141,6 +142,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 - **Automatic fallback and cooldown**: failures are classified (quota / auth / bot-wall / transient / invalid-response), fallback moves to the next engine and cools failing engines per process; configurable with `fallbackOn`.
 - **Tools**: core `web_search` / `web_fetch`; plugin tools `advanced_search`, `multi_search`, `research`, `cache_search`, `file_search` (read-only local text file search), `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `weather`, `free_search_test`, `parallel_fetch`.
 - **One-Tool Toolbox (`toolbox`)**: with the option on, the long-tail tools (weather, video_search, domain_search, multi_search, research, cache_search, file_search, platform_search, free_search_test, scholar_fulltext, scholar_citations) no longer declare their schemas to the model one by one; a single `extra_search({ mode, args })` tool reaches them, and each call still runs the mapped tool's own definition, so behaviour is unchanged. `advanced_search` stays a top-level tool (see [docs/tools.md](./docs/tools.md), Chinese).
+- **Per-session / source engine exclusion (`sessionEnginePolicy`)**: hard-excludes engines for scheduled turns (`schedule` source) or rules matching `sessionId` / workspace `cwd` / `agentPreset` before any request — never called, cooled down, billed or used as fallback, even when named explicitly. Edit persistent rules under Settings → Behavior → Exclude engines by schedule or session (`.volatile()`, applies immediately). In the right sidebar `Free Search` panel, switch between "Search activity" and "Search settings" to inspect detected source, matched rules and final exclusions, and apply temporary manual exclusions scoped to that session only (reset on restart).
 - **Academic search**: `domain_search engine=scholar` aggregates OpenAlex / Crossref / arXiv / Semantic Scholar / PubMed / Europe PMC / OpenAIRE / DOAJ / ChinaXiv; `scholar_fulltext` and `scholar_citations` cover open-access full text and citation graphs (see [docs/academic.md](./docs/academic.md), Chinese).
 - **Fetch quality chain**: direct → browser → Exa/Firecrawl/Crawl4AI → optional DeepSeek-compatible endpoint. `web_fetch` includes SSRF protection, proxy support and PDF handling. The Parallel fallback is `off` by default; optional `ask` mode asks the user after a failed fetch before sending the URL.
 - **Web settings**: engine switching, API keys, multi-key, allowlist/fallback order, language pools, safe search, paged prompt editing, extension install/uninstall, diagnostics and upgrade.
@@ -243,7 +245,7 @@ A missing key for one extension only fails that engine. Model-built-in search ex
 - First install uses keyless engines; no API key is required to search.
 - Credential priority: credentials center (`~/.dsh/.credentials.yaml`) > settings page > environment variables.
 - Prefer the settings page or `/free-search-engine` over editing YAML by hand.
-- Tests: `npm test` (184 scripts, 2492 checks, parallel runner); `npm run test:e2e` (offline Playwright browser E2E).
+- Tests: `npm test` (185 scripts, 2515 checks, parallel runner); `npm run test:e2e` (offline Playwright browser E2E).
 - Bug reports: the settings page footer's "Export diagnostics" downloads a redacted report (local paths hidden, no API keys); please attach it to issues.
 - Sources: `src/client/` and `src/server/` build `lib/client.js` and `lib/index.js` via `npm run build`.
 

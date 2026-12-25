@@ -190,7 +190,7 @@ function bridgeAuthRejection(request, connection) {
   }
 }
 
-function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfig = () => ({}), doctor = async () => "", connection = () => undefined, extensions = {}) {
+function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfig = () => ({}), doctor = async () => "", connection = () => undefined, extensions = {}, sessionPolicy = {}) {
   const allowlisted = () =>
     settings
       .describe({ redactSecrets: true })
@@ -817,6 +817,29 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
         const body = await readJsonBody(req);
         activityClear(body?.sessionId ?? "");
         writeJson(res, 200, { ok: true, value: { cleared: true } });
+      },
+    },
+    // #248：右栏「本会话」页查询会话来源/命中规则与读写内存级临时排除。
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/session-policy`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        const body = (await readJsonBody(req)) ?? {};
+        writeJson(res, 200, typeof sessionPolicy.query === "function" ? sessionPolicy.query(body) : { ok: false, code: "session-policy-unavailable", message: "session policy is not wired" });
+      },
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/session-policy-set`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        const body = await readJsonBody(req);
+        if (body === undefined) {
+          writeJson(res, 400, { ok: false, code: "session-policy-rejected", message: "malformed JSON body" });
+          return;
+        }
+        writeJson(res, 200, typeof sessionPolicy.set === "function" ? sessionPolicy.set(body) : { ok: false, code: "session-policy-unavailable", message: "session policy is not wired" });
       },
     },
     // 扩展包：列表 / 安装 / 进度。安装会执行 pnpm，所以包名只认服务端白名单。

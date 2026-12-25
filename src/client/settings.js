@@ -4,7 +4,7 @@ import { tt, savedUiLang, sidebarEntryController, slashCommandsController, activ
 import { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails } from "./copy.js";
 import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
 import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
-import { recentPositionEdits, ENGINES, engineLabel, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
+import { recentPositionEdits, ENGINES, engineLabel, engineShortName, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
 import { Dropdown, HintCard } from "./components.js";
 import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSearchBudgetMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
 
@@ -29,6 +29,33 @@ function FreeSearchPage() {
   });
 }
 
+
+// #248：会话级排除配置的状态归一化。加载与保存共用同一套字段形状，
+// 配合 baselineOps 的 JSON.stringify 比较，未改动时不会多发 mutate。
+// jsx 接非数组 children、jsxs 接数组 children 且不往 config 里塞 key（key 走第三参），
+// 避免 React 开发模式报「缺 key / key spread / static children」警告。
+const sessionPolicyEl = (type, props = {}, key) => {
+  const { key: ownKey, ...rest } = props;
+  const k = key !== undefined ? key : ownKey;
+  return Array.isArray(rest.children) ? react_jsx_runtime.jsxs(type, rest, k) : react_jsx_runtime.jsx(type, rest, k);
+};
+
+function normalizeSessionPolicyState(value) {
+  const cleanIds = (list) => Array.isArray(list)
+    ? [...new Set(list.map((id) => String(id ?? "").trim()).filter((id) => isPlausibleEngineId(id)))]
+    : [];
+  const rawScheduled = value?.scheduled;
+  const scheduledDisabled = cleanIds(Array.isArray(rawScheduled) ? rawScheduled : rawScheduled?.disabledEngines);
+  const rawRules = Array.isArray(value?.rules) ? value.rules : [];
+  const rules = rawRules.slice(0, 200).filter((r) => r !== null && typeof r === "object").map((r) => ({
+    enabled: r.enabled !== false,
+    sessionId: String(r.sessionId ?? "").trim(),
+    cwd: String(r.cwd ?? "").trim(),
+    agentPreset: String(r.agentPreset ?? "").trim(),
+    disabledEngines: cleanIds(r.disabledEngines),
+  }));
+  return { scheduledDisabled, rules };
+}
 
 function FreeSearchSummary() {
   const active = react.useSyncExternalStore(subscribeUiLocale, getUiLocale, getUiLocale);
@@ -105,6 +132,8 @@ function FreeSearchCard(props) {
   const [enPool, setEnPool] = react.useState(DEFAULT_EN_POOL);
   const [fallbackOn, setFallbackOn] = react.useState(FAILURE_CLASSES.map((cls) => cls.id));
   const [blockedDomains, setBlockedDomains] = react.useState("");
+  const [sessionScheduledDisabled, setSessionScheduledDisabled] = react.useState([]);
+  const [sessionPolicyRules, setSessionPolicyRules] = react.useState([]);
   const [safeSearch, setSafeSearch] = react.useState("off");
   const [bingMarket, setBingMarket] = react.useState("zh-CN");
   const [fetchProviderTakeover, setFetchProviderTakeover] = react.useState(true);
@@ -607,6 +636,9 @@ function FreeSearchCard(props) {
           setFallbackOn(normalizeFallbackOn(v.fallbackOn));
   // 黑名单以文本形式回显（一行一个）；配置里存的是数组
   setBlockedDomains((Array.isArray(v.blockedDomains) ? v.blockedDomains : []).join("\n"));
+          const policyState = normalizeSessionPolicyState(v.sessionEnginePolicy);
+          setSessionScheduledDisabled(policyState.scheduledDisabled);
+          setSessionPolicyRules(policyState.rules);
           setSafeSearch(v.safeSearch === "strict" || v.safeSearch === "moderate" ? v.safeSearch : "off");
           setBingMarket(v.bingMarket === undefined ? "zh-CN" : v.bingMarket);
           setFetchProviderTakeover(v.fetchProviderTakeover !== false);
@@ -997,6 +1029,20 @@ function FreeSearchCard(props) {
     ops.push({ op: "set", path: ["fallbackOn"], value: normalizeFallbackOn(fallbackOn) });
     ops.push({ op: "set", path: ["quotaKeyFailover"], value: quotaKeyFailover !== false });
     ops.push({ op: "set", path: ["blockedDomains"], value: parseBlockedDomains(blockedDomains).domains });
+    ops.push({
+      op: "set",
+      path: ["sessionEnginePolicy"],
+      value: {
+        scheduled: { disabledEngines: [...sessionScheduledDisabled] },
+        rules: sessionPolicyRules.map((rule) => ({
+          enabled: rule.enabled !== false,
+          sessionId: String(rule.sessionId ?? "").trim(),
+          cwd: String(rule.cwd ?? "").trim(),
+          agentPreset: String(rule.agentPreset ?? "").trim(),
+          disabledEngines: [...rule.disabledEngines],
+        })),
+      },
+    });
     ops.push({ op: "set", path: ["uiLang"], value: uiLang });
     ops.push({ op: "set", path: ["promptStatePages"], value: promptStatePages });
     ops.push({ op: "set", path: ["promptStateIndex"], value: Math.max(0, Math.min(promptStateIndex, PROMPT_PAGE_COUNT - 1 + promptStatePages.length)) });
@@ -2155,19 +2201,7 @@ function FreeSearchCard(props) {
   // 胶囊里只放短名：完整名字带 "· HTML" / "(FREE)" 之类，挤不下。
   // 同一品牌有多个引擎（DuckDuckGo HTML/Lite、Zhihu 全网/站内）时保留区分后缀，
   // 否则两个胶囊会显示成同一个名字，用户分不清哪个是哪个。
-  const engineShortName = (engine, active) => {
-    const full = String(engineLabel(engine, active));
-    const parts = full.split(" · ");
-    const head = parts[0].split(" (")[0];
-    if (parts.length < 2) return head;
-    const suffix = parts.slice(1).join(" · ").split(" (")[0];
-    const headCount = engineCatalog().filter((item) => {
-      const other = String(engineLabel(item, active));
-      return other.split(" · ")[0].split(" (")[0] === head;
-    }).length;
-    if (headCount <= 1) return head;
-    return /[\u3400-\u9fff]/.test(suffix) ? suffix : `${head} ${suffix}`;
-  };
+  // engineShortName 来自 catalog.js（右栏引擎芯片与这里共用同一短名规则）。
 
 
 
@@ -2991,6 +3025,157 @@ react_jsx_runtime.jsxs("div", {
                   }),
                 ],
               }),
+              // #248：按定时来源 / sessionId / cwd / agentPreset 硬排除引擎（会话级，不改全局池）。
+              (() => {
+                const h = sessionPolicyEl;
+                const hs = sessionPolicyEl;
+                const baseOptions = catalog.filter((item) => item.id !== "auto" && item.id !== "multi");
+                const markDirty = () => { setDirty(true); setFailed(false); setSaveError(""); };
+                const toggleScheduled = (id, checked) => {
+                  setSessionScheduledDisabled((prev) => checked
+                    ? [...new Set([...prev, id])]
+                    : prev.filter((item) => item !== id));
+                  markDirty();
+                };
+                const updateRule = (index, patch) => {
+                  setSessionPolicyRules((prev) => prev.map((rule, i) => (i === index ? { ...rule, ...patch } : rule)));
+                  markDirty();
+                };
+                const removeRule = (index) => {
+                  setSessionPolicyRules((prev) => prev.filter((_, i) => i !== index));
+                  markDirty();
+                };
+                const addRule = () => {
+                  setSessionPolicyRules((prev) => [...prev, { enabled: true, sessionId: "", cwd: "", agentPreset: "", disabledEngines: [] }]);
+                  markDirty();
+                };
+                const renderEngineChips = (selected, onToggle, extraSelected = []) => {
+                  const chosen = new Set([...selected, ...extraSelected]);
+                  const options = baseOptions.filter((item) => !engineDisabled(item.id) || chosen.has(item.id));
+                  return h("div", {
+                    className: "dshfs-toggles",
+                    children: options.map((engine) => {
+                      const checked = selected.includes(engine.id);
+                      return h("label", {
+                        className: "dshfs-platform",
+                        key: engine.id,
+                        children: [
+                          h("input", {
+                            type: "checkbox",
+                            checked,
+                            disabled: !ready || saving,
+                            onChange: (e) => onToggle(engine.id, e.target.checked),
+                          }),
+                          h("span", { children: labelOf(engine) || engine.id }),
+                        ],
+                      });
+                    }),
+                  });
+                };
+                return hs("div", {
+                  className: "dshfs-field",
+                  id: "dshfs-session-policy",
+                  children: [
+                    h("div", { className: "dshfs-label", children: t.sessionPolicyLabel }),
+                    h("p", { className: "dshfs-hint", children: t.sessionPolicyHint }),
+                    hs("div", {
+                      className: "dshfs-sessionPolicyBlock",
+                      children: [
+                        h("div", { className: "dshfs-sessionPolicySubLabel", children: t.sessionScheduledLabel }),
+                        h("p", { className: "dshfs-hint", children: t.sessionScheduledHint }),
+                        renderEngineChips(sessionScheduledDisabled, toggleScheduled),
+                      ],
+                    }),
+                    hs("div", {
+                      className: "dshfs-sessionPolicyBlock",
+                      children: [
+                        h("div", { className: "dshfs-sessionPolicySubLabel", children: t.sessionRulesLabel }),
+                        h("p", { className: "dshfs-hint", children: t.sessionRulesHint }),
+                        ...sessionPolicyRules.map((rule, index) => hs("div", {
+                          className: "dshfs-sessionRule",
+                          "data-session-rule": String(index),
+                          children: [
+                            hs("div", {
+                              className: "dshfs-sessionRuleHead",
+                              children: [
+                                hs("label", {
+                                  className: "dshfs-check",
+                                  children: [
+                                    h("input", {
+                                      type: "checkbox",
+                                      checked: rule.enabled !== false,
+                                      disabled: !ready || saving,
+                                      onChange: (e) => updateRule(index, { enabled: e.target.checked }),
+                                    }),
+                                    h("span", { children: t.sessionRuleEnabled }),
+                                  ],
+                                }),
+                                h("button", {
+                                  type: "button",
+                                  className: "dshfs-btn dshfs-extRemoveBtn",
+                                  disabled: !ready || saving,
+                                  onClick: () => removeRule(index),
+                                  children: t.poolRemove,
+                                }),
+                              ],
+                            }),
+                            hs("div", {
+                              className: "dshfs-sessionRuleGrid",
+                              children: [
+                                h("input", {
+                                  type: "text",
+                                  className: "dshfs-input",
+                                  value: rule.sessionId,
+                                  placeholder: t.sessionRuleSessionId,
+                                  "aria-label": t.sessionRuleSessionId,
+                                  disabled: !ready || saving,
+                                  onChange: (e) => updateRule(index, { sessionId: e.target.value }),
+                                }),
+                                h("input", {
+                                  type: "text",
+                                  className: "dshfs-input",
+                                  value: rule.cwd,
+                                  placeholder: t.sessionRuleCwd,
+                                  "aria-label": t.sessionRuleCwd,
+                                  disabled: !ready || saving,
+                                  onChange: (e) => updateRule(index, { cwd: e.target.value }),
+                                }),
+                                h("input", {
+                                  type: "text",
+                                  className: "dshfs-input",
+                                  value: rule.agentPreset,
+                                  placeholder: t.sessionRulePreset,
+                                  "aria-label": t.sessionRulePreset,
+                                  disabled: !ready || saving,
+                                  onChange: (e) => updateRule(index, { agentPreset: e.target.value }),
+                                }),
+                              ],
+                            }),
+                            h("div", { className: "dshfs-sessionPolicySubLabel", children: t.sessionRuleEngines }),
+                            renderEngineChips(rule.disabledEngines, (engineId, checked) => {
+                              updateRule(index, {
+                                disabledEngines: checked
+                                  ? [...new Set([...rule.disabledEngines, engineId])]
+                                  : rule.disabledEngines.filter((item) => item !== engineId),
+                              });
+                            }, rule.disabledEngines),
+                          ],
+                        }, "rule-" + index)),
+                        h("div", {
+                          className: "dshfs-sessionRuleAddRow",
+                          children: h("button", {
+                            type: "button",
+                            className: "dshfs-btn",
+                            disabled: !ready || saving || sessionPolicyRules.length >= 200,
+                            onClick: addRule,
+                            children: t.sessionRuleAdd,
+                          }),
+                        }),
+                      ],
+                    }),
+                  ],
+                });
+              })(),
               // 三个全局开关是一组，同处一行；窄屏由 CSS 自动换行。
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",

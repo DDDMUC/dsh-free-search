@@ -180,7 +180,15 @@ function apply(ctx) {
     const bodyDispose = ctx.slots.inject("sidebar.right.pane.tab", () =>
       ctx.slots.register(
         { name: "sidebar.right.pane.tab", key: ACTIVITY_TAB_ID },
-        ActivityBody
+        (slotProps) =>
+          react_jsx_runtime.jsx(ActivityBody, {
+            sessionId: slotProps?.sessionId,
+            onOpenSettings: () => {
+              try {
+                ctx.get("layout")?.selectPanel?.("dsh-free-search");
+              } catch {}
+            },
+          })
       )
     );
     const titleDispose = ctx.slots.inject("sidebar.right.pane.tab.title", () =>

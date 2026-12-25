@@ -38,6 +38,7 @@
     searchBudgetMs: 30000,
     toolbox: false,
     disabledTools: [],
+    sessionEnginePolicy: { scheduled: { disabledEngines: [] }, rules: [] },
   });
   const defaultExtensions = () => ({
     installed: [],
@@ -59,6 +60,8 @@
     extensions: defaultExtensions(),
     requests: [],
     mutations: [],
+    sessionPolicySets: [],
+    sessionManualById: {},
     slots: [],
     localeListeners: new Set(),
     localeEventListeners: new Set(),
@@ -160,7 +163,35 @@
       return jsonResponse({ ok: true, value: { stage: "resolving", imported: 0, message: "" } });
     }
     if (endpoint === "activity" || endpoint === "activity-payload" || endpoint === "activity-clear") {
-      return jsonResponse({ ok: true, value: { entries: [], runs: [], latest: null, stats: { total: 0 } } });
+      return jsonResponse({ ok: true, value: { entries: [], runs: [], latest: null, stats: { total: 0 }, latest: null, current: [], history: [] } });
+    }
+    if (endpoint === "session-policy" || endpoint === "session-policy-set") {
+      const sid = String(body?.sessionId ?? "");
+      if (endpoint === "session-policy-set") {
+        state.sessionPolicySets.push(clone(body));
+        state.sessionManualById[sid] = Array.isArray(body?.disabledEngines) ? body.disabledEngines.slice() : [];
+      }
+      const manual = state.sessionManualById[sid] ?? [];
+      const policyList = sid === "e2e-sched-1"
+        ? (state.config.sessionEnginePolicy?.scheduled?.disabledEngines ?? [])
+        : [];
+      const all = [...new Set([...policyList, ...manual])];
+      return jsonResponse({
+        ok: true,
+        value: {
+          sessionId: sid,
+          sourceKind: sid === "e2e-sched-1" ? "schedule" : "user",
+          cwd: "E:/workspace/kb",
+          agentPreset: "research",
+          origin: "",
+          policyDisabled: policyList,
+          manualDisabled: manual,
+          disabledEngines: all,
+          scheduledApplied: sid === "e2e-sched-1" && policyList.length > 0,
+          matchedRules: [],
+          candidateEngines: ["yuanbao", "bing", "tavily"],
+        },
+      });
     }
     if (endpoint === "check-update") return jsonResponse({ ok: false, message: "offline" });
     if (endpoint === "doctor") return jsonResponse({ ok: true, value: { text: `dsh-free-search ${PACKAGE_VERSION}\nnode 22.0.0` } });
@@ -347,9 +378,34 @@
     return true;
   }
 
+  async function mountRightbar(options = {}) {
+    const sessionId = options.sessionId ?? "e2e-sched-1";
+    state.snapshot = { active: options.locale ?? "zh", locales: [], revision: state.snapshot.revision + 1 };
+    const mod = await ensureClient();
+    if (!state.applied) {
+      state.ctx = makeCtx();
+      mod.apply(state.ctx);
+      state.applied = true;
+    }
+    const app = document.getElementById("app");
+    app.innerHTML = '<div id="rightbar-root"><div id="rightbar-title"></div><div id="rightbar-body"></div></div>';
+    const React = window.__E2E_VENDOR__.react;
+    const ReactDOMClient = window.__E2E_VENDOR__.react_dom_client;
+    const titleEntry = slot("sidebar.right.pane.tab.title");
+    const bodyEntry = slot("sidebar.right.pane.tab");
+    if (!titleEntry || !bodyEntry) throw new Error("right sidebar slots were not registered");
+    const titleRoot = ReactDOMClient.createRoot(document.getElementById("rightbar-title"));
+    const bodyRoot = ReactDOMClient.createRoot(document.getElementById("rightbar-body"));
+    titleRoot.render(React.createElement(titleEntry.component, {}));
+    bodyRoot.render(React.createElement(bodyEntry.component, { sessionId }));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return true;
+  }
+
   window.__E2E__ = {
     state,
     mount,
+    mountRightbar,
     setLocale,
     reloadClient,
     slot,

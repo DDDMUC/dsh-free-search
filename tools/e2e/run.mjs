@@ -272,6 +272,98 @@ try {
     await page.close();
   });
 
+  await scenario("session exclusion settings render, add rules and persist via volatile mutate", async () => {
+    const page = await newPage();
+    await page.evaluate(() => window.__E2E__.mount({
+      mode: "standalone",
+      locale: "zh",
+      config: {
+        allowedEngines: ["yuanbao", "bing", "tavily", "ddg"],
+        chainEnabled: ["yuanbao", "bing", "tavily", "ddg"],
+        sessionEnginePolicy: { scheduled: { disabledEngines: [] }, rules: [] },
+      },
+    }));
+    await page.waitForSelector("#dshfs-session-policy", { timeout: 15000 });
+    const initialText = await page.locator("#dshfs-session-policy").innerText();
+    assert.match(initialText, /按定时\/会话排除引擎/);
+    assert.match(initialText, /定时任务默认排除/);
+    assert.doesNotMatch(initialText, /undefined/);
+
+    // 勾上定时排除里的 yuanbao 芯片
+    const yuanbaoLabel = page.locator("#dshfs-session-policy .dshfs-toggles label").filter({ hasText: /元宝|yuanbao/i }).first();
+    await yuanbaoLabel.locator('input[type="checkbox"]').check();
+    await page.locator("#dshfs-session-policy button").filter({ hasText: /^添加规则$/ }).click();
+    await page.waitForSelector('[data-session-rule="0"]', { timeout: 5000 });
+    await page.locator('[data-session-rule="0"] input[type="text"]').nth(1).fill("E:/kb/投研");
+    await page.locator('[data-session-rule="0"] input[type="text"]').nth(2).fill("analyst");
+
+    await page.evaluate(() => window.__E2E__.setLocale("en"));
+    await page.waitForFunction(() => document.querySelector("#dshfs-session-policy")?.innerText.includes("Add rule"), null, { timeout: 5000 });
+    await page.evaluate(() => window.__E2E__.setLocale("ru"));
+    await page.waitForFunction(() => document.querySelector("#dshfs-session-policy")?.innerText.includes("Добавить правило"), null, { timeout: 5000 });
+
+    // 切回中文并保存
+    await page.evaluate(() => window.__E2E__.setLocale("zh"));
+    await page.waitForFunction(() => document.querySelector("#dshfs-session-policy")?.innerText.includes("添加规则"), null, { timeout: 5000 });
+    await page.waitForFunction(() => {
+      const buttons = [...document.querySelectorAll("button")];
+      const target = buttons.find((b) => b.textContent.trim() === "保存");
+      return target && !target.disabled;
+    }, null, { timeout: 10000 });
+    await page.locator("button").filter({ hasText: /^保存$/ }).last().click();
+    await page.waitForFunction(() => window.__E2E_STATE__.mutations.length > 0, null, { timeout: 10000 });
+    const saved = await page.evaluate(() => window.__E2E_STATE__.config.sessionEnginePolicy);
+    assert.ok(saved.scheduled.disabledEngines.includes("yuanbao"), `yuanbao saved in scheduled exclusions: ${JSON.stringify(saved)}`);
+    assert.equal(saved.rules.length, 1);
+    assert.equal(saved.rules[0].cwd, "E:/kb/投研");
+    assert.equal(saved.rules[0].agentPreset, "analyst");
+    await page.close();
+  });
+
+  await scenario("right sidebar Free Search panel switches between activity and session policy", async () => {
+    const page = await newPage();
+    await page.evaluate(() => {
+      window.__E2E__.state.config.sessionEnginePolicy = { scheduled: { disabledEngines: ["yuanbao"] }, rules: [] };
+      return window.__E2E__.mountRightbar({ sessionId: "e2e-sched-1", locale: "zh" });
+    });
+    const titleText = await page.locator("#rightbar-title").innerText();
+    assert.equal(titleText.trim(), "Free Search");
+    await page.waitForSelector(".dsfs-act-topbar", { timeout: 10000 });
+    assert.match(await page.locator(".dsfs-act").innerText(), /动态/);
+
+    // 默认停在「搜索动态」（非空白），顶部按钮中文下外层面板也是 Free Search 标题
+    await page.locator(".dsfs-act-topbar button").filter({ hasText: /^搜索设置$/ }).click();
+    await page.waitForFunction(() => window.__E2E__.endpoints().includes("session-policy"), null, { timeout: 10000 });
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".dsfs-act");
+      return el && el.innerText.includes("定时调度") && el.innerText.includes("当前会话");
+    }, null, { timeout: 10000 });
+    const sessionText = await page.locator(".dsfs-act").innerText();
+    assert.doesNotMatch(sessionText, /undefined/);
+
+    // 手动勾选排除 bing（yuanbao 已被规则排除，芯片锁定）
+    const yuanbaoChip = page.locator('button.dsfs-sp-chip[data-engine="yuanbao"]');
+    const bingChip = page.locator('button.dsfs-sp-chip[data-engine="bing"]');
+    assert.equal(await yuanbaoChip.getAttribute("aria-checked"), "true");
+    assert.equal(await yuanbaoChip.isDisabled(), true);
+    await bingChip.click();
+    await page.waitForFunction(() => window.__E2E_STATE__.sessionPolicySets.length > 0, null, { timeout: 10000 });
+    const sent = await page.evaluate(() => window.__E2E_STATE__.sessionPolicySets.at(-1));
+    assert.equal(sent.sessionId, "e2e-sched-1");
+    assert.ok(sent.disabledEngines.includes("bing"));
+    await page.waitForFunction(() => document.querySelector('button.dsfs-sp-chip[data-engine="bing"]')?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
+    await page.locator(".dsfs-sp-actions button").filter({ hasText: /^全不选$/ }).click();
+    await page.waitForFunction(() => document.querySelector('button.dsfs-sp-chip[data-engine="bing"]')?.getAttribute("aria-checked") === "false", null, { timeout: 5000 });
+
+    const settingsHref = await page.locator(".dsfs-act-settingsLink").getAttribute("href");
+    assert.equal(settingsHref, "#/panel/dsh-free-search/behavior");
+
+    // 切回搜索动态
+    await page.locator(".dsfs-act-topbar button").filter({ hasText: /^搜索动态$/ }).click();
+    await page.waitForFunction(() => document.querySelector('.dsfs-act-topbar button[aria-pressed="true"]')?.textContent.trim() === "搜索动态", null, { timeout: 5000 });
+    await page.close();
+  });
+
   await scenario("hot reload reuses the injected style tag", async () => {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));

@@ -195,10 +195,10 @@ check("the panel polls only while mounted and stops on unmount", () => {
   assert.match(clientSrc, /if \(timer !== null\) clearTimeout\(timer\)/);
 });
 
-check("both UI languages exist", () => {
+check("right sidebar tab title is Free Search in zh and en (untranslated)", () => {
   const labels = clientSrc.slice(clientSrc.indexOf("const ACTIVITY_LABELS"));
-  assert.ok(labels.includes("搜索动态"));
-  assert.ok(labels.includes("Search activity"));
+  assert.ok(labels.includes('zh: { title: "Free Search"'), "zh title must be Free Search");
+  assert.ok(labels.includes('en: { title: "Free Search"'), "en title must be Free Search");
 });
 
 check("the history is grouped by turn with a visible divider", () => {

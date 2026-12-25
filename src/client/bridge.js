@@ -153,6 +153,17 @@ async function bridgeActivityClear(sessionId = "") {      const response = await
   return response.json();
 }
 
+// #248：右栏「本会话」页：当前会话来源、命中规则、排除引擎与本会话手动覆盖。
+async function bridgeSessionPolicy(sessionId = "") {
+  const response = await bridgeRead("session-policy", JSON.stringify({ sessionId }));
+  return readBridgeJson(response, "session-policy");
+}
+
+async function bridgeSessionPolicySet(sessionId = "", disabledEngines = []) {
+  const response = await bridgeRead("session-policy-set", JSON.stringify({ sessionId, disabledEngines }));
+  return readBridgeJson(response, "session-policy-set");
+}
+
 // 扩展包：列表 / 安装 / 进度。安装可能跑一两分钟，所以请求本身不带超时，
 // 由进度轮询告诉用户走到哪一步了。
 //
@@ -211,4 +222,4 @@ async function bridgeExtensionsProgress(packageName) {
 }
 
 
-export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };
+export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };
