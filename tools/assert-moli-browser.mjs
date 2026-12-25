@@ -311,14 +311,16 @@ try {
     const reportFile = path.join(tmpRoot, "report-timeout.json");
     const started = Date.now();
     const html = await browserDumpDom(fakeMoliPath, FETCH_URL, {
-      timeoutMs: 2000,
+      // 10s 留出本地 Node 子进程冷启动（可能 4s+）时间，确保子进程写入 report 后再触发超时杀树。
+      timeoutMs: 10000,
       backend: "auto",
       spawnChild: makeSpawnChild("hang", reportFile),
     });
     assert.equal(html, null, "timed-out run returns null");
-    assert.ok(Date.now() - started < 10000, "returns promptly after timeout");
+    assert.ok(Date.now() - started < 20000, "returns promptly after timeout");
     const report = JSON.parse(fs.readFileSync(reportFile, "utf8"));
-    assert.equal(await waitPidDead(report.pid, 4000), true, "hanging Moli child is killed");
+    // taskkill 本身也是异步子进程，慢机器上创建它要几秒；给足死亡确认窗口。
+    assert.equal(await waitPidDead(report.pid, 15000), true, "hanging Moli child is killed");
     const taskDir = report.tmp;
     const deadline = Date.now() + 5000;
     while (exists(taskDir) && Date.now() < deadline) await sleep(100);
@@ -345,7 +347,7 @@ try {
     const html = await pending;
     assert.equal(html, null);
     assert.ok(Date.now() - started < 10000, "abort resolves quickly without waiting for outer timeout");
-    assert.equal(await waitPidDead(report.pid, 6000), true, "aborted Moli child is killed");
+    assert.equal(await waitPidDead(report.pid, 15000), true, "aborted Moli child is killed");
   });
 } finally {
   fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

@@ -360,7 +360,8 @@ try {
     assert.ok(trace.quality.reasons.includes("low-relevance"));
   });
 
-  await checkAsync("searchBudgetMs aborts a slow engine and reports a clear timeout", async () => {
+  await checkAsync("per-engine attempt timeout fires early with cooldown when only one engine is configured", async () => {
+    mod.engineCooldowns.clear("slow-probe");
     const budgetHarness = makeHarness({
       provider: "slow-probe",
       cache: false,
@@ -372,8 +373,6 @@ try {
     const slowProvider = budgetHarness.getProvider();
     const started = Date.now();
     let error = null;
-    // AbortSignal.timeout 的定时器不会保住事件循环；测试进程需要自己的 ref 定时器
-    // 撑到预算触发，否则进程会在 Promise 尚未 settle 时直接退出。
     const keepAlive = setTimeout(() => {}, 5000);
     try {
       try {
@@ -386,9 +385,44 @@ try {
     }
     const elapsed = Date.now() - started;
     assert.ok(error, "slow engine must time out");
+    assert.match(error.message, /slow-probe timed out after 0\.5s/);
+    assert.ok(elapsed >= 350, `timed out too early (${elapsed}ms)`);
+    assert.ok(elapsed < 3000, `attempt budget overrun (${elapsed}ms)`);
+    assert.equal(mod.engineCooldowns.isCooling("slow-probe"), true, "attempt timeout records an engine cooldown");
+    mod.engineCooldowns.clear("slow-probe");
+  });
+
+  await checkAsync("searchBudgetMs still reports total budget timeout without engine cooldown when deadline is hit", async () => {
+    mod.engineCooldowns.clear("slow-probe");
+    const budgetHarness = makeHarness({
+      provider: "slow-probe",
+      cache: false,
+      searchBudgetMs: 1000,
+      engineTimeoutMs: 5000,
+      disabledEngines: [...ALL_ENGINES],
+      allowedEngines: ["slow-probe"],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    const slowProvider = budgetHarness.getProvider();
+    const started = Date.now();
+    let error = null;
+    const keepAlive = setTimeout(() => {}, 5000);
+    try {
+      try {
+        await slowProvider.search({ query: "deepseek harness", maxResults: 3 });
+      } catch (caught) {
+        error = caught;
+      }
+    } finally {
+      clearTimeout(keepAlive);
+    }
+    const elapsed = Date.now() - started;
+    assert.ok(error, "engine must time out at budget deadline");
     assert.match(error.message, /search timed out after 1s/);
-    assert.ok(elapsed >= 800, `timed out too early (${elapsed}ms)`);
+    assert.ok(elapsed >= 800, `budget timed out too early (${elapsed}ms)`);
     assert.ok(elapsed < 4000, `budget overrun (${elapsed}ms)`);
+    assert.equal(mod.engineCooldowns.isCooling("slow-probe"), false, "total budget timeout must not cool down the engine");
+    mod.engineCooldowns.clear("slow-probe");
   });
 
   await checkAsync("multi budget aborts outstanding engines and keeps partial results", async () => {

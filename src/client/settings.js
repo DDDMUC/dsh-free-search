@@ -6,7 +6,7 @@ import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
 import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
 import { recentPositionEdits, ENGINES, engineLabel, engineShortName, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
 import { Dropdown, HintCard } from "./components.js";
-import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSearchBudgetMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
+import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSearchBudgetMs, normalizeEngineTimeoutMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
 
 // 配置里超时仍以秒存储（deepResearchTimeoutSec，兼容旧设置），界面统一按分钟展示。
 const timeoutSecToMinutes = (value) => {
@@ -211,6 +211,7 @@ function FreeSearchCard(props) {
   // #69：搜索强度。off = 跟随 provider（默认），fast/balanced = 单引擎，deep = 多引擎。
   const [searchProfile, setSearchProfile] = react.useState("off");
   const [searchBudgetSec, setSearchBudgetSec] = react.useState("0");
+  const [engineTimeoutSec, setEngineTimeoutSec] = react.useState("0");
   const [quotaKeyFailover, setQuotaKeyFailover] = react.useState(true);
   const [failoverSaved, setFailoverSaved] = react.useState(true);
   const [multiMaxEngines, setMultiMaxEngines] = react.useState(0);
@@ -734,6 +735,7 @@ function FreeSearchCard(props) {
           setQuotaKeyFailover(v.quotaKeyFailover !== false);
           setFailoverSaved(v.quotaKeyFailover !== false);
           setSearchBudgetSec(budgetMsToSeconds(v.searchBudgetMs));
+          setEngineTimeoutSec(budgetMsToSeconds(normalizeEngineTimeoutMs(v.engineTimeoutMs)));
           setMultiMaxEngines(v.multiMaxEngines === undefined ? 0 : Math.max(Number(v.multiMaxEngines) ?? 0, 0));
           setMultiMinSources(v.multiMinSources === undefined ? 0 : Math.max(Number(v.multiMinSources) ?? 0, 0));
           setMultiMaxResults(normalizeMultiMaxResults(v.multiMaxResults));
@@ -1147,6 +1149,15 @@ function FreeSearchCard(props) {
         const sec = Number(searchBudgetSec);
         if (!Number.isFinite(sec) || sec <= 0) return 0;
         return normalizeSearchBudgetMs(Math.round(sec * 1000));
+      })(),
+    });
+    ops.push({
+      op: "set",
+      path: ["engineTimeoutMs"],
+      value: (() => {
+        const sec = Number(engineTimeoutSec);
+        if (!Number.isFinite(sec) || sec <= 0) return 0;
+        return normalizeEngineTimeoutMs(Math.round(sec * 1000));
       })(),
     });
     ops.push({ op: "set", path: ["multiMaxEngines"], value: Math.max(Number(multiMaxEngines) ?? 0, 0) });
@@ -3975,6 +3986,34 @@ react_jsx_runtime.jsxs("div", {
                     disabled: !ready || saving,
                     onChange: (e) => {
                       setSearchBudgetSec(e.target.value);
+                      setDirty(true);
+                      setFailed(false);
+                      setSaveError("");
+                    },
+                  }),
+                ],
+              }),
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-field",
+                children: [
+                  react_jsx_runtime.jsx("div", {
+                    className: "dshfs-label",
+                    children: react_jsx_runtime.jsx(HintCard, {
+                      text: t.engineTimeoutMsHint,
+                      children: t.engineTimeoutMs,
+                    }),
+                  }),
+                  react_jsx_runtime.jsx("input", {
+                    className: "dshfs-input dshfs-ttl",
+                    type: "number",
+                    min: 0,
+                    max: 60,
+                    step: 0.5,
+                    "aria-label": t.engineTimeoutMs,
+                    value: engineTimeoutSec,
+                    disabled: !ready || saving,
+                    onChange: (e) => {
+                      setEngineTimeoutSec(e.target.value);
                       setDirty(true);
                       setFailed(false);
                       setSaveError("");

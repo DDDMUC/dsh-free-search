@@ -284,22 +284,24 @@ await check("when the CLI fails and simple also finds nothing, the slim HTML is 
 await check("timeout kills the child, falls back to simple and leaves no process behind", async () => {
   const pidFile = tmpFile("timeout.pid");
   // 给冷启动 node 子进程留足启动与写 pid 文件的余量，避免并行全量测试高负载下 800ms 内就被 SIGKILL 而读不到 pid 文件
-  const { provider, logger } = makeProvider({ timeoutMs: 2500, args: [stubPath, "sleep", "--ms", "10000", "--pid", pidFile] });
+  // 10s 窗口大于本地沙箱/安全软件导致的子进程冷启动开销（实测 1.5–4.5s），避免子进程还没写好 pid 就被杀。
+  const { provider, logger } = makeProvider({ timeoutMs: 10000, args: [stubPath, "sleep", "--ms", "30000", "--pid", pidFile] });
   const started = Date.now();
   const result = await provider.fetch({ url: URL_BASE }, undefined);
-  assert.ok(Date.now() - started < 9000, "timeout should fire near 2500ms");
+  assert.ok(Date.now() - started < 22000, "timeout should fire near 10000ms");
   assert.equal(result.body.kind, "html");
   assert.equal(result.body.content, SIMPLE);
   assert.match(extractLogs(logger)[0], /source=simple/);
   assert.match(extractLogs(logger)[0], /cli=timeout/);
-  const pid = await waitForPidFile(pidFile, 1500);
+  const pid = await waitForPidFile(pidFile, 3000);
   assert.ok(pid > 0, "child pid was recorded");
   assert.ok(await waitForDead(pid), "child is gone after timeout");
 });
 
 await check("abort cancels extraction, kills the child and rejects without residue", async () => {
   const pidFile = tmpFile("abort.pid");
-  const { provider } = makeProvider({ timeoutMs: 10000, args: [stubPath, "sleep", "--ms", "10000", "--pid", pidFile] });
+  // 外层超时必须明显大于 waitForPidFile 的默认等待（10s），避免冷启动慢时被测试自身超时先杀。
+  const { provider } = makeProvider({ timeoutMs: 25000, args: [stubPath, "sleep", "--ms", "25000", "--pid", pidFile] });
   const controller = new AbortController();
   const pending = provider.fetch({ url: URL_BASE }, controller.signal).then(
     (value) => ({ ok: true, value }),
