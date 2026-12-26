@@ -72,7 +72,7 @@ await check("initialize negotiates the protocol and advertises tools", async () 
 await check("tools/list exposes search, advanced, fetch, multi, domain, scholar fulltext, platform, video, cache, file search and weather with JSON Schema", async () => {
   const response = await handler({ jsonrpc: "2.0", id: 1, method: "tools/list" });
   const names = response.result.tools.map((tool) => tool.name);
-  assert.deepEqual(names, ["web_search", "advanced_search", "web_fetch", "multi_search", "domain_search", "scholar_fulltext", "scholar_citations", "weather", "platform_search", "video_search", "research", "cache_search", "file_search", "free_search_test", "doctor"]);
+  assert.deepEqual(names, ["web_search", "advanced_search", "web_fetch", "multi_search", "domain_search", "scholar_fulltext", "scholar_citations", "weather", "platform_search", "video_search", "image_search", "research", "cache_search", "file_search", "free_search_test", "doctor"]);
   const byName = Object.fromEntries(response.result.tools.map((tool) => [tool.name, tool]));
   assert.deepEqual(byName.web_search.inputSchema.required, ["query"]);
   assert.equal(byName.web_search.inputSchema.additionalProperties, false);

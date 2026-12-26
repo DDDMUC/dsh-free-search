@@ -22,13 +22,14 @@ check("unknown or empty promptLanguage falls back to en", () => {
   assert.equal(promptLanguageOf({ promptLanguage: "fr" }), "en");
 });
 
-check("all 13 tools have en and zh descriptions plus params", () => {
+check("all 14 tools have en and zh descriptions plus params", () => {
   assert.deepEqual(TOOL_NAMES.sort(), [
     "advanced_search",
     "cache_search",
     "domain_search",
     "file_search",
     "free_search_test",
+    "image_search",
     "multi_search",
     "parallel_fetch",
     "platform_search",
@@ -93,7 +94,7 @@ check("source files use the shared copy instead of inline strings", () => {
   const res = fs.readFileSync(new URL("lib/research.js", root), "utf8");
   const vert = fs.readFileSync(new URL("lib/vertical.js", root), "utf8");
   // +1 for the extra_search toolbox tool.
-  assert.equal((idx.match(/localizedEffect\(sctx, \{/g) || []).length, 8);
+  assert.equal((idx.match(/localizedEffect\(sctx, \{/g) || []).length, 9);
   assert.equal((res.match(/localizedEffect\(sctx, \{/g) || []).length, 1);
   assert.equal((vert.match(/localizedEffect\(sctx, \{/g) || []).length, 1);
   assert.equal(idx.includes('"Test every configured web search engine'), false);

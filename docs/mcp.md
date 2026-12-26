@@ -24,7 +24,7 @@ Server 不监听端口，协议消息走 stdout，诊断日志走 stderr。
 
 ## 工具
 
-共 15 个工具：
+共 16 个工具：
 
 | 工具 | 作用 |
 |---|---|
@@ -37,6 +37,7 @@ Server 不监听端口，协议消息走 stdout，诊断日志走 stderr。
 | `scholar_citations` | 按 DOI 取参考文献与被引论文 |
 | `platform_search` | GitHub / HN / Reddit / npm / Wikipedia / Bilibili / V2EX / 掘金 / 豆瓣 / Qiita / YouTube / Vimeo / X |
 | `video_search` | Bing Videos / DDG Videos |
+| `image_search` | DeepSeek 图片搜索：以图搜图（URL / 本地文件 / base64，可局部框选）、以文搜图；需 `DEEPSEEK_API_KEY` 或 `DEEPSEEK_TOOLS_API_KEY`，按成功请求计费 |
 | `research` | 轻量多引擎检索 + 抓取 + 证据摘要 |
 | `cache_search` | 检索本地研究缓存 |
 | `file_search` | 在本地目录中只读搜索文本文件（关键词/正则、glob、上下文；不联网） |

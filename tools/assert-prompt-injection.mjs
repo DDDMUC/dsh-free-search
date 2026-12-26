@@ -139,6 +139,7 @@ check("the tools segment only lists the tools that are switched on", () => {
     "file_search",
     "advanced_search",
     "multi_search",
+    "image_search",
     "research",
     "cache_search",
     "domain_search",
@@ -319,7 +320,7 @@ check("an empty page on every segment means no injection, and errors are logged"
 check("tool switches are wired into every registrar", () => {
   assert.deepEqual(normalizeDisabledTools([" domain_search ", "domain_search", "", null]), ["domain_search"]);
   assert.deepEqual(normalizeDisabledTools("nope"), []);
-  assert.equal((index.match(/getEnabled: \(\) => toolEnabled\("/g) || []).length, 7);
+  assert.equal((index.match(/getEnabled: \(\) => toolEnabled\("/g) || []).length, 8);
   const research = fs.readFileSync(new URL("lib/research.js", root), "utf8");
   const vertical = fs.readFileSync(new URL("lib/vertical.js", root), "utf8");
   assert.match(vertical, /getEnabled: \(\) => !isToolDisabled\("domain_search"\)/);

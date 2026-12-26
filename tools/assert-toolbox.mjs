@@ -43,6 +43,7 @@ const MAPPING = {
   video: "video_search",
   domain: "domain_search",
   multi: "multi_search",
+  image: "image_search",
   research: "research",
   cache: "cache_search",
   file: "file_search",
@@ -157,7 +158,7 @@ await check("toolbox prompt drops the hidden tool lines and points research at e
 
 await check("disabledTools removes a mode; all hidden tools off removes extra_search", () => {
   const { tools } = load({ toolbox: true, disabledTools: ["weather", "free_search_test"] });
-  assert.deepEqual(tools.get("extra_search").parameters.properties.mode.enum, ["video", "domain", "multi", "research", "cache", "file", "platform", "paper", "citations"]);
+  assert.deepEqual(tools.get("extra_search").parameters.properties.mode.enum, ["video", "domain", "multi", "image", "research", "cache", "file", "platform", "paper", "citations"]);
   assert.equal(tools.get("extra_search").description.includes("weather:"), false);
   assert.deepEqual(toolboxModes(TOOLBOX_TOOLS), []);
   const none = load({ toolbox: true, disabledTools: [...TOOLBOX_TOOLS] });

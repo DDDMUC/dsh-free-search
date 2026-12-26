@@ -134,6 +134,18 @@ Search engine test:
 
 默认两个源都试、失败互相回退，返回 `url / title / snippet`（来源站点、时长等）。**免 key 抓取，对方改版可能失效**；要按站点搜（YouTube / Vimeo / B站）请用 `platform_search`。
 
+#### 图片搜索（image_search）
+
+`image_search` 调 DeepSeek Search API 的图片搜索（端点与 `deepseek-tools` 相同：`POST https://api.deepseek.com/v1/tools/search`，Bearer 鉴权），支持以图搜图、局部框选和以文搜图：
+
+- **参数**：`image`（http(s) 图片地址、本地图片文件路径、`data:image/...` 或纯 base64）、`query`（搜索文本）、`region`（只搜图片中的一块区域，相对坐标 0–1：`{x_min, y_min, x_max, y_max}`，缺省 0/0/1/1）、`count`（1–50，默认 10）、`need_content`（同时返回来源页的图文内容，默认关）。
+- **模式**：传了 `image` → `image_to_image`（以图搜图，`query` 可选作辅助描述）；只传 `query` → `text_to_image`（以文搜图）。`region` 只能和 `image` 一起用。
+- **返回**：匹配图片（`image.url` / `thumbnail_url` 为 DeepSeek 临时链，7 天有效；另有原图地址 `imageOriginUrl` 与 `imageAlt`）、所在来源页 `url / title / snippet`、`site / publishedAt / score / authority`；开了 `need_content` 时还有按原顺序的图文分段 `content`。结果包在 `<untrusted-web-content>` 内。
+- **图片限制**：JPEG / PNG / GIF（取首帧）/ WebP；解码后 ≤ 32 MiB；单边 10–8192 像素；URL ≤ 8192 字符且不能带账号密码。本地文件与 base64 会先按文件头校验格式与尺寸再发请求。
+- **凭据与计费**：用 `DEEPSEEK_TOOLS_API_KEY` 或 `DEEPSEEK_API_KEY`（设置页里的 DeepSeek 工具 key / DeepSeek key，或环境变量）。**按成功请求计费，5 元 / 1000 次**（文本与图片同价，`count` 不影响价格；无结果、失败不计费）；QPS 100（账号级，文本与图片共用）。返回 402 余额不足、429 限流、503 图片预处理忙（可重试）等错误。
+- **活动面板**：每次调用记一条 `mode: "image"` 的记录，引擎显示为 `deepseek-image`，来源列表带图片结果所在页面。
+- **工具箱**：`toolbox: true` 时收在 `extra_search` 的 `image` 模式下。
+
 #### 一次调用完成研究（research）
 
 `research` 让 agent 一次调用拿到带出处的证据包：多引擎并发搜索 → 候选重排 → 分层抓取正文 → 段落选窗 → Markdown 简报。适合"需要多源核验的问题"，可替代 agent 自己串联 `web_search` + `web_fetch`。
@@ -175,7 +187,7 @@ Search engine test:
 
 打开 `toolbox: true`（或在设置页「提示词管理 → 工具」勾选「合并为 extra_search 工具箱」）后，长尾工具不再各自向模型声明 schema，而是收进一个 `extra_search({ mode, args })` 工具：模型按 mode 选工具、把参数放进 `args`，调用由被映射工具自己的定义执行（execute / render / finalizeContent 原样复用，行为与独立工具一致）。`advanced_search` 不受影响，仍是独立工具；`deep_research`（装了深度研究扩展才注册）也不收进来。
 
-- **mode 列表**（wire 顺序）：`weather`、`video`、`domain`、`multi`、`research`、`cache`、`file`、`platform`、`diagnose`、`paper`、`citations`，分别对应 weather、video_search、domain_search、multi_search、research、cache_search、file_search、platform_search、free_search_test、scholar_fulltext、scholar_citations。
+- **mode 列表**（wire 顺序）：`weather`、`video`、`domain`、`multi`、`image`、`research`、`cache`、`file`、`platform`、`diagnose`、`paper`、`citations`，分别对应 weather、video_search、domain_search、multi_search、image_search、research、cache_search、file_search、platform_search、free_search_test、scholar_fulltext、scholar_citations。
 - **参数校验**：`args` 先按被映射工具的 schema 校验（含未知键检查），不通过时把该 schema 一并返回，方便模型重试。
 - **与 disabledTools 的互动**：被关掉的工具对应的 mode 从 enum 里消失；全部关掉时 `extra_search` 也不注册。
 - **提示词**：工具段不再列出被收进来的工具，改为 `extra_search` 一行；「搜索与抓取」约束里的 research 一句改指向 `extra_search` 的 research 模式。

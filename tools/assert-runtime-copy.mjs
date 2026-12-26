@@ -60,7 +60,7 @@ check("输出外壳与源码逐字一致（含工具名）", () => {
   assert.deepEqual(inline.shells, source.shells);
   // 所有会带输出的工具都在里面（含 weather 的三种语言表头）
   const tools = new Set(source.shells.map((s) => s.tool));
-  for (const t of ["free_search_test", "platform_search", "video_search", "advanced_search", "multi_search", "research", "domain_search", "weather"]) {
+  for (const t of ["free_search_test", "platform_search", "video_search", "advanced_search", "multi_search", "image_search", "research", "domain_search", "weather"]) {
     assert.ok(tools.has(t), `${t} 的输出外壳缺失`);
   }
 });
