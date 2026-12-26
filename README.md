@@ -1,11 +1,18 @@
 # dsh-free-search
 
 [![ci](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml/badge.svg)](https://github.com/DDDMUC/dsh-free-search/actions/workflows/ci.yml)
-[![contributors](https://img.shields.io/github/contributors/DDDMUC/dsh-free-search.svg)](https://github.com/DDDMUC/dsh-free-search/graphs/contributors)
+[![stars](https://img.shields.io/github/stars/DDDMUC/dsh-free-search?style=flat&label=Stars&color=f59e0b)](https://github.com/DDDMUC/dsh-free-search/stargazers)
+[![npm](https://img.shields.io/npm/v/dsh-free-search?label=npm)](https://www.npmjs.com/package/dsh-free-search)
+[![downloads](https://img.shields.io/npm/dm/dsh-free-search?label=downloads)](https://www.npmjs.com/package/dsh-free-search)
+[![contributors](https://img.shields.io/badge/contributors-38-brightgreen.svg)](https://github.com/DDDMUC/dsh-free-search/graphs/contributors)
 [![MITNC verified](https://mitncpulse.dev/badges/1334384058.svg)](https://mitncpulse.dev/#repo/DDDMUC/dsh-free-search)
 
-**DeepSeek Harness 的多引擎网页搜索与抓取插件：免 key 免费引擎开箱即可用，也支持可选扩展引擎、学术检索和独立 MCP server。**
-**Multi-engine web search and fetching for DeepSeek Harness: keyless engines work out of the box, with optional keyed extensions, academic search and a standalone MCP server.**
+**DeepSeek Harness 的多引擎网页搜索与抓取插件：免 key 免费引擎开箱即可用，也支持可选扩展引擎、学术检索、图片搜索和独立 MCP server。**
+**Multi-engine web search and fetching for DeepSeek Harness: keyless engines work out of the box, with optional keyed extensions, academic search, image search and a standalone MCP server.**
+
+> **如果这个插件帮到你了，顺手点一颗 ⭐ Star 吧！**  
+> ——年底冲刺 3000 ing  
+> *If this plugin helps you, a ⭐ Star would mean a lot — aiming for 3,000 before 2026 ends!*
 
 [中文](#中文) · [English](#english)
 
@@ -13,22 +20,29 @@
 
 ![扩展引擎](assets/ui-extensions.png)
 
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="assets/ui-rightbar-activity.png" alt="右侧栏 · 搜索动态" /><br /><sub>右侧栏 · 搜索动态（含引擎耗时、来源与模型可见正文入口）</sub></td>
+    <td align="center" width="50%"><img src="assets/ui-rightbar-session.png" alt="右侧栏 · 搜索设置" /><br /><sub>右侧栏 · 搜索设置（来源识别、全局规则命中与临时排除）</sub></td>
+  </tr>
+</table>
+
 ---
 
 ## 中文
 
 ### 主要特性
 
-- **核心内置 39 个引擎**：21 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、8 个 HTML SERP 引擎等）和 18 个需要 key 的引擎。
-- **10 个可选扩展引擎**：7 个 keyed 搜索（`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun`）与 3 个模型内置搜索（`openai`、`gemini`、`claude`）按需安装，不默认打进核心。
-- **自动回退与冷却**：搜索失败会按失败类别（quota / auth / bot-wall / transient / invalid-response）分类，自动换下一个引擎并做进程内冷却；支持 `fallbackOn` 控制。
+- **核心内置 39 个引擎**：21 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、8 个 HTML SERP 引擎，含 360 搜索/百科/图片/新闻等）和 18 个需要 key 的引擎；由统一的 `ENGINE_REGISTRY` / `KEY_SLOTS` 驱动。
+- **11 个可选扩展引擎 + 1 个研究工具扩展**：8 个 keyed 搜索（`webz`、`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun`）、3 个模型内置搜索（`openai`、`gemini`、`claude`）与 `deepresearch` 深度研究工具按需安装，不默认打进核心。
+- **自动回退与冷却**：搜索失败会按失败类别（quota / auth / bot-wall / transient / invalid-response）分类，自动换下一个引擎并做进程内冷却；支持 `fallbackOn` 与单引擎尝试超时上限（`engineTimeoutMs`），防止单个卡住的源耗尽总预算。
 - **工具**：核心 `web_search` / `web_fetch`，插件提供 `advanced_search`、`multi_search`、`image_search`（图片搜索：`auto` 有 DeepSeek key 走 DeepSeek 图片搜索（以图搜图 / 局部框选 / 以文搜图），没 key 纯以图搜图走百度识图免 key 兜底；`tracemoe` 为显式免 key 引擎，仅动漫截图）、`research`、`cache_search`、`file_search`（本地文本文件只读搜索）、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`weather`、`free_search_test`、`parallel_fetch`。
 - **工具箱模式（toolbox）**：打开后长尾工具（weather、video_search、domain_search、multi_search、image_search、research、cache_search、file_search、platform_search、free_search_test、scholar_fulltext、scholar_citations）不再各自向模型声明 schema，改由一个 `extra_search({ mode, args })` 工具到达；调用仍由被映射工具自己的定义执行，行为不变。`advanced_search` 保持独立工具。详见 [docs/tools.md](./docs/tools.md)。
-- **会话与来源级引擎排除（`sessionEnginePolicy`）**：按定时调度来源（`schedule`）或 `sessionId` / 工作区 `cwd` / `agentPreset` 规则硬排除指定引擎——发起请求前直接跳过（不请求、不冷却、不计费，回退链也不会捡回，显式点名同样跳过）。全局规则在设置页「搜索行为 → 按定时/会话排除引擎」保存后即时生效；右侧栏 `Free Search` 面板顶部可切换「搜索动态」与「搜索设置」，查看当前会话识别来源、命中规则、最终排除项，并设置仅对当前会话生效的临时排除（重启失效）。
+- **会话与来源级引擎排除（`sessionEnginePolicy`）**：按定时调度来源（`schedule`）或 `sessionId` / 工作区 `cwd` / `agentPreset` 规则硬排除指定引擎——发起请求前直接跳过（不请求、不冷却、不计费，回退链也不会捡回，显式点名同样跳过）。全局规则在设置页「搜索行为 → 按定时/会话排除引擎」保存后即时生效；右侧栏 `Free Search` 面板顶部可切换「搜索动态」（含 Payload 视图，可完整查看模型收到的正文与注入上下文）与「搜索设置」（查看当前会话识别来源、命中规则、最终排除项，并设置仅对当前会话生效的临时排除，重启失效）。
 - **学术检索**：`domain_search engine=scholar` 跨源聚合（OpenAlex / Crossref / arXiv / Semantic Scholar / PubMed / Europe PMC / OpenAIRE / DOAJ / ChinaXiv 等）、OA 全文提取、参考文献与被引关系。详见 [docs/academic.md](./docs/academic.md)。
-- **抓取质量链**：直连 → 浏览器 → Exa Firecrawl Crawl4AI → 可选 DeepSeek 兼容端点；`web_fetch` 支持 SSRF 校验、代理与 PDF。Parallel 兜底默认 `off`，可选 `ask` 模式（失败后由模型询问用户，同意才发送 URL）。
+- **抓取质量链与安全**：直连 → 浏览器 / 原生 `Moli` 后端（含短文本回退）→ Exa / Firecrawl / Crawl4AI → 可选 DeepSeek 兼容端点；支持可选外部 CLI 正文抽取（`extractCommand` / `extractArgs`）、可选 GitHub URL 前缀代理（`githubPrefix`）。`web_fetch` 内置 SSRF 校验（含 30s DNS 短缓存与 singleflight 去重，代理模式下消除重复校验）、代理与 PDF 处理。Parallel 兜底默认 `off`，可选 `ask` 模式（失败后由模型询问用户，同意才发送 URL）。
 - **网页设置页**：引擎切换、API key、多 key、白名单/回退顺序、语言池、安全搜索、提示词四段分页、扩展安装/卸载、诊断与升级。
-- **MCP server（stdio）**：独立 npx 运行，16 个工具，支持加载可选扩展引擎包，详见 [docs/mcp.md](./docs/mcp.md)。
+- **MCP server（stdio）**：独立 npx 运行，16 个工具（含 `image_search`），按需懒加载引擎模块，支持加载可选扩展引擎包，详见 [docs/mcp.md](./docs/mcp.md)。
 
 ### 安装
 
@@ -53,10 +67,11 @@ dsh web
 
 ### 可选扩展引擎
 
-以下 10 个需要 key 的引擎以独立 npm 扩展包提供，可在设置页「扩展」区安装/卸载，也可以用一条命令装核心 + 多个扩展：
+以下 11 个需要 key 的引擎以独立 npm 扩展包提供（另有 `deepresearch` 研究工具扩展），可在设置页「扩展」区安装/卸载，也可以用一条命令装核心 + 多个扩展：
 
 | id | 扩展包 | 需要凭据 | 时间过滤 | 说明 |
 |---|---|---|---|---|
+| `webz` | `dsh-free-search-engine-webz` | `WEBZ_API_TOKEN` | 支持 | Webz.io 全球新闻检索 |
 | `brave` | `dsh-free-search-engine-brave` | `BRAVE_API_KEY` | 支持 | Brave 官方 Search API |
 | `outcrawl` | `dsh-free-search-engine-outcrawl` | `OUTCRAWL_API_KEY` | 不支持 | Outcrawl 网页搜索 |
 | `tinyfish` | `dsh-free-search-engine-tinyfish` | `TINYFISH_API_KEY` | 支持 | TinyFish 搜索 |
@@ -90,7 +105,7 @@ dsh plugin --profile web add dsh-free-search dsh-free-search-engine-openai dsh-f
 npx -y -p dsh-free-search dsh-free-search-mcp
 ```
 
-提供 15 个工具：`web_search`、`advanced_search`、`web_fetch`、`multi_search`、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`research`、`cache_search`、`file_search`、`free_search_test`、`doctor`、`weather`。
+提供 16 个工具：`web_search`、`advanced_search`、`web_fetch`、`multi_search`、`image_search`、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`research`、`cache_search`、`file_search`、`free_search_test`、`doctor`、`weather`。
 
 #### MCP 扩展引擎
 
@@ -127,7 +142,8 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 - 初装默认优先免 key 引擎，无需任何 API key 即可搜索。
 - 需要付费/模型内置引擎时在设置页填 key 或写入凭据中心 `~/.dsh/.credentials.yaml`；凭据优先级：凭据中心 > 设置页 > 环境变量。
 - 修改 `web-search-free` 的配置请优先用设置页或 `/free-search-engine`，避免手改 YAML 出错。
-- 测试：`npm test`（185 scripts, 2515 checks，并行运行）；`npm run test:e2e`（Playwright 离线浏览器 E2E）。
+- 测试：`npm test`（190 scripts, 2,602 checks，并行运行）；`npm run test:e2e`（Playwright 离线浏览器 E2E）。
+- 生态移植：[any-free-search](https://github.com/DDDMUC/any-free-search)（Pi Roam 原生 UI 移植版）。
 - 问题反馈：设置页底部「导出诊断」会下载已脱敏的诊断文本（隐藏本机路径、不含 API key），提交 issue 时请附上。
 - 源码：`src/client/`、`src/server/` 经 `npm run build` 生成 `lib/client.js`、`lib/index.js`。
 
@@ -137,16 +153,16 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 
 ### Highlights
 
-- **39 built-in engines**: 21 keyless engines (DuckDuckGo HTML/Lite, Bing, SearXNG, Degoog, AnySearch, Exa, Tavily, Keenable, Firecrawl, Parallel, You.com, Antigravity CLI, 8 HTML SERP engines, etc.) and 18 keyed engines.
-- **10 optional extension engines**: 7 keyed search engines (`brave`, `outcrawl`, `tinyfish`, `jina`, `baidu`, `kimi`, `aliyun`) and 3 model-built-in search engines (`openai`, `gemini`, `claude`), installed only when needed.
-- **Automatic fallback and cooldown**: failures are classified (quota / auth / bot-wall / transient / invalid-response), fallback moves to the next engine and cools failing engines per process; configurable with `fallbackOn`.
-- **Tools**: core `web_search` / `web_fetch`; plugin tools `advanced_search`, `multi_search`, `research`, `cache_search`, `file_search` (read-only local text file search), `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `weather`, `free_search_test`, `parallel_fetch`.
-- **One-Tool Toolbox (`toolbox`)**: with the option on, the long-tail tools (weather, video_search, domain_search, multi_search, research, cache_search, file_search, platform_search, free_search_test, scholar_fulltext, scholar_citations) no longer declare their schemas to the model one by one; a single `extra_search({ mode, args })` tool reaches them, and each call still runs the mapped tool's own definition, so behaviour is unchanged. `advanced_search` stays a top-level tool (see [docs/tools.md](./docs/tools.md), Chinese).
-- **Per-session / source engine exclusion (`sessionEnginePolicy`)**: hard-excludes engines for scheduled turns (`schedule` source) or rules matching `sessionId` / workspace `cwd` / `agentPreset` before any request — never called, cooled down, billed or used as fallback, even when named explicitly. Edit persistent rules under Settings → Behavior → Exclude engines by schedule or session (`.volatile()`, applies immediately). In the right sidebar `Free Search` panel, switch between "Search activity" and "Search settings" to inspect detected source, matched rules and final exclusions, and apply temporary manual exclusions scoped to that session only (reset on restart).
+- **39 built-in engines**: 21 keyless engines (DuckDuckGo HTML/Lite, Bing, SearXNG, Degoog, AnySearch, Exa, Tavily, Keenable, Firecrawl, Parallel, You.com, Antigravity CLI, 8 HTML SERP engines including 360 Search/Baike/Images/News, etc.) and 18 keyed engines, driven by a unified `ENGINE_REGISTRY` / `KEY_SLOTS`.
+- **11 optional extension engines + 1 research tool extension**: 8 keyed search engines (`webz`, `brave`, `outcrawl`, `tinyfish`, `jina`, `baidu`, `kimi`, `aliyun`), 3 model-built-in search engines (`openai`, `gemini`, `claude`), and `deepresearch`, installed only when needed.
+- **Automatic fallback and cooldown**: failures are classified (quota / auth / bot-wall / transient / invalid-response), fallback moves to the next engine and cools failing engines per process; configurable with `fallbackOn` and per-engine attempt timeout (`engineTimeoutMs`) so one hung source cannot exhaust the search budget.
+- **Tools**: core `web_search` / `web_fetch`; plugin tools `advanced_search`, `multi_search`, `image_search` (`auto` uses DeepSeek image search when a key is configured for image-to-image / region crop / text-to-image, falling back to keyless Baidu Shitu for reverse image search; `tracemoe` is an explicit keyless anime screenshot engine), `research`, `cache_search`, `file_search` (read-only local text file search), `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `weather`, `free_search_test`, `parallel_fetch`.
+- **One-Tool Toolbox (`toolbox`)**: with the option on, the long-tail tools (weather, video_search, domain_search, multi_search, image_search, research, cache_search, file_search, platform_search, free_search_test, scholar_fulltext, scholar_citations) no longer declare their schemas to the model one by one; a single `extra_search({ mode, args })` tool reaches them, and each call still runs the mapped tool's own definition, so behaviour is unchanged. `advanced_search` stays a top-level tool (see [docs/tools.md](./docs/tools.md), Chinese).
+- **Per-session / source engine exclusion (`sessionEnginePolicy`)**: hard-excludes engines for scheduled turns (`schedule` source) or rules matching `sessionId` / workspace `cwd` / `agentPreset` before any request — never called, cooled down, billed or used as fallback, even when named explicitly. Edit persistent rules under Settings → Behavior → Exclude engines by schedule or session (`.volatile()`, applies immediately). In the right sidebar `Free Search` panel, switch between "Search activity" (including a payload view showing the full model-visible search text and injected contexts) and "Search settings" to inspect detected source, matched rules and final exclusions, and apply temporary manual exclusions scoped to that session only (reset on restart).
 - **Academic search**: `domain_search engine=scholar` aggregates OpenAlex / Crossref / arXiv / Semantic Scholar / PubMed / Europe PMC / OpenAIRE / DOAJ / ChinaXiv; `scholar_fulltext` and `scholar_citations` cover open-access full text and citation graphs (see [docs/academic.md](./docs/academic.md), Chinese).
-- **Fetch quality chain**: direct → browser → Exa/Firecrawl/Crawl4AI → optional DeepSeek-compatible endpoint. `web_fetch` includes SSRF protection, proxy support and PDF handling. The Parallel fallback is `off` by default; optional `ask` mode asks the user after a failed fetch before sending the URL.
+- **Fetch quality chain & safety**: direct → browser / native `Moli` backend (with short-text browser fallback) → Exa/Firecrawl/Crawl4AI → optional DeepSeek-compatible endpoint; supports opt-in external CLI content extraction (`extractCommand` / `extractArgs`) and optional GitHub URL-prefix proxy (`githubPrefix`). `web_fetch` includes SSRF protection (with a 30s DNS cache and singleflight coalescing, skipping duplicate checks under proxy), proxy support and PDF handling. The Parallel fallback is `off` by default; optional `ask` mode asks the user after a failed fetch before sending the URL.
 - **Web settings**: engine switching, API keys, multi-key, allowlist/fallback order, language pools, safe search, paged prompt editing, extension install/uninstall, diagnostics and upgrade.
-- **MCP server (stdio)**: standalone via npx, 15 tools, loads optional extension engine packages (see [docs/mcp.md](./docs/mcp.md), Chinese).
+- **MCP server (stdio)**: standalone via npx, 16 tools (including `image_search`), lazy on-demand engine module loading, loads optional extension engine packages (see [docs/mcp.md](./docs/mcp.md), Chinese).
 
 ### Installation
 
@@ -171,10 +187,11 @@ The plugin takes over an unset or still-default `web.searchProvider` / `web.fetc
 
 ### Optional extension engines
 
-These 10 keyed engines ship as separate npm extension packages. Install them from the Settings → Extensions area or with one command:
+These 11 keyed engines ship as separate npm extension packages (plus the `deepresearch` tool extension). Install them from the Settings → Extensions area or with one command:
 
 | id | Package | Credential | Time filter | Notes |
 |---|---|---|---|---|
+| `webz` | `dsh-free-search-engine-webz` | `WEBZ_API_TOKEN` | yes | Webz.io global news search |
 | `brave` | `dsh-free-search-engine-brave` | `BRAVE_API_KEY` | yes | Official Brave Search API |
 | `outcrawl` | `dsh-free-search-engine-outcrawl` | `OUTCRAWL_API_KEY` | no | Outcrawl web search |
 | `tinyfish` | `dsh-free-search-engine-tinyfish` | `TINYFISH_API_KEY` | yes | TinyFish search |
@@ -208,7 +225,7 @@ The repo ships a standalone stdio MCP server that does not need the DSH runtime:
 npx -y -p dsh-free-search dsh-free-search-mcp
 ```
 
-Tools (15): `web_search`, `advanced_search`, `web_fetch`, `multi_search`, `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `research`, `cache_search`, `file_search`, `free_search_test`, `doctor`, `weather`.
+Tools (16): `web_search`, `advanced_search`, `web_fetch`, `multi_search`, `image_search`, `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `research`, `cache_search`, `file_search`, `free_search_test`, `doctor`, `weather`.
 
 #### MCP extension engines
 
@@ -245,7 +262,8 @@ A missing key for one extension only fails that engine. Model-built-in search ex
 - First install uses keyless engines; no API key is required to search.
 - Credential priority: credentials center (`~/.dsh/.credentials.yaml`) > settings page > environment variables.
 - Prefer the settings page or `/free-search-engine` over editing YAML by hand.
-- Tests: `npm test` (185 scripts, 2515 checks, parallel runner); `npm run test:e2e` (offline Playwright browser E2E).
+- Tests: `npm test` (190 scripts, 2,602 checks, parallel runner); `npm run test:e2e` (offline Playwright browser E2E).
+- Ecosystem port: [any-free-search](https://github.com/DDDMUC/any-free-search) (Pi Roam port with native UI).
 - Bug reports: the settings page footer's "Export diagnostics" downloads a redacted report (local paths hidden, no API keys); please attach it to issues.
 - Sources: `src/client/` and `src/server/` build `lib/client.js` and `lib/index.js` via `npm run build`.
 
