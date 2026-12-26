@@ -26,8 +26,8 @@ const section = (t) => console.log("\n== " + t + " ==");
 section("A. keyless 引擎清单");
 assert(
   KEYLESS_ENGINES.join(",") ===
-    "ddg,ddg-lite,bing,searxng,degoog,anysearch,exa,tavily,keenable,firecrawl,parallel,you,agy,baidu-html,so360,sogou,wechat,toutiao",
-  "KEYLESS_ENGINES = 18 个真正免凭据的引擎（含 5 个 HTML 家族；exa/tavily/keenable/firecrawl/parallel/you 有匿名档）",
+    "ddg,ddg-lite,bing,searxng,degoog,anysearch,exa,tavily,keenable,firecrawl,parallel,you,agy,baidu-html,so360,so360-baike,so360-image,so360-news,sogou,wechat,toutiao",
+  "KEYLESS_ENGINES = 21 个真正免凭据的引擎（含 8 个 HTML 家族；exa/tavily/keenable/firecrawl/parallel/you 有匿名档）",
 );
 assert(
   OPTIONAL_KEY_ENGINES.join(",") === "searxng,degoog,anysearch,exa,tavily,keenable,firecrawl,parallel,you",

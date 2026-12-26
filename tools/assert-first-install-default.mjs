@@ -24,24 +24,25 @@ const check = (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
-check("the default set is the 16 engines that work with nothing installed", () => {
-  assert.equal(DEFAULT_ALLOWED_ENGINES.length, 16);
+check("the default set is the 19 engines that work with nothing installed", () => {
+  assert.equal(DEFAULT_ALLOWED_ENGINES.length, 19);
   assert.deepEqual(
     [...DEFAULT_ALLOWED_ENGINES].sort(),
     [
       "anysearch", "baidu-html", "bing", "ddg", "ddg-lite",
-      "exa", "firecrawl", "keenable", "parallel", "searxng", "so360", "sogou",
+      "exa", "firecrawl", "keenable", "parallel", "searxng",
+      "so360", "so360-baike", "so360-image", "so360-news", "sogou",
       "tavily", "toutiao", "wechat", "you",
     ],
-    "the exact eighteen from the settings page",
+    "the exact 19 from the settings page",
   );
 });
 
-check("the server hands out the 18 on a machine that never configured anything", () => {
+check("the server hands out the 19 on a machine that never configured anything", () => {
   const disabled = effectiveDisabledEngines({});
   const expected = ALL_ENGINES.filter((id) => !DEFAULT_ALLOWED_ENGINES.includes(id));
-  assert.deepEqual(disabled, expected, "exactly the complement of the 18 is disabled");
-  assert.equal(ALL_ENGINES.length - disabled.length, 16);
+  assert.deepEqual(disabled, expected, "exactly the complement of the 19 is disabled");
+  assert.equal(ALL_ENGINES.length - disabled.length, 19);
 });
 
 // agy 与 degoog 免 key，但「装完就能用」不成立：前者要本机装 Antigravity CLI

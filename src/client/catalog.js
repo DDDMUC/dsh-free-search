@@ -46,6 +46,9 @@ const ENGINES = [
   { id: "you", label: "You.com", badge: "FREE", link: "https://you.com/platform/api-keys" },
   { id: "baidu-html", label: "Baidu · 百度网页", labelEn: "Baidu · Web", badge: "HTML", link: "https://www.baidu.com" },
   { id: "so360", label: "360 搜索", labelEn: "360 Search", badge: "HTML", link: "https://www.so.com" },
+  { id: "so360-baike", label: "360 百科", labelEn: "360 Baike", badge: "HTML", link: "https://baike.so.com" },
+  { id: "so360-image", label: "360 图片", labelEn: "360 Images", badge: "HTML", link: "https://image.so.com" },
+  { id: "so360-news", label: "360 新闻", labelEn: "360 News", badge: "HTML", link: "https://news.so.com" },
   { id: "sogou", label: "搜狗", labelEn: "Sogou", badge: "HTML", link: "https://www.sogou.com" },
   { id: "wechat", label: "微信文章 · 搜狗", labelEn: "WeChat articles · Sogou", badge: "HTML", link: "https://weixin.sogou.com" },
   { id: "toutiao", label: "今日头条", labelEn: "Toutiao", badge: "HTML", link: "https://so.toutiao.com" },
@@ -239,7 +242,7 @@ const fallbackCatalog = () => [...FALLBACK_CATALOG, ...externalEngines.map((engi
 //   免 KEY 3 个    ddg, ddg-lite, bing
 //   选 KEY 8 个    anysearch, searxng, exa, tavily,
 //                  keenable, firecrawl, parallel, you
-//   网页抓取 5 个   baidu-html, so360, sogou, wechat, toutiao
+//   网页抓取 8 个   baidu-html, so360, so360-baike, so360-image, so360-news, sogou, wechat, toutiao
 //
 // 免 KEY 里排除了两个（它们免 key，但「装完就能用」不成立）：
 //   agy     要本机装 Antigravity CLI 并登录，没装直接 EngineSkip

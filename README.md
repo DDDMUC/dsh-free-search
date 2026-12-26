@@ -19,7 +19,7 @@
 
 ### 主要特性
 
-- **核心内置 36 个引擎**：18 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、5 个 HTML SERP 引擎等）和 18 个需要 key 的引擎。
+- **核心内置 39 个引擎**：21 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、8 个 HTML SERP 引擎等）和 18 个需要 key 的引擎。
 - **10 个可选扩展引擎**：7 个 keyed 搜索（`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun`）与 3 个模型内置搜索（`openai`、`gemini`、`claude`）按需安装，不默认打进核心。
 - **自动回退与冷却**：搜索失败会按失败类别（quota / auth / bot-wall / transient / invalid-response）分类，自动换下一个引擎并做进程内冷却；支持 `fallbackOn` 控制。
 - **工具**：核心 `web_search` / `web_fetch`，插件提供 `advanced_search`、`multi_search`、`research`、`cache_search`、`file_search`（本地文本文件只读搜索）、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`weather`、`free_search_test`、`parallel_fetch`。
@@ -137,7 +137,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 
 ### Highlights
 
-- **36 built-in engines**: 18 keyless engines (DuckDuckGo HTML/Lite, Bing, SearXNG, Degoog, AnySearch, Exa, Tavily, Keenable, Firecrawl, Parallel, You.com, Antigravity CLI, 5 HTML SERP engines, etc.) and 18 keyed engines.
+- **39 built-in engines**: 21 keyless engines (DuckDuckGo HTML/Lite, Bing, SearXNG, Degoog, AnySearch, Exa, Tavily, Keenable, Firecrawl, Parallel, You.com, Antigravity CLI, 8 HTML SERP engines, etc.) and 18 keyed engines.
 - **10 optional extension engines**: 7 keyed search engines (`brave`, `outcrawl`, `tinyfish`, `jina`, `baidu`, `kimi`, `aliyun`) and 3 model-built-in search engines (`openai`, `gemini`, `claude`), installed only when needed.
 - **Automatic fallback and cooldown**: failures are classified (quota / auth / bot-wall / transient / invalid-response), fallback moves to the next engine and cools failing engines per process; configurable with `fallbackOn`.
 - **Tools**: core `web_search` / `web_fetch`; plugin tools `advanced_search`, `multi_search`, `research`, `cache_search`, `file_search` (read-only local text file search), `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `weather`, `free_search_test`, `parallel_fetch`.

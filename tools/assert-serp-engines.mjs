@@ -40,6 +40,9 @@ const section = (t) => console.log("\n== " + t + " ==");
 const EXPECTED_IDS = [
   "baidu-html",
   "so360",
+  "so360-baike",
+  "so360-image",
+  "so360-news",
   "sogou",
   "wechat",
   "toutiao",
@@ -47,10 +50,10 @@ const EXPECTED_IDS = [
 
 // ---------- A. 注册表不变式 ----------
 section("A. SERP 注册表");
-same(SERP_ENGINE_IDS, EXPECTED_IDS, "5 个 HTML 引擎，顺序固定（设置页顺序即此顺序）");
+same(SERP_ENGINE_IDS, EXPECTED_IDS, "8 个 HTML 引擎，顺序固定（设置页顺序即此顺序）");
 same(SERP_ENGINES.map((engine) => engine.id), EXPECTED_IDS, "SERP_ENGINES 与 SERP_ENGINE_IDS 一一对应");
 assert(new Set(SERP_ENGINE_IDS).size === SERP_ENGINE_IDS.length, "id 无重复");
-same([...SERP_FAMILY].sort(), [...EXPECTED_IDS].sort(), "SERP_FAMILY 覆盖全部 5 个 id");
+same([...SERP_FAMILY].sort(), [...EXPECTED_IDS].sort(), "SERP_FAMILY 覆盖全部 8 个 id");
 assert(
   SERP_ENGINES.every(
     (engine) =>
@@ -92,7 +95,7 @@ try {
 }
 if (host !== null) {
   const { ALL_ENGINES, normalizeFallbackOrder, routeEngines, enabledEngines } = host;
-  assert(ALL_ENGINES.length === 36, `ALL_ENGINES 31 + 5 SERP = 36（实际 ${ALL_ENGINES.length}）`);
+  assert(ALL_ENGINES.length === 39, `ALL_ENGINES 31 + 8 SERP = 39（实际 ${ALL_ENGINES.length}）`);
   assert(new Set(ALL_ENGINES).size === ALL_ENGINES.length, "ALL_ENGINES 合并后无重复 id");
   assert(EXPECTED_IDS.every((id) => ALL_ENGINES.includes(id)), "家族全部并入 ALL_ENGINES");
   assert(!EXPECTED_IDS.includes("baidu"), "HTML 版百度改名为 baidu-html，不与 API 版 baidu 撞 id");
@@ -139,6 +142,40 @@ const toutiao = parse("toutiao", '{"title":"头条标题","article_url":"https:/
 same(toutiao, [{ title: "头条标题", url: "https://www.toutiao.com/group/123456/", snippet: "" }], "toutiao 从内嵌 JSON 取 title + article_url");
 
 same(parse("so360", "<html></html>"), [], "无结果时返回空数组（由 index.js 决定是否重试）");
+
+// 360 衍生引擎（百科 / 图片 / 新闻）：URL 形状与解析边界
+assert(findSerpEngine("so360-baike").url("猫").startsWith("https://baike.so.com/search/?"), "so360-baike 指向 baike.so.com/search/");
+assert(findSerpEngine("so360-news").url("科技").startsWith("https://news.so.com/ns?"), "so360-news 指向 news.so.com/ns");
+const imageUrl = findSerpEngine("so360-image").url("猫");
+assert(imageUrl.startsWith("https://image.so.com/j?") && /[?&]sn=0\b/.test(imageUrl) && !/[?&]pn=/.test(imageUrl), "so360-image 用 sn=0 且不带 pn（pn=0 只回 1 条）");
+
+const baikeHtml = '<a href="https://baike.so.com/doc/search?word={query}&src={src}">搜索模板</a>'
+  + '<li class="res-list"><h3 class="res-title"><a href="https://baike.so.com/doc/123-456.html">示例词条_360百科</a></h3>'
+  + '<p class="res-desc">正文<b>摘要</b><br><cite>https://baike.so.com/doc/123-456.html 2026-01-01</cite></p></li>';
+const baikeParsed = parse("so360-baike", baikeHtml);
+assert(baikeParsed.length === 1, `so360-baike 只取真词条、过滤 /doc/search 模板（实际 ${baikeParsed.length}）`);
+assert(baikeParsed[0]?.url === "https://baike.so.com/doc/123-456.html" && baikeParsed[0]?.title === "示例词条", "so360-baike 取直链并去掉 _360百科 后缀");
+assert(!/cite|2026-01-01/.test(baikeParsed[0]?.snippet ?? ""), "so360-baike 摘要不含 cite 尾巴");
+
+const imageJson = JSON.stringify({ list: [
+  { title: "图一 &quot;引号&quot;", img: "https://img.example.com/a.jpg", link: "https://site.example/post/1", width: "800", height: "600", imgsize: "12KB", imgtype: "jpg", site: "site.example" },
+  { title: "图二（同一来源页）", img: "https://img.example.com/b.jpg", link: "https://site.example/post/1", width: "400", height: "300", imgtype: "png", site: "site.example" },
+  { title: "只有来源页", link: "https://site.example/other", site: "site.example" },
+] });
+const imageParsed = parse("so360-image", imageJson);
+assert(imageParsed.length === 3, "so360-image 同一来源页的不同原图不会被合并");
+assert(imageParsed[0]?.url === "https://img.example.com/a.jpg" && imageParsed[0]?.title === '图一 "引号"', "so360-image 取原图直链并解码实体");
+assert(/800×600/.test(imageParsed[0]?.snippet ?? "") && /来源 site\.example/.test(imageParsed[0]?.snippet ?? ""), "so360-image 摘要带尺寸与来源站点");
+let imageParseThrew = false;
+try { parse("so360-image", "not json"); } catch { imageParseThrew = true; }
+assert(imageParseThrew, "so360-image 非法 JSON 抛错交由上层判 invalid-response");
+
+const newsHtml = '<li class="full-txt res-list pure-txt" data-from="news" data-url="https://example.com/news/1"><h3 class="g-title"><div class="g-title-inner"><div class="g-txt-inner g-ellipsis">标题 <em>DeepSeek</em> 新闻</div></div></h3><p class="summary g-ellipsis3">摘要正文</p></li>'
+  + '<li class="res-list full-txtwemedia"><h3><a href="https://www.so.com/link?m=internal" title="内部跳转壳不用"></a><a href="https://other.example.com/a">备用直链</a></h3><div class="g-txt-inner">第二条新闻标题</div></li>';
+const newsParsed = parse("so360-news", newsHtml);
+assert(newsParsed.length === 2, `so360-news 解析两类块（实际 ${newsParsed.length}）`);
+assert(newsParsed[0]?.url === "https://example.com/news/1" && newsParsed[0]?.title === "标题 DeepSeek 新闻", "so360-news 优先 data-url 并从 g-txt-inner 取标题");
+assert(newsParsed[1]?.url === "https://other.example.com/a", "so360-news 拒绝 so.com 内部链接并回退外部源站 href");
 
 // ---------- E. 反爬识别与文本清洗 ----------
 section("E. 反爬与清洗");

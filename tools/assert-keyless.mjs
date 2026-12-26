@@ -43,7 +43,7 @@ check("keyless 与需要 key 两类互斥且穷尽", () => {
 });
 
 check("每个引擎都有能力条目", () => {
-  assert.equal(ENGINE_CAPABILITIES.length, ALL_ENGINES.length - 5, "BASE 引擎各一条（HTML 家族在 serp_engines.js）");
+  assert.equal(ENGINE_CAPABILITIES.length, ALL_ENGINES.length - 8, "BASE 引擎各一条（8 个 HTML 家族在 serp_engines.js）");
   for (const cap of ENGINE_CAPABILITIES) {
     assert.equal(typeof cap.keyless, "boolean", `${cap.id} 的 keyless 必须是布尔`);
   }

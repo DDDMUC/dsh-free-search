@@ -289,7 +289,7 @@ await check("keyed engines are explicit and include the new providers", async ()
   }
   assert.ok(MCP_ENGINE_IDS.includes("degoog"));
   assert.ok(MCP_ENGINE_IDS.includes("agy"));
-  for (const id of ["baidu-html", "so360", "sogou", "wechat", "toutiao"]) assert.ok(MCP_ENGINE_IDS.includes(id), id);
+  for (const id of ["baidu-html", "so360", "so360-baike", "so360-image", "so360-news", "sogou", "wechat", "toutiao"]) assert.ok(MCP_ENGINE_IDS.includes(id), id);
   assert.equal(MCP_ENGINE_IDS.includes("auto"), true);
   assert.equal(MCP_KEYED_ENGINES.includes("bing"), false);
   for (const id of ["anysearch", "searxng", "exa", "tavily", "keenable", "firecrawl", "parallel", "you"]) {

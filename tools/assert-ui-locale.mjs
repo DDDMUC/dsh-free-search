@@ -570,7 +570,7 @@ for (const active of ["en", "zh"]) {
       const parts = (i) => Array.from(pair(i).props.children, (c) => String(c.props.children));
       assert.equal(parts(0).join(""), "1/1", "first row is chain position 1 of list position 1");
       assert.equal(pair(0).props.disabled, false);
-      assert.match(pair(0).props["aria-label"], active === "en" ? /Position 1 in the chain, 1 of 36 in the list/ : /回退链第 1 位，清单第 1 位，共 36 位/);
+      assert.match(pair(0).props["aria-label"], active === "en" ? /Position 1 in the chain, 1 of 39 in the list/ : /回退链第 1 位，清单第 1 位，共 39 位/);
 
       // 点击进入编辑，输入 3 并回车。
       await act(async () => pair(0).props.onClick());
@@ -591,11 +591,11 @@ for (const active of ["en", "zh"]) {
       // Enter 和紧随其后的 blur 读的是同一份旧 props，若不去重就会移动两行。
 
       const order = rows().map((row) => nodeText(row));
-      assert.equal(order.length, 36, "the list always holds every engine");
+      assert.equal(order.length, 39, "the list always holds every engine");
       assert.match(order[0], /DuckDuckGo/, "the row that was below is now first");
       assert.match(order[1], /Exa/, "the middle row is untouched");
       assert.match(order[2], /Bing/, "the row that was first is now third");
-      assert.equal(new Set(order).size, 36, "no duplicates after the move");
+      assert.equal(new Set(order).size, 39, "no duplicates after the move");
       assert.match(order[2], /Bing/, "moved exactly once: Bing sits at 3, not shifted again");
       assert.equal(f.mutations.length, 0, "reordering is draft-only");
     } finally { await r.close(); }
@@ -639,8 +639,8 @@ for (const active of ["en", "zh"]) {
       // Clearing brings the rows back, draggable again.
       const clear = fallbackField().findAllByProps({ className: "dshfs-btn dshfs-filterClear" })[0];
       await act(async () => clear.props.onClick());
-      assert.equal(rowsIn(fallbackField()).length, 36, "clearing restores the whole list");
-      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 36);
+      assert.equal(rowsIn(fallbackField()).length, 39, "clearing restores the whole list");
+      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 39);
       assert.equal(f.mutations.length, 0);
 
       // A filter that matches nothing says so instead of showing an empty list.
@@ -735,14 +735,14 @@ await check("the fallback list holds every engine, and a switch governs chain me
   try {
     const fallback = r.card.root.findByProps({ id: "dshfs-anchor-fallback" });
     const rows = fallback.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
-    assert.equal(rows.length, 36, "the list lists every engine - all 36, not just the default chain");
+    assert.equal(rows.length, 39, "the list lists every engine - all 39, not just the default chain");
 
     // 每行一个开关，一个开关一个引擎。
     const switches = fallback.findAll((n) => n.props.role === "switch");
-    assert.equal(switches.length, 36, "one switch per row, one per engine");
+    assert.equal(switches.length, 39, "one switch per row, one per engine");
 
     // 默认开关与默认白名单一致：许可开了、链上却在外面，那张表就是死的。
-    // 默认链是 11 个（白名单 16 个里，5 个 HTML 引擎按设计不入 auto 链）。
+    // 默认链是 11 个（白名单 19 个里，8 个 HTML 引擎按设计不入 auto 链）。
     const on = switches.filter((n) => n.props["aria-checked"] === true).length;
     assert.equal(on, 11, `eleven engines are on by default, got ${on}`);
 
@@ -793,7 +793,7 @@ await check("the fallback list cannot gain or lose members", async () => {
 
     // 拖动仍然可用：整行 draggable。
     const draggable = fallback.findAll((n) => n.props.draggable === true);
-    assert.equal(draggable.length, 36, "every row is still draggable");
+    assert.equal(draggable.length, 39, "every row is still draggable");
   } finally { await r.close(); }
 });
 // const 声明有暂时性死区：在定义之前调用会抛 ReferenceError，而设置页的加载

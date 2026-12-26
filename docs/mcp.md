@@ -48,7 +48,7 @@ Server 不监听端口，协议消息走 stdout，诊断日志走 stderr。
 
 ## 引擎
 
-MCP 内置核心的 36 个引擎。`web_search` 默认只自动调用免 key 的 Bing / DuckDuckGo；`MCP_SEARCH_ENGINE` 或参数里显式点名时才会调用需要 key 或有额度限制的引擎。`anysearch` / `searxng` / `exa` / `tavily` / `keenable` / `firecrawl` / `parallel` / `you` 可显式选择，且有免 key 档；`degoog` 需要 `MCP_DEGOOG_INSTANCES`；`baidu-html` / `so360` / `sogou` / `wechat` / `toutiao` 是默认关闭的 HTML SERP 抓取引擎。
+MCP 内置核心的 39 个引擎。`web_search` 默认只自动调用免 key 的 Bing / DuckDuckGo；`MCP_SEARCH_ENGINE` 或参数里显式点名时才会调用需要 key 或有额度限制的引擎。`anysearch` / `searxng` / `exa` / `tavily` / `keenable` / `firecrawl` / `parallel` / `you` 可显式选择，且有免 key 档；`degoog` 需要 `MCP_DEGOOG_INSTANCES`；`baidu-html` / `so360` / `so360-baike` / `so360-image` / `so360-news` / `sogou` / `wechat` / `toutiao` 是默认不进自动回退链的 HTML SERP 抓取引擎。
 
 ### 加载扩展引擎包
 
