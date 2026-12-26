@@ -136,14 +136,20 @@ Search engine test:
 
 #### 图片搜索（image_search）
 
-`image_search` 调 DeepSeek Search API 的图片搜索（端点与 `deepseek-tools` 相同：`POST https://api.deepseek.com/v1/tools/search`，Bearer 鉴权），支持以图搜图、局部框选和以文搜图：
+`image_search` 统一调度图片搜索引擎，支持以图搜图、局部框选和以文搜图。`engine` 参数可选 `auto`（默认）/ `deepseek-image` / `baidu-shitu` / `tracemoe`：
 
-- **参数**：`image`（http(s) 图片地址、本地图片文件路径、`data:image/...` 或纯 base64）、`query`（搜索文本）、`region`（只搜图片中的一块区域，相对坐标 0–1：`{x_min, y_min, x_max, y_max}`，缺省 0/0/1/1）、`count`（1–50，默认 10）、`need_content`（同时返回来源页的图文内容，默认关）。
-- **模式**：传了 `image` → `image_to_image`（以图搜图，`query` 可选作辅助描述）；只传 `query` → `text_to_image`（以文搜图）。`region` 只能和 `image` 一起用。
-- **返回**：匹配图片（`image.url` / `thumbnail_url` 为 DeepSeek 临时链，7 天有效；另有原图地址 `imageOriginUrl` 与 `imageAlt`）、所在来源页 `url / title / snippet`、`site / publishedAt / score / authority`；开了 `need_content` 时还有按原顺序的图文分段 `content`。结果包在 `<untrusted-web-content>` 内。
-- **图片限制**：JPEG / PNG / GIF（取首帧）/ WebP；解码后 ≤ 32 MiB；单边 10–8192 像素；URL ≤ 8192 字符且不能带账号密码。本地文件与 base64 会先按文件头校验格式与尺寸再发请求。
-- **凭据与计费**：用 `DEEPSEEK_TOOLS_API_KEY` 或 `DEEPSEEK_API_KEY`（设置页里的 DeepSeek 工具 key / DeepSeek key，或环境变量）。**按成功请求计费，5 元 / 1000 次**（文本与图片同价，`count` 不影响价格；无结果、失败不计费）；QPS 100（账号级，文本与图片共用）。返回 402 余额不足、429 限流、503 图片预处理忙（可重试）等错误。
-- **活动面板**：每次调用记一条 `mode: "image"` 的记录，引擎显示为 `deepseek-image`，来源列表带图片结果所在页面。
+| 引擎 | 类型 | 能力 | 说明 |
+|---|---|---|---|
+| `deepseek-image` | 有 key（按次计费） | 以文搜图、以图搜图、`region` 局部框选、`need_content`、文字 `query` 辅助 | DeepSeek Search API（`POST https://api.deepseek.com/v1/tools/search`），用 `DEEPSEEK_TOOLS_API_KEY` 或 `DEEPSEEK_API_KEY`；5 元 / 1000 次成功请求（文本与图片同价，无结果/失败不计费，`count` 不影响价格），QPS 100 |
+| `baidu-shitu` | 免 key | 仅以图搜图（`image` 可为 URL / 本地文件 / base64） | 百度识图（graph.baidu.com）。`auto` 在没有 DeepSeek key（或 DeepSeek 返回 401/402/429）且是纯以图搜图时自动用它兜底；图片会被上传到百度；返回「图片来源（同源）」与「相似图片」；没有文字辅助、局部框选、摘要与质量分 |
+| `tracemoe` | 免 key，显式专用 | 仅以图搜图，只认动漫截图 | trace.moe（`api.trace.moe`）。`auto` 永远不会选它，必须显式 `engine=tracemoe`；返回动画条目（AniList 链接）、集数、时间点、相似度与预览帧/预览视频；同动画同集只留最相似一条；免费配额按 IP 计（约 100 次/天） |
+
+- **参数**：`engine`（默认 `auto`）、`image`（http(s) 图片地址、本地图片文件路径、`data:image/...` 或纯 base64）、`query`（搜索文本）、`region`（只搜图片中的一块区域，相对坐标 0–1：`{x_min, y_min, x_max, y_max}`，缺省 0/0/1/1）、`count`（1–50，默认 10）、`need_content`（同时返回来源页的图文内容，默认关）。
+- **auto 规则**：有图且没有 `region` / `need_content` 时，有 DeepSeek key 先用 DeepSeek，鉴权/额度失败（401/402/429）自动改走百度识图并在结果里附注；没有 key 直接走百度识图。只有 `query`（以文搜图）或带 `region` / `need_content` 时必须 DeepSeek，没 key 会明确报错说明需要哪个 key（不会悄悄丢掉这些参数）。
+- **显式 engine**：按该引擎能力校验参数（例如 `baidu-shitu` 只接受 `image`，`region`/`need_content` 只有 `deepseek-image` 支持），不做跨引擎回退；`baidu-shitu` / `tracemoe` 会忽略文字 `query` 辅助并在结果里附注。
+- **返回**：来源页 `url / title / snippet`，图片字段 `imageUrl / thumbnailUrl / imageOriginUrl / imageAlt`，以及存在时的 `score / authority / site / publishedAt` 与图文 `content`；结果包在 `<untrusted-web-content>` 内。
+- **图片限制（本地/ base64 先校验）**：JPEG / PNG / GIF（取首帧）/ WebP；解码后 ≤ 32 MiB；单边 10–8192 像素；URL ≤ 8192 字符且不能带账号密码。
+- **活动面板**：每次调用记一条 `mode: "image"` 的记录，引擎栏显示实际使用的引擎（`deepseek-image` / `baidu-shitu` / `tracemoe`）。
 - **工具箱**：`toolbox: true` 时收在 `extra_search` 的 `image` 模式下。
 
 #### 一次调用完成研究（research）

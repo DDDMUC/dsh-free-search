@@ -118,7 +118,7 @@ const TOOL_PARAM_TYPES = {
   weather: { location: "string", days: "number" },
   advanced_search: { query: "string", maxResults: "number", timeRange: "string", engine: "string" },
   multi_search: { query: "string", maxResults: "number", engines: "array" },
-  image_search: { image: "string", query: "string", region: "object", count: "number", need_content: "boolean" },
+  image_search: { engine: "string", image: "string", query: "string", region: "object", count: "number", need_content: "boolean" },
   research: { question: "string", depth: "number" },
   cache_search: { query: "string", limit: "number" },
   file_search: { query: "string", path: "string", glob: "string", regex: "boolean", caseSensitive: "boolean", maxResults: "number", contextLines: "number" },

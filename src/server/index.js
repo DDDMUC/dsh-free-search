@@ -66,7 +66,7 @@ import { searchKeenable, searchKeenableREST, searchKeenableMCP, formatKeenableRe
 import { searchPerplexity } from "../../lib/engines/perplexity.js";
 import { searchDeepSeekOfficial } from "../../lib/engines/deepseek-official.js";
 import { searchDeepSeekTools } from "../../lib/engines/deepseek-tools.js";
-import { buildImageSearchBody, formatImageSearchBody, searchDeepSeekImage, IMAGE_SEARCH_PROVIDER } from "../../lib/image_search.js";
+import { formatImageSearchBody, runImageSearch } from "../../lib/image_search.js";
 import { searchSerpbase } from "../../lib/engines/serpbase.js";
 import { searchSerper } from "../../lib/engines/serper.js";
 import { searchSerply } from "../../lib/engines/serply.js";
@@ -3657,6 +3657,11 @@ function apply(ctx, config) {
           name: "image_search",
           description: toolDescription(lang, "image_search"),
           parameters: {
+            engine: {
+              type: "string",
+              enum: ["auto", "deepseek-image", "baidu-shitu", "tracemoe"],
+              description: toolParam(lang, "image_search", "engine"),
+            },
             image: { type: "string", description: toolParam(lang, "image_search", "image") },
             query: { type: "string", description: toolParam(lang, "image_search", "query") },
             region: {
@@ -3727,21 +3732,26 @@ function apply(ctx, config) {
             const key =
               (await resolveApiKey("DEEPSEEK_TOOLS_API_KEY", "deepseekToolsApiKey")) ||
               (await resolveApiKey("DEEPSEEK_API_KEY", "deepseekApiKey"));
-            if (!key) {
-              throw new Error(
-                "image_search needs a DeepSeek API key: set DEEPSEEK_API_KEY or DEEPSEEK_TOOLS_API_KEY (or save it in Settings > Plugins > Free Search). DeepSeek bills 5 yuan per 1,000 successful image-search requests.",
-              );
-            }
-            const { body } = buildImageSearchBody({
-              image: args?.image,
-              query: args?.query,
-              region: args?.region,
-              count: args?.count,
-              needContent: args?.need_content,
-            });
+            // 没有 key 不在这里抛：auto 模式下纯以图搜图会走百度识图免 key 兜底，
+            // 需要 key 的情况由 runImageSearch 给出明确报错（含计费说明）。
             return activityScoped(
-              { query: args?.query ?? (args?.image ? "[image]" : ""), engine: IMAGE_SEARCH_PROVIDER, mode: "image" },
-              () => searchDeepSeekImage(body, { apiKey: key, baseUrl: current().deepseekToolsBaseUrl, signal: exec?.signal }),
+              {
+                query: args?.query ?? (args?.image ? "[image]" : ""),
+                engine: (result) => result?.provider ?? "deepseek-image",
+                mode: "image",
+              },
+              () =>
+                runImageSearch({
+                  engine: args?.engine,
+                  image: args?.image,
+                  query: args?.query,
+                  region: args?.region,
+                  count: args?.count,
+                  needContent: args?.need_content,
+                  apiKey: key,
+                  baseUrl: current().deepseekToolsBaseUrl,
+                  signal: exec?.signal,
+                }),
             );
           },
           finalizeContent(exec, result) {

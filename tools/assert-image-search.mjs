@@ -322,7 +322,8 @@ await check("the DSH tool is registered, listed in the prompt, and boxed by the 
   assert.match(index, /toolEnabled\("image_search"\)/);
   assert.match(index, /Image search \(\$\{value\.provider\}\):/);
   assert.match(index, /DEEPSEEK_TOOLS_API_KEY/);
-  assert.match(index, /(?:activityScoped|scoped)\(\s*\{ query: args\?\.query/, "recorded in the activity panel as deepseek-image");
+  assert.match(index, /runImageSearch\(/, "routed through the image engine orchestrator");
+  assert.match(index, /engine: \(result\) => result\?\.provider/, "activity panel records the provider actually used");
   assert.ok(TOOL_IDS.includes("image_search"), "TOOL_IDS lists image_search");
   const all = composeInjectedPrompt({ provider: "bing", promptLanguage: "en", promptToolsLang: "en", parallelFetch: "off" });
   assert.ok(all.includes("- image_search "), "enabled tools line is injected");
@@ -343,7 +344,7 @@ await check("image_search copy exists in en, zh and ru with the same parameter n
   assert.notEqual(en.description, ru.description);
   assert.deepEqual(Object.keys(en.params).sort(), Object.keys(zh.params).sort());
   assert.deepEqual(Object.keys(en.params).sort(), Object.keys(ru.params).sort());
-  assert.deepEqual(Object.keys(en.params).sort(), ["count", "image", "need_content", "query", "region"]);
+  assert.deepEqual(Object.keys(en.params).sort(), ["count", "engine", "image", "need_content", "query", "region"]);
   assert.match(en.description, /reverse image search/);
   assert.match(zh.description, /以图搜图/);
   assert.match(ru.description, /обратный поиск/i);
@@ -370,7 +371,8 @@ await check("MCP exposes image_search and routes it to the image search backend"
   const tool = list.result.tools.find((entry) => entry.name === "image_search");
   assert.ok(tool, "image_search is listed");
   assert.equal(tool.inputSchema.additionalProperties, false);
-  assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), ["count", "image", "need_content", "query", "region"]);
+  assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), ["count", "engine", "image", "need_content", "query", "region"]);
+  assert.deepEqual(tool.inputSchema.properties.engine.enum, ["auto", "deepseek-image", "baidu-shitu", "tracemoe"]);
   assert.equal(tool.inputSchema.required, undefined);
   const call = await handler({
     jsonrpc: "2.0",
