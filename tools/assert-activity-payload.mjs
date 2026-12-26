@@ -16,6 +16,7 @@ process.env.DSH_FREE_SEARCH_ACTIVITY_NO_PERSIST = "1";
 
 const root = new URL("..", import.meta.url);
 const activity = await import(new URL("lib/activity.js", root));
+const payloads = await import(new URL("lib/payload_store.js", root));
 const index = fs.readFileSync(new URL("lib/index.js", root), "utf8").replace(/\r\n/g, "\n");
 
 let checks = 0;
@@ -107,13 +108,89 @@ check("every record of one call shares the same summary", () => {
 check("a huge payload is truncated, but its real length is kept", () => {
   activity.resetForTests();
   makeRecord("call-big");
-  const huge = "字".repeat(9000);
+  // 上限是防失控用的（200000），普通搜索工具结果几 KB 碰不到 —— 面板看到的就是
+  // 模型看到的那一份。真超过上限时截断，但原始长度仍记着。
+  assert.ok(payloads.PAYLOAD_MAX_CHARS >= 200000, `per-entry cap should not cut real search results (got ${payloads.PAYLOAD_MAX_CHARS})`);
+  const huge = "字".repeat(payloads.PAYLOAD_MAX_CHARS + 1000);
   activity.attachResult("call-big", huge);
   const stored = activity.payload("call-big");
-  assert.equal(stored.text.length, 8000, "stored copy is capped");
-  assert.equal(stored.chars, 9000, "original length is preserved");
+  assert.equal(stored.text.length, payloads.PAYLOAD_MAX_CHARS, "stored copy is capped");
+  assert.equal(stored.chars, huge.length, "original length is preserved");
   assert.equal(stored.truncated, true);
 });
+
+check("a normal multi_search-sized payload is kept whole", () => {
+  activity.resetForTests();
+  makeRecord("call-whole");
+  const text = "字".repeat(12000);
+  activity.attachResult("call-whole", text);
+  const stored = activity.payload("call-whole");
+  assert.equal(stored.truncated, false, "12k chars no longer hits the cap");
+  assert.equal(stored.text, text, "the whole text is kept");
+});
+
+check("additionalContexts (model-visible too) are stored with the payload", () => {
+  activity.resetForTests();
+  makeRecord("call-ctx");
+  activity.attachResult("call-ctx", "- [A](https://a.example/one) — alpha", {
+    contexts: [
+      { text: "Context injected by post-execute", source: "free-search" },
+      "plain context string",
+      { text: "   ", source: "blank-is-dropped" },
+    ],
+  });
+  const stored = activity.payload("call-ctx");
+  assert.equal(stored.contexts.length, 2, "blank contexts are dropped");
+  assert.equal(stored.contexts[0].text, "Context injected by post-execute");
+  assert.equal(stored.contexts[0].source, "free-search");
+  assert.equal(stored.contexts[1].text, "plain context string");
+  const record = activity.snapshot("s1").history[0];
+  assert.equal(record.text.contexts, 2, "summary counts the contexts");
+  assert.equal(record.text.contextChars, "Context injected by post-execute".length + "plain context string".length);
+});
+
+check("a call with only additionalContexts is still recorded", () => {
+  activity.resetForTests();
+  makeRecord("call-ctx-only");
+  const stored = activity.attachResult("call-ctx-only", "", { contexts: [{ text: "only context", source: "hook" }] });
+  assert.ok(stored !== null, "stored even when content has no text");
+  assert.equal(activity.payload("call-ctx-only").text, "");
+  assert.equal(activity.payload("call-ctx-only").contexts[0].text, "only context");
+  assert.equal(activity.attachResult("call-ctx-only", "", { contexts: [] }), null, "nothing at all is still dropped");
+});
+
+check("payload stats count contexts", () => {
+  activity.resetForTests();
+  makeRecord("call-persist");
+  activity.attachResult("call-persist", "body", { contexts: [{ text: "ctx", source: "s" }] });
+  assert.ok(payloads.stats().contexts >= 1, "stats counts contexts");
+});
+
+{
+  // 落盘再读回来：contexts 也要在（面板刷新/重启后仍能展示注入的上下文）。
+  const persisted = path.join(tmp, "free-search-payloads.json");
+  fs.writeFileSync(persisted, JSON.stringify({
+    version: 1,
+    entries: {
+      "call-disk": {
+        text: "body",
+        chars: 4,
+        bytes: 4,
+        truncated: false,
+        contexts: [{ text: "ctx", source: "s", chars: 3, truncated: false }],
+        at: Date.now(),
+      },
+    },
+  }), "utf8");
+  const fresh = await import(new URL("lib/payload_store.js", root).href + "?reload=1");
+  const back = fresh.recall("call-disk");
+  assert.equal(back.text, "body");
+  assert.equal(back.contexts.length, 1);
+  assert.equal(back.contexts[0].text, "ctx");
+  assert.equal(back.contexts[0].source, "s");
+  checks++;
+  console.log("  ok  contexts survive a reload from disk");
+}
 
 check("clearing a session drops its payloads too", () => {
   activity.resetForTests();
@@ -126,7 +203,9 @@ check("clearing a session drops its payloads too", () => {
 
 check("the host wires both the capture hook and the bridge route", () => {
   assert.match(index, /sctx\.on\("tools\/result", \(exec, result\) =>/, "tools/result subscriber");
-  assert.match(index, /(?:activityAttachResult|attachResult)\(exec\?\.callId, text\)/, "and it stores by callId");
+  assert.match(index, /(?:activityAttachResult|attachResult)\(exec\?\.callId, text(?:, [^)]*)?\)/, "and it stores by callId");
+  assert.match(index, /result\?\.additionalContexts/, "and also captures additionalContexts (model-visible too)");
+  assert.match(index, /contexts\.length > 0 \? \{[\s\S]{0,20}contexts[\s\S]{0,20}\}/, "passing them along with the result text");
   assert.match(index, /BRIDGE_PREFIX\}\/activity-payload/, "the panel fetches text on demand");
   assert.match(index, /callId: exec\?\.callId/, "the scope carries the call id");
 });
@@ -151,10 +230,29 @@ check("the panel shows the entry only when a payload summary exists", () => {
   const block = client.slice(blockStart, blockEnd);
   const locales = [...block.matchAll(/^ {6}([a-z]{2}): \{/gm)].map((m) => m[1]);
   assert.ok(locales.length >= 2, `unexpected locale list: ${locales.join(", ")}`);
-  for (const key of ["modelSaw", "payloadTitle", "payloadEmpty", "payloadMissing", "truncatedNote", "tokensTab", "rawTab", "notInLine", "lineNote", "charsUnit"]) {
+  for (const key of ["modelSaw", "payloadTitle", "payloadEmpty", "payloadMissing", "truncatedNote", "tokensTab", "tokensApprox", "rawTab", "notInLine", "lineNote", "charsUnit", "payloadScope", "foldNote", "foldAll", "extraContexts", "contextsN", "noTextOnlyContexts"]) {
     const found = (client.match(new RegExp("\\b" + key + ": ", "g")) ?? []).length;
     assert.equal(found, locales.length, `${key} must be defined in ${locales.join("/")}`);
   }
+});
+
+check("the payload page shows everything the model sees, without silent folding", () => {
+  const client = fs.readFileSync(new URL("lib/client.js", root), "utf8").replace(/\r\n/g, "\n");
+  // 折叠提示 + 展开按钮：超过默认渲染上限时明确告知，并允许展开完整文本。
+  assert.match(client, /dsfs-act-foldNote/, "fold notice is rendered");
+  assert.match(client, /setTokenLimit\(estimated\)/, "show-all button lifts the limit to the full estimate");
+  assert.match(client, /actTokenHtml\(text, tokenLimit\)/, "token view uses the current limit");
+  assert.match(client, /t\.foldNote\.replace\("\{n\}", String\(estimated - tokenLimit\)\)/, "the notice says how much was folded");
+  // 上下文块：随结果注入模型的内容也要展示。
+  assert.match(client, /Array\.isArray\(payload\?\.contexts\)/, "payload contexts are read");
+  assert.match(client, /dsfs-act-ctxText/, "and rendered as text blocks");
+  assert.match(client, /t\.extraContexts \+ " · " \+ countText\(t\.contextsN, contexts\.length\)/, "with a count in the section title");
+  assert.match(client, /t\.noTextOnlyContexts/, "contexts-only results get an explanatory line");
+  // 截断提示带上原始长度：{m} 是原文，{n} 是存下来的长度。
+  assert.match(client, /t\.truncatedNote\.replace\("\{n\}", String\(payload\?\.text\?\.length \?\? 0\)\)\.replace\("\{m\}", String\(payload\?\.chars \?\? 0\)\)/, "truncation note names both lengths");
+  // 词元数标明是估算。
+  assert.match(client, /t\.tokensApprox/, "token counts are labelled as estimates");
+  assert.match(client, /≈ " \+ estimated/, "and the number carries an approximation sign");
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });

@@ -174,18 +174,23 @@ const actLineKind = (line) => {
   if (/^\s*[-*]\s+\[[^\]]+\]\(https?:/.test(line)) return "src";
   return "";
 };
-/** 把正文切成带颜色的 span；上限防止 30KB 的抓取页把面板卡住。 */
-const actTokenHtml = (text, limit = 4000) => {
+/** 把正文切成带颜色的 span；limit 是渲染上限（按估算词元算，与 actEstimate 同一口径）。
+ *  超出时只画到上限并补一个「…」；面板会另外显示折叠提示和「展开全部」按钮，
+ *  不再悄悄少掉一截。 */
+const ACT_TOKEN_FOLD = 4000;
+const actTokenHtml = (text, limit = ACT_TOKEN_FOLD) => {
   const out = [];
   let used = 0;
+  let folded = false;
   for (const line of String(text ?? "").split("\n")) {
     const kind = actLineKind(line);
     for (const piece of actTokens(line)) {
-      if (used >= limit) {
-        out.push('<span class="dsfs-act-tok dsfs-act-tokPunct">…</span>');
-        return out.join("");
+      const weight = actWeight(piece);
+      if (weight > 0 && used + weight > limit) {
+        folded = true;
+        break;
       }
-      used += 1;
+      used += weight;
       const cls = /^\s+$/.test(piece)
         ? "dsfs-act-tokPunct"
         : actIsCjk(piece)
@@ -197,8 +202,10 @@ const actTokenHtml = (text, limit = 4000) => {
         kind === "wrap" ? " dsfs-act-tokWrap" : kind === "head" ? " dsfs-act-tokHead" : kind === "src" ? " dsfs-act-tokSrc" : "";
       out.push('<span class="dsfs-act-tok ' + cls + extra + '">' + actEsc(piece) + "</span>");
     }
+    if (folded) break;
     out.push('<span class="dsfs-act-tok dsfs-act-tokPunct">\n</span>');
   }
+  if (folded) out.push('<span class="dsfs-act-tok dsfs-act-tokPunct">…</span>');
   return out.join("");
 };
 // 来源与正文的对应：只用「主机 + 路径」比对。查询串里常带追踪参数，
@@ -582,6 +589,9 @@ function ActivityBody(props) {      const active = getUiLocale();
   const [payload, setPayload] = react.useState(null);
   const [payloadMode, setPayloadMode] = react.useState("tokens");
   const [payloadOpen, setPayloadOpen] = react.useState(-1);
+  // 词元视图默认只渲染前 ACT_TOKEN_FOLD 个估算词元；超出时显示折叠条和「展开全部」，
+  // 不让长文本悄悄少掉一截。换一条记录就回到默认上限。
+  const [tokenLimit, setTokenLimit] = react.useState(ACT_TOKEN_FOLD);
 
   // 只在面板可见且停在「动态」页时轮询；切到「本会话」或卸载立即停。
   react.useEffect(() => {
@@ -621,6 +631,8 @@ function ActivityBody(props) {      const active = getUiLocale();
     if (view !== "payload") return undefined;
     const callId = String(record?.callId ?? "");
     setPayload(null);
+    setTokenLimit(ACT_TOKEN_FOLD);
+    setPayloadOpen(-1);
     if (callId === "") return undefined;
     let alive = true;
     bridgeActivityPayload(callId)
@@ -668,8 +680,10 @@ function ActivityBody(props) {      const active = getUiLocale();
 
   if (view === "payload") {
     // 「模型收到的」：记录卡上那个「37 条只进了 10 条」点进来就是这里。
-    // 正文可能是几 KB，逐字节摊开，能一眼看出哪些是搜回来的、哪些是包装语。
+    // 展示的是 tools/result 拿到的最终内容：content 文本块 + additionalContexts
+    // （随结果注入上下文的 user 消息）—— 也就是模型实际读到的全部搜索内容。
     const text = String(payload?.text ?? "");
+    const contexts = Array.isArray(payload?.contexts) ? payload.contexts : [];
     const linkMap = actLinkLines(text);
     const sources = Array.isArray(record?.sources) ? record.sources : [];
     const rows = sources
@@ -677,9 +691,12 @@ function ActivityBody(props) {      const active = getUiLocale();
       .sort((a, b) => Number(b.line !== "") - Number(a.line !== ""));
     const inCount = rows.filter((row) => row.line !== "").length;
     const estimated = actEstimate(text);
+    const contextTokens = contexts.reduce((sum, ctx) => sum + actEstimate(String(ctx?.text ?? "")), 0);
+    const folded = estimated > tokenLimit;
     const note = payload?.truncated
-      ? t.truncatedNote.replace("{n}", String(payload?.text?.length ?? 0))
+      ? t.truncatedNote.replace("{n}", String(payload?.text?.length ?? 0)).replace("{m}", String(payload?.chars ?? 0))
       : "";
+    const scope = t.payloadScope + (contexts.length > 0 ? " · " + countText(t.contextsN, contexts.length) : "");
 
     return react_jsx_runtime.jsxs("div", {
       className: "dsfs-act",
@@ -727,10 +744,23 @@ function ActivityBody(props) {      const active = getUiLocale();
                         react_jsx_runtime.jsx("b", { children: payload.bytes }),
                         react_jsx_runtime.jsx("span", { children: "B" }),
                         react_jsx_runtime.jsx("span", { className: "dsfs-act-sep", children: "·" }),
-                        react_jsx_runtime.jsx("b", { children: estimated }),
-                        react_jsx_runtime.jsx("span", { children: t.tokensTab }),
+                        react_jsx_runtime.jsx("b", { children: "≈ " + estimated }),
+                        react_jsx_runtime.jsx("span", { children: t.tokensApprox }),
+                        contexts.length > 0
+                          ? react_jsx_runtime.jsxs(react_jsx_runtime.Fragment, {
+                              children: [
+                                react_jsx_runtime.jsx("span", { className: "dsfs-act-sep", children: "·" }),
+                                react_jsx_runtime.jsx("span", {
+                                  children: countText(t.contextsN, contexts.length) + " · ≈ " + contextTokens + " " + t.tokensApprox,
+                                }),
+                              ],
+                            })
+                          : null,
                       ],
                     })
+                  : null,
+                payload
+                  ? react_jsx_runtime.jsx("p", { className: "dsfs-act-emptyLine dsfs-act-payScope", children: scope })
                   : null,
                 note !== ""
                   ? react_jsx_runtime.jsx("p", { className: "dsfs-act-emptyLine", children: note })
@@ -766,12 +796,60 @@ function ActivityBody(props) {      const active = getUiLocale();
                   className: "dsfs-act-emptyLine",
                   children: record?.callId ? t.payloadEmpty : t.payloadMissing,
                 })
-              : payloadMode === "tokens"
-                ? react_jsx_runtime.jsx("div", {
-                    className: "dsfs-act-payText",
-                    dangerouslySetInnerHTML: { __html: actTokenHtml(text) },
-                  })
-                : react_jsx_runtime.jsx("div", { className: "dsfs-act-payText", children: text }),
+              : text.trim() === "" && contexts.length > 0
+                ? react_jsx_runtime.jsx("p", { className: "dsfs-act-emptyLine", children: t.noTextOnlyContexts })
+                : payloadMode === "tokens"
+                  ? react_jsx_runtime.jsxs(react_jsx_runtime.Fragment, {
+                      children: [
+                        folded
+                          ? react_jsx_runtime.jsxs("div", {
+                              className: "dsfs-act-foldNote",
+                              children: [
+                                react_jsx_runtime.jsx("span", {
+                                  children: t.foldNote.replace("{n}", String(estimated - tokenLimit)).replace("{total}", String(estimated)),
+                                }),
+                                react_jsx_runtime.jsx("button", {
+                                  type: "button",
+                                  className: "dsfs-act-foldBtn",
+                                  onClick: () => setTokenLimit(estimated),
+                                  children: t.foldAll,
+                                }),
+                              ],
+                            })
+                          : null,
+                        react_jsx_runtime.jsx("div", {
+                          className: "dsfs-act-payText",
+                          dangerouslySetInnerHTML: { __html: actTokenHtml(text, tokenLimit) },
+                        }),
+                      ],
+                    })
+                  : react_jsx_runtime.jsx("div", { className: "dsfs-act-payText", children: text }),
+            payload !== null && contexts.length > 0
+              ? react_jsx_runtime.jsxs("div", {
+                  className: "dsfs-act-sec",
+                  children: [
+                    react_jsx_runtime.jsx("div", {
+                      className: "dsfs-act-secTitle",
+                      children: t.extraContexts + " · " + countText(t.contextsN, contexts.length),
+                    }),
+                    contexts.map((ctx, index) =>
+                      react_jsx_runtime.jsxs("div", {
+                        className: "dsfs-act-ctx",
+                        children: [
+                          ctx?.source
+                            ? react_jsx_runtime.jsx("div", { className: "dsfs-act-ctxSrc", children: String(ctx.source) })
+                            : null,
+                          react_jsx_runtime.jsx("div", { className: "dsfs-act-ctxText", children: String(ctx?.text ?? "") }),
+                          react_jsx_runtime.jsx("div", {
+                            className: "dsfs-act-payNote",
+                            children: "≈ " + actEstimate(String(ctx?.text ?? "")) + " " + t.tokensApprox,
+                          }),
+                        ],
+                      }, index)
+                    ),
+                  ],
+                })
+              : null,
             rows.length > 0
               ? react_jsx_runtime.jsxs("div", {
                   className: "dsfs-act-sec",

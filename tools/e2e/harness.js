@@ -62,6 +62,8 @@
     mutations: [],
     sessionPolicySets: [],
     sessionManualById: {},
+    activitySnapshot: null,
+    activityPayloads: {},
     slots: [],
     localeListeners: new Set(),
     localeEventListeners: new Set(),
@@ -163,7 +165,16 @@
       return jsonResponse({ ok: true, value: { stage: "resolving", imported: 0, message: "" } });
     }
     if (endpoint === "activity" || endpoint === "activity-payload" || endpoint === "activity-clear") {
-      return jsonResponse({ ok: true, value: { entries: [], runs: [], latest: null, stats: { total: 0 }, latest: null, current: [], history: [] } });
+      if (endpoint === "activity") {
+        return jsonResponse({
+          ok: true,
+          value: state.activitySnapshot ?? { entries: [], runs: [], latest: null, stats: { total: 0 }, current: [], history: [] },
+        });
+      }
+      if (endpoint === "activity-payload") {
+        return jsonResponse({ ok: true, value: state.activityPayloads[String(body?.callId ?? "")] ?? null });
+      }
+      return jsonResponse({ ok: true, value: { cleared: true } });
     }
     if (endpoint === "session-policy" || endpoint === "session-policy-set") {
       const sid = String(body?.sessionId ?? "");

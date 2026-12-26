@@ -364,6 +364,73 @@ try {
     await page.close();
   });
 
+  await scenario("payload page shows the full model-facing text, folds transparently and lists injected contexts", async () => {
+    const page = await newPage();
+    const longText = "词".repeat(4500) + " TAIL_SENTINEL";
+    const ctxText = "随结果注入的上下文 CONTEXT_SENTINEL";
+    await page.evaluate(({ longText, ctxText }) => {
+      const record = {
+        id: "a-e2e-1",
+        sessionId: "e2e-sched-1",
+        callId: "call-e2e-1",
+        query: "e2e 模型收到的内容",
+        turn: 1,
+        startedAt: Date.now() - 1200,
+        ms: 1200,
+        ok: true,
+        engines: [{ id: "bing", status: "ok", count: 1, ms: 900 }],
+        sources: [{ title: "A", url: "https://a.example/one", host: "a.example" }],
+        totalResults: 1,
+        cache: "miss",
+        text: {
+          chars: longText.length,
+          bytes: longText.length * 3,
+          truncated: false,
+          matched: 1,
+          total: 1,
+          contexts: 1,
+          contextChars: ctxText.length,
+        },
+      };
+      window.__E2E__.state.activitySnapshot = { current: [], latest: record, history: [record] };
+      window.__E2E__.state.activityPayloads = {
+        "call-e2e-1": {
+          text: longText,
+          chars: longText.length,
+          bytes: longText.length * 3,
+          truncated: false,
+          contexts: [{ text: ctxText, source: "free-search", chars: ctxText.length, truncated: false }],
+          at: Date.now(),
+        },
+      };
+      return window.__E2E__.mountRightbar({ sessionId: "e2e-sched-1", locale: "zh" });
+    }, { longText, ctxText });
+    await page.waitForSelector(".dsfs-act-ghostNav", { timeout: 10000 });
+    await page.locator(".dsfs-act-ghostNav").filter({ hasText: "模型收到" }).click();
+    await page.waitForSelector(".dsfs-act-foldNote", { timeout: 10000 });
+    const foldText = await page.locator(".dsfs-act-foldNote").innerText();
+    assert.match(foldText, /已折叠后 \d+ 个词元未渲染（共 \d+ 个）/);
+    assert.equal(await page.locator(".dsfs-act-foldNote button").innerText(), "展开全部");
+    const foldedText = await page.locator(".dsfs-act-payText").first().innerText();
+    assert.ok(foldedText.includes("词"), "token view renders the head of the text");
+    assert.equal(foldedText.includes("TAIL_SENTINEL"), false, "the tail is folded, not silently missing");
+    const pageText = await page.locator(".dsfs-act").innerText();
+    assert.match(pageText, /随结果注入模型的上下文/);
+    assert.ok(pageText.includes("CONTEXT_SENTINEL"), "additional contexts are visible");
+    assert.match(pageText, /词元（估算）/);
+    assert.equal(pageText.includes("undefined"), false, "no missing locale keys");
+
+    await page.locator(".dsfs-act-foldNote button").click();
+    await page.waitForFunction(() => !document.querySelector(".dsfs-act-foldNote"), null, { timeout: 10000 });
+    const expanded = await page.locator(".dsfs-act-payText").first().innerText();
+    assert.ok(expanded.includes("TAIL_SENTINEL"), "show-all reveals the whole text the model saw");
+
+    await page.locator(".dsfs-act-payHead .dsfs-act-seg button").filter({ hasText: /^原文$/ }).click();
+    const raw = await page.locator(".dsfs-act-payText").first().innerText();
+    assert.ok(raw.includes("TAIL_SENTINEL") && raw.includes("词"), "raw tab shows the full stored text");
+    await page.close();
+  });
+
   await scenario("hot reload reuses the injected style tag", async () => {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));

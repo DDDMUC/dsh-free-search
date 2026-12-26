@@ -8,7 +8,7 @@ npm run test:e2e  # Playwright 离线浏览器 E2E（需 Chromium）
 npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 ```
 
-当前全量：**187 个脚本，2558 项检查**（master）。
+当前全量：**187 个脚本，2564 项检查**（master）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发约 4，可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
@@ -38,7 +38,7 @@ node tools/assert-parallel-ask.mjs
 
 ## 浏览器 E2E
 
-`npm run test:e2e` 运行 `tools/e2e/run.mjs`：用 esbuild 打包 React harness，本地静态服务器加载真实的 `lib/client.js`，在 headless Chromium 中通过假 DSH 宿主（`tools/e2e/harness.js`）验证设置页保存、嵌入插件详情页底栏贴底、三语切换、扩展安装/卸载、诊断导出、目录跳转、会话排除设置的三语与保存、右栏 Free Search 面板的搜索动态/搜索设置切换与手动排除、外部抽取三档与参数数组保存，以及热重载样式复用。E2E 不访问真实宿主或网络，CI 中作为独立 `e2e` job 运行。
+`npm run test:e2e` 运行 `tools/e2e/run.mjs`：用 esbuild 打包 React harness，本地静态服务器加载真实的 `lib/client.js`，在 headless Chromium 中通过假 DSH 宿主（`tools/e2e/harness.js`）验证设置页保存、嵌入插件详情页底栏贴底、三语切换、扩展安装/卸载、诊断导出、目录跳转、会话排除设置的三语与保存、右栏 Free Search 面板的搜索动态/搜索设置切换与手动排除、「模型收到的」页的完整正文/折叠展开/随结果注入的上下文、外部抽取三档与参数数组保存，以及热重载样式复用。E2E 不访问真实宿主或网络，CI 中作为独立 `e2e` job 运行。
 
 沙箱只允许写 workspace 时，本地跑 e2e 前先把 `TEMP`/`TMP`/`TMPDIR` 指到仓库或工单内目录，否则 esbuild 写默认 `%TEMP%` 会报 `error: Failed to write to output file: open …\vendor.js: Access is denied.`，看起来像代码失败（2026-12-22 实测：默认 `%TEMP%` exit=1，指向工作区目录后 7 项全过）。CI 不受影响，runner 的临时目录可写。注意先创建目标目录，`tools/e2e/run.mjs` 的 `fs.mkdtempSync` 不会自动创建父目录：
 
