@@ -45,11 +45,17 @@ check("engine implementations no longer live in index.js", () => {
 });
 
 check("the settings client lists exactly the server engine ids", () => {
-  const block = client.slice(client.indexOf("const ENGINES = ["), client.indexOf("\n    ];", client.indexOf("const ENGINES = [")));
-  const ids = [...block.matchAll(/\{ id: "([^"]+)"/g)]
-    .map((m) => m[1])
-    .filter((id) => id !== "auto" && id !== "multi");
-  assert.deepEqual([...new Set(ids)].sort(), [...meta.ALL_ENGINES].sort());
+  const catalogSrc = fs.readFileSync(new URL("src/client/catalog.js", root), "utf8");
+  assert.match(catalogSrc, /\.\.\.ENGINE_REGISTRY\.map\(/, "catalog.js must derive ENGINES from ENGINE_REGISTRY");
+  assert.deepEqual(
+    meta.ENGINE_REGISTRY.map((entry) => entry.id),
+    meta.ALL_ENGINES,
+    "ENGINE_REGISTRY must match ALL_ENGINES in order",
+  );
+  assert.equal(new Set(meta.KEY_SLOTS.map((slot) => slot.envVar)).size, meta.KEY_SLOTS.length, "KEY_SLOTS must be unique");
+  assert.equal(meta.ENGINE_BY_ID.yuanbao.envVars[0].envVar, "TENCENTCLOUD_WSA_APIKEY");
+  assert.equal(meta.ENGINE_BY_ID.you.envVars[0].envVar, "YDC_API_KEY");
+  assert.equal(meta.ENGINE_BY_ID.google.envVars.length, 2);
 });
 
 check("the catalog covers every wired engine", () => {

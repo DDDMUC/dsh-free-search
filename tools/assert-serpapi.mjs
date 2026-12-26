@@ -81,7 +81,7 @@ try {
   assert(/serpapi: async \(\{ query, maxResults, cfg, timeRange, signal \}\)/.test(indexSrc), "the provider runner routes serpapi");
   assert(/serpapiApiKey: "SERPAPI_API_KEY"/.test(indexSrc), "KEY_REF_MAP maps serpapiApiKey");
   assert(/serpapiApiKey: z\.string\(\)\.role\("secret"\)/.test(indexSrc), "serpapiApiKey is a secret config field");
-  assert(/\{ id: "serpapi", label: "SerpApi · Google"/.test(clientSrc), "the settings page lists serpapi");
+  assert(/id: "serpapi"[\s\S]{0,120}?label: "SerpApi · Google"/.test(clientSrc), "the settings page lists serpapi");
   assert(/\["serpapiApiKey", serpapiKey\]/.test(clientSrc), "the settings page saves serpapiApiKey");
   assert(EXPLICIT_ONLY_ENGINES.includes("serpapi"), "the shared explicit-only list marks serpapi explicit-only");
   assert(clientSrc.includes("EXPLICIT_ONLY_ENGINES"), "the settings page uses the shared explicit-only list");

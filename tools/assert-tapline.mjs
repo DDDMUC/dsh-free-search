@@ -80,7 +80,7 @@ try {
   assert(/tapline: async \(\{ query, maxResults, timeRange, signal \}\)/.test(indexSrc), "the provider runner routes tapline");
   assert(/taplineApiKey: "TAPLINE_API_KEY"/.test(indexSrc), "KEY_REF_MAP maps taplineApiKey");
   assert(/taplineApiKey: z\.string\(\)\.role\("secret"\)/.test(indexSrc), "taplineApiKey is a secret config field");
-  assert(/\{ id: "tapline", label: "Tapline"/.test(clientSrc), "the settings page lists tapline");
+  assert(/id: "tapline"[\s\S]{0,120}?label: "Tapline"/.test(clientSrc), "the settings page lists tapline");
   assert(/\["taplineApiKey", taplineKey\]/.test(clientSrc), "the settings page saves taplineApiKey");
   assert(EXPLICIT_ONLY_ENGINES.includes("tapline"), "the shared explicit-only list marks tapline explicit-only");
   assert(clientSrc.includes("EXPLICIT_ONLY_ENGINES"), "the settings page uses the shared explicit-only list");

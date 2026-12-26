@@ -1,5 +1,6 @@
 // Client module (catalog); edit here and run `npm run build`.
 import {
+  ENGINE_REGISTRY,
   EXPLICIT_ONLY_ENGINES,
   DEFAULT_FALLBACK_ORDER,
   DEFAULT_ALLOWED_ENGINES,
@@ -14,48 +15,13 @@ const recentPositionEdits = new Set();
 
 
 
+// Derived directly from lib/engine_meta.js (ENGINE_REGISTRY) so client and server cannot drift.
 const ENGINES = [
   { id: "auto", label: "Auto · 智能路由", labelEn: "Auto · Smart routing", badge: "AUTO", link: null },
   { id: "multi", label: "Multi Search · 多引擎", labelEn: "Multi Search · Multiple engines", badge: "MULTI", link: null },
-  { id: "ddg", label: "DuckDuckGo · HTML", badge: "FREE", link: "https://duckduckgo.com" },
-  { id: "ddg-lite", label: "DuckDuckGo · Lite", badge: "FREE", link: "https://duckduckgo.com" },
-  { id: "bing", label: "Bing", badge: "FREE", link: "https://www.bing.com" },
-  { id: "anysearch", label: "AnySearch · AI", badge: "FREE", link: "https://anysearch.com" },
-  { id: "searxng", label: "SearXNG · 元搜索", labelEn: "SearXNG · Metasearch", badge: "FREE", link: "https://github.com/searxng/searxng" },
-  { id: "degoog", label: "Degoog · 自建聚合", labelEn: "Degoog · Self-hosted aggregator", badge: "FREE", link: "https://github.com/degoog-org/degoog" },
-  { id: "exa", label: "Exa", badge: "FREE", link: "https://dashboard.exa.ai/api-keys" },
-  { id: "tavily", label: "Tavily", badge: "FREE", link: "https://app.tavily.com/home" },
-  { id: "keenable", label: "Keenable", badge: "FREE", link: "https://keenable.ai/login" },
-  { id: "firecrawl", label: "Firecrawl", badge: "FREE", link: "https://www.firecrawl.dev" },
-  { id: "parallel", label: "Parallel", badge: "FREE", link: "https://platform.parallel.ai" },
-  { id: "zhipu", label: "Zhipu · 智谱搜索", labelEn: "Zhipu · Search", badge: "API KEY", link: "https://bigmodel.cn/apikey/platform" },
-  { id: "perplexity", label: "Perplexity", badge: "API KEY", link: "https://www.perplexity.ai/settings/api" },
-  { id: "serpbase", label: "SerpBase · Google", badge: "API KEY", link: "https://serpbase.dev" },
-  { id: "serper", label: "Serper.dev · Google", labelEn: "Serper.dev · Google", badge: "API KEY", link: "https://serper.dev" },
-  { id: "serply", label: "Serply · Google", badge: "API KEY", link: "https://serply.io" },
-  { id: "google", label: "Google · 自定义搜索", labelEn: "Google · Custom Search", badge: "API KEY", link: "https://developers.google.com/custom-search/v1/overview" },
-  { id: "metaso", label: "Metaso · 秘塔搜索", labelEn: "Metaso · Search", badge: "API KEY", link: "https://metaso.cn/api" },
-  { id: "yandex", label: "Yandex · 搜索 API", labelEn: "Yandex · Search API", badge: "API KEY", link: "https://aistudio.yandex.cloud" },
-  { id: "yuanbao", label: "腾讯元宝 · 搜索", labelEn: "Tencent Yuanbao · Search", badge: "API KEY", link: "https://console.cloud.tencent.com/wsapi" },
-  { id: "specstream", label: "SpecStream", badge: "API KEY", link: "https://specstream.ai/signup?src=dsh-free-search" },
-  { id: "tapline", label: "Tapline", badge: "API KEY", link: "https://tapline.sh" },
-  { id: "searchapi", label: "SearchApi · Google", badge: "API KEY", link: "https://www.searchapi.io" },
-  { id: "serpapi", label: "SerpApi · Google", badge: "API KEY", link: "https://serpapi.com" },
-  { id: "deepseek-official", label: "DeepSeek Official", badge: "API KEY", link: "https://platform.deepseek.com/api_keys" },
-  { id: "deepseek-tools", label: "DeepSeek Tools API", badge: "API KEY", link: "https://api-docs.deepseek.com/zh-cn/guides/search" },
-  { id: "you", label: "You.com", badge: "FREE", link: "https://you.com/platform/api-keys" },
-  { id: "baidu-html", label: "Baidu · 百度网页", labelEn: "Baidu · Web", badge: "HTML", link: "https://www.baidu.com" },
-  { id: "so360", label: "360 搜索", labelEn: "360 Search", badge: "HTML", link: "https://www.so.com" },
-  { id: "so360-baike", label: "360 百科", labelEn: "360 Baike", badge: "HTML", link: "https://baike.so.com" },
-  { id: "so360-image", label: "360 图片", labelEn: "360 Images", badge: "HTML", link: "https://image.so.com" },
-  { id: "so360-news", label: "360 新闻", labelEn: "360 News", badge: "HTML", link: "https://news.so.com" },
-  { id: "sogou", label: "搜狗", labelEn: "Sogou", badge: "HTML", link: "https://www.sogou.com" },
-  { id: "wechat", label: "微信文章 · 搜狗", labelEn: "WeChat articles · Sogou", badge: "HTML", link: "https://weixin.sogou.com" },
-  { id: "toutiao", label: "今日头条", labelEn: "Toutiao", badge: "HTML", link: "https://so.toutiao.com" },
-  { id: "doubao", label: "Doubao · 豆包搜索", labelEn: "Doubao · Search", badge: "API KEY", link: "https://console.volcengine.com/search-infinity/web-search" },
-  { id: "zhihu_global", label: "Zhihu · 知乎全网", labelEn: "Zhihu · Web search", badge: "API KEY", link: "https://developer.zhihu.com" },
-  { id: "zhihu_site", label: "Zhihu · 知乎站内", labelEn: "Zhihu · Site search", badge: "API KEY", link: "https://developer.zhihu.com" },
-  { id: "agy", label: "Antigravity · agy", badge: "CLI", link: "https://antigravity.google" },
+  ...ENGINE_REGISTRY.map(({ id, label, labelEn, badge, link }) =>
+    labelEn ? { id, label, labelEn, badge, link } : { id, label, badge, link },
+  ),
 ];
 const engineLabel = (engine, active) => active === "zh" ? engine.label : engine.labelEn ?? engine.label;
 // 角标里的「免凭据 / 需要凭据」不再手写。服务端 engine_meta.js 是唯一出处，

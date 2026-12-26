@@ -320,7 +320,7 @@ assert(
   assert(/case "specstream":/.test(src), "runEngineTest 的 switch 里有 specstream 分支");
   assert(/specstreamApiKey: "SPECSTREAM_API_KEY"/.test(src), "KEY_REF_MAP 映射 specstreamApiKey");
   assert(/specstreamApiKey: z\.string\(\)\.role\("secret"\)/.test(src), "Config 里 specstreamApiKey 为 secret");
-  assert(/\{ id: "specstream", label: "SpecStream"/.test(client), "设置页引擎列表含 SpecStream");
+  assert(/id: "specstream"[\s\S]{0,120}?label: "SpecStream"/.test(client), "设置页引擎列表含 SpecStream");
   assert(/\["specstreamApiKey", specstreamKey\]/.test(client), "设置页保存 specstreamApiKey");
   assert(EXPLICIT_ONLY_ENGINES.includes("specstream"), "共享 EXPLICIT_ONLY_ENGINES 含 specstream");
   assert(client.includes("EXPLICIT_ONLY_ENGINES"), "设置页使用共享的显式专用清单");

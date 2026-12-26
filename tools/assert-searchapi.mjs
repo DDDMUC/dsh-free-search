@@ -81,7 +81,7 @@ try {
   assert(/searchapi: async \(\{ query, maxResults, cfg, timeRange, signal \}\)/.test(indexSrc), "the provider runner routes searchapi");
   assert(/searchapiApiKey: "SEARCHAPI_API_KEY"/.test(indexSrc), "KEY_REF_MAP maps searchapiApiKey");
   assert(/searchapiApiKey: z\.string\(\)\.role\("secret"\)/.test(indexSrc), "searchapiApiKey is a secret config field");
-  assert(/\{ id: "searchapi", label: "SearchApi · Google"/.test(clientSrc), "the settings page lists searchapi");
+  assert(/id: "searchapi"[\s\S]{0,120}?label: "SearchApi · Google"/.test(clientSrc), "the settings page lists searchapi");
   assert(/\["searchapiApiKey", searchapiKey\]/.test(clientSrc), "the settings page saves searchapiApiKey");
   assert(EXPLICIT_ONLY_ENGINES.includes("searchapi"), "the shared explicit-only list marks searchapi explicit-only");
   assert(clientSrc.includes("EXPLICIT_ONLY_ENGINES"), "the settings page uses the shared explicit-only list");

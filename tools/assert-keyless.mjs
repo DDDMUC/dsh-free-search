@@ -135,19 +135,17 @@ check("读不到清单时不会把需要 key 的引擎显示成免 key", () => {
 });
 
 // ------------------------------------------------------- 静态角标与服务端一致
-check("客户端残留的静态角标与服务端推导一致", () => {
-  // 静态角标现在只是兜底，仍然是第三份数据。留着它就必须钉住：
-  // 服务端改了 keyless，这里会红，逼着一起改。
-  const staticBadge = new Map();
-  for (const m of client.matchAll(/\{ id: "([a-z0-9_-]+)", label: [^}]*?badge: "([A-Z ]+)"[^}]*\}/g)) {
-    staticBadge.set(m[1], m[2]);
-  }
-  assert.ok(staticBadge.size > 30, `只解析到 ${staticBadge.size} 个静态角标，解析方式失效了`);
+check("客户端残留的静态角标与服务端推导一致", async () => {
+  // 客户端现已直接从 lib/engine_meta.js 的 ENGINE_REGISTRY 派生，这里直接核对注册表自身。
+  const { ENGINE_REGISTRY } = await import("../lib/engine_meta.js");
+  assert.ok(ENGINE_REGISTRY.length > 30, `ENGINE_REGISTRY 只有 ${ENGINE_REGISTRY.length} 项`);
 
   const structural = new Set(["AUTO", "MULTI", "EXT", "HTML", "CLI"]);
+  const byId = new Map(ENGINE_REGISTRY.map((entry) => [entry.id, entry.badge]));
   for (const id of ALL_ENGINES) {
-    const badge = staticBadge.get(id);
-    if (badge === undefined || structural.has(badge)) continue;
+    const badge = byId.get(id);
+    assert.ok(badge, `${id} 缺少 badge`);
+    if (structural.has(badge)) continue;
     const expected = KEYLESS_ENGINES.includes(id) ? "FREE" : "API KEY";
     assert.equal(badge, expected, `${id} 的静态角标是 ${badge}，服务端推导是 ${expected}`);
   }
