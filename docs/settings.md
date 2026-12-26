@@ -175,7 +175,7 @@ fetchProviderForce: false # true = 连 DSH 搜索开关写进来的 deepseek-fet
 browserFetch: true           # 直连失败时用系统浏览器无头渲染
 allowFakeIpCidrs: []          # 显式放行的保留网段，例如 Clash/mihomo fake-ip 的 198.18.0.0/15
 fetchPrefer: exa             # exa | firecrawl —— 两者都失败后先试哪个 keyed 抓取层
-parallelFetch: off           # off | ask | keyless | keyed（默认关闭；仅在其他抓取方式都失败时兜底）
+parallelFetch: ask           # off | ask | keyless | keyed（默认每次询问；仅在其他抓取方式都失败时兜底，不会自动发送）
 githubPrefix: ""             # #249：可选 GitHub 专用 URL 前缀代理（仅 https，例如 https://gh-proxy.org/）；留空关闭
 deepseekFetchBaseUrl: ""    # 可选：DeepSeek 抓取端点。官方填 https://api.deepseek.com/v1/tools（代码补 /fetch；只写 https://api.deepseek.com 也会自动补成官方路径）；自建网关填 http://127.0.0.1:3000/v1 或完整 …/fetch。留空不启用；失败自动回落直连 / exa / firecrawl
 deepseekFetchApiKey: ...     # 可选：只给这个抓取端点用；留空依次复用工具 key、DEEPSEEK_API_KEY

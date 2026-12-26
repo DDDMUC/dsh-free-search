@@ -1,5 +1,5 @@
 // Client module (activity); edit here and run `npm run build`.
-import { bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet } from "./bridge.js";
+import { bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead } from "./bridge.js";
 import { activityText, countText, subscribeUiLocale, getUiLocale } from "./i18n.js";
 import { catalogEngine, engineLabel, engineShortName } from "./catalog.js";
 import { getOpenInSidebarBrowser } from "./state.js";
@@ -257,6 +257,12 @@ function ActivitySwitchBar({ tab, onSelectTab, t, onOpenSettings }) {
             "aria-pressed": tab === "session" ? "true" : "false",
             onClick: () => onSelectTab("session"),
             children: t.tabSession,
+          }),
+          h("button", {
+            type: "button",
+            "aria-pressed": tab === "research" ? "true" : "false",
+            onClick: () => onSelectTab("research"),
+            children: t.tabResearch,
           }),
         ],
       }),
@@ -577,6 +583,308 @@ ${src.join(" · ")}` : engineFullName(id);
   });
 }
 
+// 右栏「深度研究」页：状态提示、发起研究、查看实时阶段与历史报告。
+function DeepResearchView({ t }) {
+  const el = sessionPolicyEl;
+  const [status, setStatus] = react.useState(null);
+  const [query, setQuery] = react.useState("");
+  const [rounds, setRounds] = react.useState("2");
+  const [provider, setProvider] = react.useState("");
+  const [submitting, setSubmitting] = react.useState(false);
+  const [error, setError] = react.useState("");
+  const [openReport, setOpenReport] = react.useState(null); // { name, loading, error, body, meta }
+
+  const refreshStatus = react.useCallback(async () => {
+    try {
+      const res = await bridgeDeepResearchStatus();
+      if (res?.ok && res.value) {
+        setStatus(res.value);
+        if (!provider && Array.isArray(res.value.providers) && res.value.providers.length > 0) {
+          setProvider(String(res.value.providers[0].id));
+        }
+      }
+    } catch {
+      /* ignore transient poll error */
+    }
+  }, [provider]);
+
+  react.useEffect(() => {
+    let alive = true;
+    let timer = null;
+    const loop = () => {
+      if (!alive) return;
+      bridgeDeepResearchStatus()
+        .then((res) => {
+          if (alive && res?.ok && res.value) setStatus(res.value);
+        })
+        .catch(() => {})
+        .then(() => {
+          if (alive) timer = setTimeout(loop, 2000);
+        });
+    };
+    loop();
+    return () => {
+      alive = false;
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, []);
+
+  const installed = status?.installed === true;
+  const providers = Array.isArray(status?.providers) ? status.providers : [];
+  const jobs = Array.isArray(status?.jobs) ? status.jobs : [];
+  const reports = Array.isArray(status?.reports) ? status.reports : [];
+  const runningCount = jobs.filter((j) => j.status === "running").length;
+
+  const onStart = async () => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setError(t.drEmptyQuery);
+      return;
+    }
+    setError("");
+    setSubmitting(true);
+    try {
+      const rNum = Math.min(10, Math.max(1, Math.round(Number(rounds) || 2)));
+      const res = await bridgeDeepResearchStart(trimmed, rNum, provider || providers[0]?.id || "");
+      if (!res?.ok) {
+        setError(res?.message || t.drStartError);
+      } else {
+        setQuery("");
+        await refreshStatus();
+      }
+    } catch (err) {
+      setError(String(err?.message ?? t.drStartError));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const onCancel = async (jobId) => {
+    try {
+      await bridgeDeepResearchCancel(jobId);
+      await refreshStatus();
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const onOpenReport = async (name) => {
+    setOpenReport({ name, loading: true, error: "", body: "", meta: null });
+    try {
+      const res = await bridgeDeepResearchRead(name);
+      if (res?.ok && res.value) {
+        setOpenReport({ name, loading: false, error: "", body: res.value.body ?? "", meta: res.value.meta ?? {} });
+      } else {
+        setOpenReport({ name, loading: false, error: res?.message || t.drReportError, body: "", meta: null });
+      }
+    } catch (err) {
+      setOpenReport({ name, loading: false, error: String(err?.message ?? t.drReportError), body: "", meta: null });
+    }
+  };
+
+  if (openReport) {
+    const title = String(openReport.meta?.query ?? openReport.name);
+    const passRate = typeof openReport.meta?.citationPassRate === "number"
+      ? Math.round(openReport.meta.citationPassRate * 100)
+      : null;
+    return el("div", {
+      className: "dsfs-act-scroll dsfs-sp",
+      children: [
+        el("div", {
+          className: "dsfs-act-sub",
+          children: [
+            el("button", {
+              type: "button",
+              className: "dsfs-act-icon",
+              title: t.back,
+              onClick: () => setOpenReport(null),
+              children: "←",
+            }),
+            el("span", { className: "dsfs-act-subTitle", title, children: title }),
+            passRate !== null
+              ? el("span", { className: "dsfs-dr-badge" + (passRate < 80 ? " is-warn" : ""), children: t.drVerified.replace("{p}", String(passRate)) })
+              : null,
+          ],
+        }),
+        openReport.loading
+          ? el("p", { className: "dsfs-sp-hint", children: t.drReportLoading })
+          : openReport.error
+            ? el("p", { className: "dsfs-act-errorText", children: openReport.error })
+            : el("pre", { className: "dsfs-dr-reportBody", children: openReport.body }),
+      ],
+    });
+  }
+
+  const pillClass = runningCount > 0 ? "is-sched" : installed ? "is-user" : "is-idle";
+  const pillText = runningCount > 0 ? t.drRunning : installed ? t.drReady : t.drNotInstalled;
+
+  return el("div", {
+    className: "dsfs-act-scroll dsfs-sp",
+    children: [
+      el("div", {
+        className: "dsfs-sp-card",
+        children: [
+          el("div", {
+            className: "dsfs-sp-head",
+            children: [
+              el("span", { className: "dsfs-sp-title", children: t.drTitle }),
+              el("span", {
+                className: "dsfs-sp-pill " + pillClass,
+                children: [el("i", { className: "dsfs-sp-dot" }), el("span", { children: pillText })],
+              }),
+            ],
+          }),
+          installed
+            ? [
+                el("textarea", {
+                  className: "dsfs-dr-textarea",
+                  value: query,
+                  placeholder: t.drPlaceholder,
+                  disabled: submitting,
+                  onChange: (e) => { setQuery(e.target.value); if (error) setError(""); },
+                }, "q"),
+                el("div", {
+                  className: "dsfs-dr-controls",
+                  children: [
+                    el("label", {
+                      className: "dsfs-dr-rounds",
+                      children: [
+                        el("span", { children: t.drRounds }),
+                        el("input", {
+                          type: "number",
+                          min: 1,
+                          max: 10,
+                          value: rounds,
+                          disabled: submitting,
+                          onChange: (e) => setRounds(e.target.value),
+                        }),
+                      ],
+                    }),
+                    el("button", {
+                      type: "button",
+                      className: "dsfs-dr-startBtn",
+                      disabled: submitting || query.trim() === "",
+                      onClick: () => { void onStart(); },
+                      children: submitting ? t.drStarting : t.drStart,
+                    }),
+                  ],
+                }, "ctrl"),
+                error ? el("p", { className: "dsfs-act-errorText", children: error }, "err") : null,
+              ]
+            : [
+                el("p", { className: "dsfs-sp-hint", children: t.drInstallHint }, "hint"),
+                el("a", {
+                  className: "dsfs-dr-linkBtn",
+                  href: "#/panel/dsh-free-search/extensions",
+                  children: t.drGoExtensions,
+                }, "goext"),
+              ],
+        ],
+      }),
+
+      jobs.length > 0
+        ? el("div", {
+            className: "dsfs-sp-card",
+            children: [
+              el("div", {
+                className: "dsfs-sp-head",
+                children: [
+                  el("span", { className: "dsfs-sp-title", children: t.drJobsTitle }),
+                  el("span", { className: "dsfs-sp-count", children: String(jobs.length) }),
+                ],
+              }),
+              jobs.map((job) => {
+                const isRunning = job.status === "running";
+                const elapsed = activityAgo((isRunning ? Date.now() : (job.finishedAt || Date.now())) - job.startedAt, t);
+                const badgeCls = isRunning ? "is-warn" : job.status === "done" ? "" : job.status === "timed-out" ? "is-warn" : "is-bad";
+                const statusLabel = isRunning
+                  ? `${t.drStageLabel}: ${job.stage || "starting"}`
+                  : job.status === "done"
+                    ? t.drDone
+                    : job.status === "timed-out"
+                      ? t.drTimedOut
+                      : job.status === "cancelled"
+                        ? t.drCancelled
+                        : t.drFailed;
+                return el("div", {
+                  className: "dsfs-dr-row",
+                  children: [
+                    el("div", {
+                      className: "dsfs-dr-rowTop",
+                      children: [
+                        el("span", { className: "dsfs-dr-rowTitle", title: job.query, children: job.query }),
+                        isRunning
+                          ? el("button", {
+                              type: "button",
+                              className: "dsfs-sp-miniBtn",
+                              onClick: () => { void onCancel(job.id); },
+                              children: t.drStop,
+                            })
+                          : el("span", { className: "dsfs-dr-badge " + badgeCls, children: statusLabel }),
+                      ],
+                    }),
+                    el("div", {
+                      className: "dsfs-dr-rowMeta",
+                      children: [
+                        isRunning ? el("span", { children: statusLabel }) : null,
+                        el("span", { children: elapsed }),
+                        el("span", { children: `${t.drRounds} ${job.rounds}` }),
+                      ],
+                    }),
+                    isRunning ? el("div", { className: "dsfs-act-bar", children: el("i", {}) }) : null,
+                    job.error && !isRunning ? el("span", { className: "dsfs-act-errorText", children: job.error }) : null,
+                  ],
+                }, job.id);
+              }),
+            ],
+          })
+        : null,
+
+      el("div", {
+        className: "dsfs-sp-card",
+        children: [
+          el("div", {
+            className: "dsfs-sp-head",
+            children: [
+              el("span", { className: "dsfs-sp-title", children: t.drReportsTitle }),
+              el("span", { className: "dsfs-sp-count", children: String(reports.length) }),
+            ],
+          }),
+          reports.length === 0
+            ? el("p", { className: "dsfs-sp-hint", children: t.drNoReports })
+            : reports.map((rep) => {
+                const passRate = typeof rep.citationPassRate === "number" ? Math.round(rep.citationPassRate * 100) : null;
+                return el("button", {
+                  type: "button",
+                  className: "dsfs-dr-row",
+                  onClick: () => { void onOpenReport(rep.name); },
+                  children: [
+                    el("div", {
+                      className: "dsfs-dr-rowTop",
+                      children: [
+                        el("span", { className: "dsfs-dr-rowTitle", title: rep.query, children: rep.query }),
+                        passRate !== null
+                          ? el("span", { className: "dsfs-dr-badge" + (passRate < 80 ? " is-warn" : ""), children: t.drVerified.replace("{p}", String(passRate)) })
+                          : null,
+                      ],
+                    }),
+                    el("div", {
+                      className: "dsfs-dr-rowMeta",
+                      children: [
+                        el("span", { children: countText(t.drSourcesN, rep.sources) }),
+                        rep.timedOut ? el("span", { className: "dsfs-dr-badge is-warn", children: t.drTimedOut }) : null,
+                        el("span", { children: String(rep.generated ?? "").slice(0, 16).replace("T", " ") }),
+                      ],
+                    }),
+                  ],
+                }, rep.name);
+              }),
+        ],
+      }),
+    ],
+  });
+}
+
 function ActivityBody(props) {      const active = getUiLocale();
   const activeLive = react.useSyncExternalStore(subscribeUiLocale, getUiLocale, getUiLocale);
   const t = activityText(activeLive);
@@ -675,6 +983,13 @@ function ActivityBody(props) {      const active = getUiLocale();
     return react_jsx_runtime.jsxs("div", {
       className: "dsfs-act",
       children: [switchBar(), react_jsx_runtime.jsx(SessionPolicyView, { sessionId, t })],
+    });
+  }
+
+  if (tab === "research") {
+    return react_jsx_runtime.jsxs("div", {
+      className: "dsfs-act",
+      children: [switchBar(), react_jsx_runtime.jsx(DeepResearchView, { t })],
     });
   }
 

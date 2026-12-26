@@ -153,7 +153,7 @@ function FreeSearchCard(props) {
   const [githubPrefix, setGithubPrefix] = react.useState("");
   const [allowFakeIpCidrs, setAllowFakeIpCidrs] = react.useState("");
   const [fetchPrefer, setFetchPrefer] = react.useState("exa");
-  const [parallelFetch, setParallelFetch] = react.useState("off");
+  const [parallelFetch, setParallelFetch] = react.useState("ask");
   const [toolbox, setToolbox] = react.useState(false);
   const [deepseekFetchUrl, setDeepseekFetchUrl] = react.useState("");
   const [deepseekFetchKey, setDeepseekFetchKey] = react.useState("");
@@ -658,8 +658,8 @@ function FreeSearchCard(props) {
           setGithubPrefix(String(v.githubPrefix ?? ""));
           setAllowFakeIpCidrs((Array.isArray(v.allowFakeIpCidrs) ? v.allowFakeIpCidrs : []).join("\n"));
           setFetchPrefer(v.fetchPrefer === "firecrawl" ? "firecrawl" : "exa");
-          const fetchMode = v.parallelFetch ?? "off";
-          setParallelFetch(["ask", "keyless", "keyed"].includes(fetchMode) ? fetchMode : "off");
+          const fetchMode = v.parallelFetch ?? "ask";
+          setParallelFetch(["off", "ask", "keyless", "keyed"].includes(fetchMode) ? fetchMode : "ask");
           setToolbox(v.toolbox === true);
           setDeepseekFetchUrl(v.deepseekFetchBaseUrl ?? "");
           setDeepseekFetchKey(v.deepseekFetchApiKey ?? "");

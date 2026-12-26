@@ -203,13 +203,13 @@ try {
     await assert.rejects(fetchViaParallel(url), /response too large/);
   });
 
-  await check("the settings switch also defaults to off", async () => {
+  await check("the settings switch defaults to ask", async () => {
     const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
-    assert.match(client, /const \[parallelFetch, setParallelFetch\] = react\.useState\("off"\)/);
-    assert.match(client, /const fetchMode = v\.parallelFetch \?\? "off"/);
+    assert.match(client, /const \[parallelFetch, setParallelFetch\] = react\.useState\("ask"\)/);
+    assert.match(client, /const fetchMode = v\.parallelFetch \?\? "ask"/);
     assert.match(client, /parallelFetchAsk: "每次询问（免 key）"/);
     assert.match(client, /parallelFetchKeyless: "免 key 自动兜底（有额度限制）"/);
-    assert.match(client, /parallelFetchHint: "默认关闭。/);
+    assert.match(client, /parallelFetchHint: "默认“每次询问（免 key）”。/);
     assert.match(client, /children: t\.parallelFetchAsk/);
   });
 } finally {

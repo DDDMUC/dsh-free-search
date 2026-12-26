@@ -164,6 +164,27 @@ async function bridgeSessionPolicySet(sessionId = "", disabledEngines = []) {
   return readBridgeJson(response, "session-policy-set");
 }
 
+// 右栏「深度研究」页：状态/报告列表、启动、取消、读取正文。
+async function bridgeDeepResearchStatus() {
+  const response = await bridgeRead("deep-research-status", "{}");
+  return readBridgeJson(response, "deep-research-status");
+}
+
+async function bridgeDeepResearchStart(query = "", rounds = 2, provider = "") {
+  const response = await bridgeRead("deep-research-start", JSON.stringify({ query, rounds, provider }));
+  return readBridgeJson(response, "deep-research-start");
+}
+
+async function bridgeDeepResearchCancel(jobId = "") {
+  const response = await bridgeRead("deep-research-cancel", JSON.stringify({ jobId }));
+  return readBridgeJson(response, "deep-research-cancel");
+}
+
+async function bridgeDeepResearchRead(name = "") {
+  const response = await bridgeRead("deep-research-read", JSON.stringify({ name }));
+  return readBridgeJson(response, "deep-research-read");
+}
+
 // 扩展包：列表 / 安装 / 进度。安装可能跑一两分钟，所以请求本身不带超时，
 // 由进度轮询告诉用户走到哪一步了。
 //
@@ -222,4 +243,4 @@ async function bridgeExtensionsProgress(packageName) {
 }
 
 
-export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };
+export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };

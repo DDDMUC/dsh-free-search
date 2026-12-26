@@ -62,21 +62,20 @@ await check("each mode maps to its original tool, in a fixed order", () => {
 
 await check("toolbox off: the tool list and prompt are unchanged", () => {
   const { tools, prompt } = load({});
-  // Upstream registers parallel_fetch only in "ask" mode (parallelFetch: "ask");
-  // in the default mode the list is TOOL_IDS without it, same order.
-  assert.deepEqual([...tools.keys()], TOOL_IDS.filter((id) => id !== "parallel_fetch"), "same tools in the same order");
+  // Default mode is "ask", which registers every TOOL_ID including parallel_fetch.
+  assert.deepEqual([...tools.keys()], TOOL_IDS, "default ask mode registers every TOOL_ID, parallel_fetch included");
   assert.equal(tools.has("extra_search"), false);
   assert.equal(prompt.includes("extra_search"), false);
   assert.ok(prompt.includes("call research when"));
   assert.equal(load({ toolbox: false }).prompt, prompt);
-  // In ask mode upstream also registers parallel_fetch; toolbox off keeps that.
-  const ask = load({ parallelFetch: "ask" });
-  assert.deepEqual([...ask.tools.keys()], TOOL_IDS, "ask mode registers every TOOL_ID, parallel_fetch included");
-  assert.equal(ask.tools.has("extra_search"), false);
+  // Explicit off mode omits parallel_fetch.
+  const off = load({ parallelFetch: "off" });
+  assert.deepEqual([...off.tools.keys()], TOOL_IDS.filter((id) => id !== "parallel_fetch"), "off mode omits parallel_fetch");
+  assert.equal(off.tools.has("extra_search"), false);
 });
 
 await check("toolbox on: only extra_search replaces the mapped tools", () => {
-  const { tools } = load({ toolbox: true });
+  const { tools } = load({ toolbox: true, parallelFetch: "off" });
   assert.deepEqual([...tools.keys()], ["advanced_search", "extra_search"]);
 });
 
@@ -162,7 +161,7 @@ await check("disabledTools removes a mode; all hidden tools off removes extra_se
   assert.equal(tools.get("extra_search").description.includes("weather:"), false);
   assert.deepEqual(toolboxModes(TOOLBOX_TOOLS), []);
   const none = load({ toolbox: true, disabledTools: [...TOOLBOX_TOOLS] });
-  assert.deepEqual([...none.tools.keys()], ["advanced_search"]);
+  assert.deepEqual([...none.tools.keys()], ["advanced_search", "parallel_fetch"]);
   assert.equal(none.prompt.includes("extra_search"), false);
 });
 
@@ -171,12 +170,12 @@ await check("toolbox is volatile and saving it re-registers tools without a rest
   assert.match(source, /toolbox: z\.boolean\(\)\.default\(false\)\.volatile\(\)/);
 
   const host = load({ toolbox: false });
-  assert.deepEqual([...host.tools.keys()], TOOL_IDS.filter((id) => id !== "parallel_fetch"));
+  assert.deepEqual([...host.tools.keys()], TOOL_IDS);
   assert.equal(host.tools.has("extra_search"), false);
 
   host.cfg.toolbox = true;
   host.emit("web-search-free");
-  assert.deepEqual([...host.tools.keys()], ["advanced_search", "extra_search"]);
+  assert.deepEqual([...host.tools.keys()], ["advanced_search", "parallel_fetch", "extra_search"]);
   const extra = host.tools.get("extra_search");
   for (const [mode, tool] of Object.entries(MAPPING)) {
     await assert.rejects(extra.execute({ mode, args: { zz_not_a_param: 1 } }, {}), new RegExp(`\\(${tool}\\)`), `${mode} must reach ${tool} after switching toolbox on`);
@@ -184,7 +183,7 @@ await check("toolbox is volatile and saving it re-registers tools without a rest
 
   host.cfg.toolbox = false;
   host.emit("web-search-free");
-  assert.deepEqual([...host.tools.keys()].sort(), TOOL_IDS.filter((id) => id !== "parallel_fetch").sort());
+  assert.deepEqual([...host.tools.keys()].sort(), TOOL_IDS.slice().sort());
   assert.equal(host.tools.has("extra_search"), false);
 });
 

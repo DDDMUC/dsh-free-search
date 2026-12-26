@@ -96,13 +96,13 @@ Search engine test:
 - 支持超时和大小限制
 - ⚠️ 注意：`web_fetch` 默认拒绝回环、私网、链路本地和云元数据地址。若使用 Clash / mihomo TUN 的 fake-ip DNS，请把对应网段（常见 `198.18.0.0/15`）加入设置页的「额外允许的网段」，否则所有被代理域名都会被判成私网而抓取失败；只放行 fake-ip 网段，不要放行 RFC1918；IPv6 fake-ip 常用 ULA（如 `fdfe:dcba:9876::/64`），需要显式加入才会放行。
 
-**Parallel 兜底（默认关闭，需显式开启）**。在抓取设置里可以选择三种开启方式：
+**Parallel 兜底（DSH 插件默认 `ask` 每次询问；可设为 `off` 关闭，不会自动发送）**。在抓取设置里可以选择四种模式：
 
 - `ask`（每次询问）：仅当直连、浏览器和已配置的服务都失败，且当前模型步骤有 `ask_user_question` 工具时，插件会在失败的 `web_fetch` 结果后附加一条提示，让模型先询问用户是否允许把这个 URL 发给 Parallel。只有用户明确选择“允许”后，模型才能调用 `parallel_fetch`；授权只对当前会话的这个 URL 生效。用户拒绝、跳过、超时、提问失败或 `ask_user_question` 不可用时不会发送，也不会重复询问同一 URL。
 - `keyless`：仅当直连、浏览器和已配置的服务都失败时，使用此抓取链的 `web_fetch`、`research` 和 `scholar_fulltext` 自动把原始网址发给 `https://mcp.parallel.ai/mcp` 读取全文（含 PDF）。
 - `keyed`：同上，但使用 `PARALLEL_API_KEY`，可能产生费用。
 
-所有模式都跳过带查询参数、命中域名黑名单或返回 HTTP 401/407 的网址，并移除 `#` 片段；已有 HTML 但正文不足 300 字符时，可以用本地浏览器再试，仍然过短则保留原 HTML。默认是 `off`，不会把任何 URL 发给 Parallel。开启前请确认网址路径不含敏感信息；免 key 模式遇到限流也不会使用已保存的 key。插件尊重引擎启用列表和仅免 key / 仅用 key 的限制。独立 stdio 服务没有交互式回答者，用 `MCP_PARALLEL_FETCH` 设置 `off` / `keyless` / `keyed`，默认 `off`，付费模式读取 `PARALLEL_API_KEY`。
+所有模式都跳过带查询参数、命中域名黑名单或返回 HTTP 401/407 的网址，并移除 `#` 片段；已有 HTML 但正文不足 300 字符时，可以用本地浏览器再试，仍然过短则保留原 HTML。DSH 插件默认是 `ask`，未经用户同意不会把任何 URL 发给 Parallel（可切换为 `off` 彻底关闭）。开启自动模式前请确认网址路径不含敏感信息；免 key 模式遇到限流也不会使用已保存的 key。插件尊重引擎启用列表和仅免 key / 仅用 key 的限制。独立 stdio 服务没有交互式回答者，用 `MCP_PARALLEL_FETCH` 设置 `off` / `keyless` / `keyed`，默认 `off`，付费模式读取 `PARALLEL_API_KEY`。
 
 #### 平台搜索（platform_search）
 

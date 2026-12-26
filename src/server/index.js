@@ -32,7 +32,8 @@ import {
   LEGACY_EXTERNAL_KEY_FIELDS,
 } from "../../lib/external_engines.js";
 import { INSTALLABLE_RESEARCH, discoverResearchProviders, installableResearch } from "../../lib/external_research.js";
-import { registerDeepResearchTool } from "../../lib/deep_research.js";
+import { clampSubagents, clampTimeoutSec, listReports, readReportFile, registerDeepResearchTool, resolveReportDir, runDeepResearch } from "../../lib/deep_research.js";
+import { createResearchHost } from "../../lib/research_host.js";
 import { installStatus, isValidPackageName, startInstall, startRemove, resolvePnpm, pnpmInvocation } from "../../lib/external_install.js";
 import { autoInstallMigrations, isPackageInstalled, readMigrationManifest } from "../../lib/engine_migrations.js";
 import { stripTrackingParams, normalizeUrlForDedupe } from "../../lib/url_norm.js";
@@ -269,9 +270,10 @@ const Config = z.object({
   allowFakeIpCidrs: z.array(z.string()).default([]).volatile(),
   // Which keyed tier runs first after direct/browser: "exa" (default) or "firecrawl".
   fetchPrefer: z.string().default("exa").volatile(),
-  // Parallel fallback: off by default; "ask" prompts per failed URL, while
-  // "keyless"/"keyed" auto-fallback only after the earlier fetch tiers fail.
-  parallelFetch: z.string().default("off").volatile(),
+  // Parallel fallback: "ask" by default (prompts per failed URL via ask_user_question,
+  // never auto-sends); "off" disables it; "keyless"/"keyed" auto-fallback only after
+  // earlier fetch tiers fail. (MCP/stdio still defaults to "off".)
+  parallelFetch: z.string().default("ask").volatile(),
   safeSearch: z.string().default("off").volatile(),
   searxngInstances: z.array(z.string()).volatile(),
   // degoog（自建搜索聚合器，见 https://github.com/degoog-org/degoog）：需要自己的实例，默认不启用。
@@ -504,6 +506,141 @@ function apply(ctx, config) {
     }
     setSessionManualDisabled(sid, body.disabledEngines, isKnownEngine);
     return querySessionPolicy({ sessionId: sid });
+  };
+
+  // 右栏「深度研究」页桥接：后台执行、实时进度、取消与历史报告浏览。
+  const deepResearchJobs = new Map();
+  let deepResearchJobSeq = 0;
+  const trimDeepResearchJobs = () => {
+    const finished = [...deepResearchJobs.values()].filter((job) => job.status !== "running");
+    if (finished.length <= 10) return;
+    finished.sort((a, b) => (a.finishedAt ?? 0) - (b.finishedAt ?? 0));
+    for (const old of finished.slice(0, finished.length - 10)) deepResearchJobs.delete(old.id);
+  };
+  const publicJobView = (job) => ({
+    id: job.id,
+    query: job.query,
+    rounds: job.rounds,
+    provider: job.provider,
+    status: job.status,
+    stage: job.stage,
+    startedAt: job.startedAt,
+    finishedAt: job.finishedAt,
+    error: job.error,
+    reportPath: job.reportPath,
+    runDir: job.runDir,
+    citationPassRate: job.citationPassRate,
+  });
+  const deepResearchBridge = {
+    status() {
+      const cfg = current();
+      const providers = (researchState.providers ?? []).map((p) => ({
+        id: String(p.id),
+        label: p.label ?? { en: String(p.id), zh: String(p.id) },
+      }));
+      const jobs = [...deepResearchJobs.values()]
+        .sort((a, b) => b.startedAt - a.startedAt)
+        .map(publicJobView);
+      return {
+        ok: true,
+        value: {
+          installed: providers.length > 0,
+          providers,
+          reportDir: resolveReportDir(cfg),
+          jobs,
+          reports: listReports(resolveReportDir(cfg), 20),
+        },
+      };
+    },
+    start(body = {}) {
+      const query = String(body?.query ?? "").trim();
+      if (!query) return { ok: false, code: "invalid-query", message: "query is required" };
+      const providers = researchState.providers ?? [];
+      if (providers.length === 0) {
+        return { ok: false, code: "not-installed", message: "deep research extension is not installed" };
+      }
+      const roundsRaw = Number(body?.rounds);
+      const rounds = Number.isFinite(roundsRaw) ? Math.min(10, Math.max(1, Math.round(roundsRaw))) : 2;
+      const providerId = typeof body?.provider === "string" ? body.provider.trim() : "";
+      const controller = new AbortController();
+      deepResearchJobSeq += 1;
+      const jobId = `dr-${Date.now().toString(36)}-${deepResearchJobSeq}`;
+      const job = {
+        id: jobId,
+        query,
+        rounds,
+        provider: providerId || String(providers[0]?.id ?? ""),
+        status: "running",
+        stage: "starting",
+        startedAt: Date.now(),
+        finishedAt: 0,
+        error: "",
+        reportPath: "",
+        runDir: "",
+        citationPassRate: null,
+        controller,
+      };
+      deepResearchJobs.set(jobId, job);
+      trimDeepResearchJobs();
+      const cfg = current();
+      const timeoutSec = clampTimeoutSec(cfg.deepResearchTimeoutSec);
+      const timeoutMs = timeoutSec === 0 ? 0 : timeoutSec * 1000;
+      void runDeepResearch({
+        providers,
+        providerId,
+        query,
+        rounds,
+        config: cfg,
+        signal: controller.signal,
+        logger,
+        onProgress: (ev) => {
+          if (ev?.stage) job.stage = String(ev.stage);
+          if (ev?.runDir) job.runDir = String(ev.runDir);
+        },
+        hostFactory: ({ config: liveConfig, onProgress }) =>
+          createResearchHost({
+            ctx,
+            logger,
+            config: liveConfig,
+            signal: controller.signal,
+            subagents: clampSubagents(liveConfig.deepResearchSubagents),
+            timeoutMs,
+            onProgress,
+          }),
+      })
+        .then((res) => {
+          job.status = res.timedOut ? "timed-out" : "done";
+          job.stage = "done";
+          job.finishedAt = Date.now();
+          job.reportPath = String(res.reportPath ?? "");
+        })
+        .catch((err) => {
+          job.status = controller.signal.aborted ? "cancelled" : "failed";
+          job.finishedAt = Date.now();
+          job.error = String(err?.message ?? err);
+        });
+      return { ok: true, value: { jobId, job: publicJobView(job) } };
+    },
+    cancel(body = {}) {
+      const jobId = String(body?.jobId ?? "").trim();
+      const job = deepResearchJobs.get(jobId);
+      if (!job) return { ok: false, code: "not-found", message: "job not found" };
+      if (job.status === "running") {
+        job.controller.abort();
+        job.status = "cancelled";
+        job.finishedAt = Date.now();
+      }
+      return { ok: true, value: { job: publicJobView(job) } };
+    },
+    read(body = {}) {
+      const name = String(body?.name ?? "").trim();
+      try {
+        const value = readReportFile(resolveReportDir(current()), name);
+        return { ok: true, value };
+      } catch (err) {
+        return { ok: false, code: "read-failed", message: String(err?.message ?? err) };
+      }
+    },
   };
   // #155：给统一出口挂一个「现读配置」的兜底解析器。模块级活动值仍由各入口写入，
   // 但只要有任何一个入口漏写（runEngineTest 就漏过），这里也不会退回直连。
@@ -1889,7 +2026,8 @@ function apply(ctx, config) {
             await discoverResearchExtensions();
           },
         },
-        { query: querySessionPolicy, set: setSessionPolicyOverride }
+        { query: querySessionPolicy, set: setSessionPolicyOverride },
+        deepResearchBridge,
       );
       // 逐条交给 fiber，而不是先 .map 成数组再返回清理函数。
       //
@@ -1984,7 +2122,7 @@ function apply(ctx, config) {
     prefer: () => (current().fetchPrefer === "firecrawl" ? "firecrawl" : "exa"),
     parallelFetch: (url) => {
       const cfg = current();
-      const mode = cfg.parallelFetch ?? "off";
+      const mode = cfg.parallelFetch ?? "ask";
       // "ask" never auto-sends inside the fetch chain; the model must get
       // per-URL approval and call parallel_fetch instead.
       if (mode !== "keyless" && mode !== "keyed") return "off";

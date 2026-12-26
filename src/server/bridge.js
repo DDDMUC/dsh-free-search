@@ -190,7 +190,7 @@ function bridgeAuthRejection(request, connection) {
   }
 }
 
-function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfig = () => ({}), doctor = async () => "", connection = () => undefined, extensions = {}, sessionPolicy = {}) {
+function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfig = () => ({}), doctor = async () => "", connection = () => undefined, extensions = {}, sessionPolicy = {}, deepResearch = {}) {
   const allowlisted = () =>
     settings
       .describe({ redactSecrets: true })
@@ -840,6 +840,54 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
           return;
         }
         writeJson(res, 200, typeof sessionPolicy.set === "function" ? sessionPolicy.set(body) : { ok: false, code: "session-policy-unavailable", message: "session policy is not wired" });
+      },
+    },
+    // 右栏「深度研究」页：状态/报告列表、后台启动、取消、读取报告正文。
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/deep-research-status`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        writeJson(res, 200, typeof deepResearch.status === "function" ? deepResearch.status() : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
+      },
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/deep-research-start`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        const body = await readJsonBody(req);
+        if (body === undefined) {
+          writeJson(res, 400, { ok: false, code: "deep-research-rejected", message: "malformed JSON body" });
+          return;
+        }
+        writeJson(res, 200, typeof deepResearch.start === "function" ? deepResearch.start(body) : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
+      },
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/deep-research-cancel`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        const body = await readJsonBody(req);
+        if (body === undefined) {
+          writeJson(res, 400, { ok: false, code: "deep-research-rejected", message: "malformed JSON body" });
+          return;
+        }
+        writeJson(res, 200, typeof deepResearch.cancel === "function" ? deepResearch.cancel(body) : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
+      },
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/deep-research-read`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        const body = await readJsonBody(req);
+        if (body === undefined) {
+          writeJson(res, 400, { ok: false, code: "deep-research-rejected", message: "malformed JSON body" });
+          return;
+        }
+        writeJson(res, 200, typeof deepResearch.read === "function" ? deepResearch.read(body) : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
       },
     },
     // 扩展包：列表 / 安装 / 进度。安装会执行 pnpm，所以包名只认服务端白名单。
