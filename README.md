@@ -271,7 +271,44 @@ A missing key for one extension only fails that engine. Model-built-in search ex
 
 ## 贡献者 / Contributors
 
-[![Contributors](https://contrib.rocks/image?repo=DDDMUC/dsh-free-search)](https://github.com/DDDMUC/dsh-free-search/graphs/contributors)
+<p>
+  <a href="https://github.com/DDDMUC" title="DDDMUC"><img src="https://github.com/DDDMUC.png?size=96" width="48" height="48" alt="DDDMUC" /></a>
+  <a href="https://github.com/chirag127" title="chirag127"><img src="https://github.com/chirag127.png?size=96" width="48" height="48" alt="chirag127" /></a>
+  <a href="https://github.com/elexstra" title="elexstra"><img src="https://github.com/elexstra.png?size=96" width="48" height="48" alt="elexstra" /></a>
+  <a href="https://github.com/Gongkddz" title="Gongkddz"><img src="https://github.com/Gongkddz.png?size=96" width="48" height="48" alt="Gongkddz" /></a>
+  <a href="https://github.com/Troomor" title="Troomor"><img src="https://github.com/Troomor.png?size=96" width="48" height="48" alt="Troomor" /></a>
+  <a href="https://github.com/georgeatparallel" title="georgeatparallel"><img src="https://github.com/georgeatparallel.png?size=96" width="48" height="48" alt="georgeatparallel" /></a>
+  <a href="https://github.com/AstrumPine" title="AstrumPine"><img src="https://github.com/AstrumPine.png?size=96" width="48" height="48" alt="AstrumPine" /></a>
+  <a href="https://github.com/1411430556" title="1411430556"><img src="https://github.com/1411430556.png?size=96" width="48" height="48" alt="1411430556" /></a>
+  <a href="https://github.com/gabsferreira" title="gabsferreira"><img src="https://github.com/gabsferreira.png?size=96" width="48" height="48" alt="gabsferreira" /></a>
+  <a href="https://github.com/qirh" title="qirh"><img src="https://github.com/qirh.png?size=96" width="48" height="48" alt="qirh" /></a>
+  <a href="https://github.com/ToBeUnkn0wn" title="ToBeUnkn0wn"><img src="https://github.com/ToBeUnkn0wn.png?size=96" width="48" height="48" alt="ToBeUnkn0wn" /></a>
+  <a href="https://github.com/bibbycodes" title="bibbycodes"><img src="https://github.com/bibbycodes.png?size=96" width="48" height="48" alt="bibbycodes" /></a>
+  <a href="https://github.com/gezi-wen" title="gezi-wen"><img src="https://github.com/gezi-wen.png?size=96" width="48" height="48" alt="gezi-wen" /></a>
+  <a href="https://github.com/jkzero87" title="jkzero87"><img src="https://github.com/jkzero87.png?size=96" width="48" height="48" alt="jkzero87" /></a>
+  <a href="https://github.com/qzhengpyuan" title="qzhengpyuan"><img src="https://github.com/qzhengpyuan.png?size=96" width="48" height="48" alt="qzhengpyuan" /></a>
+  <a href="https://github.com/Chsw-CC" title="Chsw-CC"><img src="https://github.com/Chsw-CC.png?size=96" width="48" height="48" alt="Chsw-CC" /></a>
+  <a href="https://github.com/BuvkB" title="BuvkB"><img src="https://github.com/BuvkB.png?size=96" width="48" height="48" alt="BuvkB" /></a>
+  <a href="https://github.com/openviking-superagent" title="openviking-superagent"><img src="https://github.com/openviking-superagent.png?size=96" width="48" height="48" alt="openviking-superagent" /></a>
+  <a href="https://github.com/winson-young" title="winson-young"><img src="https://github.com/winson-young.png?size=96" width="48" height="48" alt="winson-young" /></a>
+  <a href="https://github.com/soffits" title="soffits"><img src="https://github.com/soffits.png?size=96" width="48" height="48" alt="soffits" /></a>
+  <a href="https://github.com/starfallhour" title="starfallhour"><img src="https://github.com/starfallhour.png?size=96" width="48" height="48" alt="starfallhour" /></a>
+  <a href="https://github.com/bigmalove" title="bigmalove"><img src="https://github.com/bigmalove.png?size=96" width="48" height="48" alt="bigmalove" /></a>
+  <a href="https://github.com/Specstreamai" title="Specstreamai"><img src="https://github.com/Specstreamai.png?size=96" width="48" height="48" alt="Specstreamai" /></a>
+  <a href="https://github.com/SxyLao1" title="SxyLao1"><img src="https://github.com/SxyLao1.png?size=96" width="48" height="48" alt="SxyLao1" /></a>
+  <a href="https://github.com/gardenerHan" title="gardenerHan"><img src="https://github.com/gardenerHan.png?size=96" width="48" height="48" alt="gardenerHan" /></a>
+  <a href="https://github.com/heydryft" title="heydryft"><img src="https://github.com/heydryft.png?size=96" width="48" height="48" alt="heydryft" /></a>
+  <a href="https://github.com/taohaoran01-bit" title="taohaoran01-bit"><img src="https://github.com/taohaoran01-bit.png?size=96" width="48" height="48" alt="taohaoran01-bit" /></a>
+  <a href="https://github.com/negineri" title="negineri"><img src="https://github.com/negineri.png?size=96" width="48" height="48" alt="negineri" /></a>
+  <a href="https://github.com/traveller1974" title="traveller1974"><img src="https://github.com/traveller1974.png?size=96" width="48" height="48" alt="traveller1974" /></a>
+  <a href="https://github.com/lingdiansr" title="lingdiansr"><img src="https://github.com/lingdiansr.png?size=96" width="48" height="48" alt="lingdiansr" /></a>
+  <a href="https://github.com/kirito0000001" title="kirito0000001"><img src="https://github.com/kirito0000001.png?size=96" width="48" height="48" alt="kirito0000001" /></a>
+  <a href="https://github.com/qikairo7" title="qikairo7"><img src="https://github.com/qikairo7.png?size=96" width="48" height="48" alt="qikairo7" /></a>
+  <a href="https://github.com/googio" title="googio"><img src="https://github.com/googio.png?size=96" width="48" height="48" alt="googio" /></a>
+  <a href="https://github.com/Soulize" title="Soulize"><img src="https://github.com/Soulize.png?size=96" width="48" height="48" alt="Soulize" /></a>
+  <a href="https://github.com/HuanLinOTO" title="HuanLinOTO"><img src="https://github.com/HuanLinOTO.png?size=96" width="48" height="48" alt="HuanLinOTO" /></a>
+  <a href="https://github.com/dvchd" title="dvchd"><img src="https://github.com/dvchd.png?size=96" width="48" height="48" alt="dvchd" /></a>
+</p>
 
 ## License
 
