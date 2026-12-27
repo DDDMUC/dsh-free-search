@@ -15,7 +15,7 @@ import { registerScholarFulltextTool } from "../../lib/scholar_fulltext_tool.js"
 import { registerScholarCitationsTool } from "../../lib/scholar_citations_tool.js";
 import { registerParallelFetchTool } from "../../lib/parallel_fetch_tool.js";
 import { DOMAIN_CREDENTIALS } from "../../lib/domain_engines.js";
-import { PLATFORMS, searchPlatform, searchBingVideos, searchDdgVideos, searchYoutube, searchVimeo, xSearchPrompt, grokItemsFromStdout, xSourcesFromItems, searchGithub, searchV2ex, searchBilibili, searchReddit, searchHackerNews, searchStackOverflow, searchWikipedia, searchNpm } from "../../lib/platform_engines.js";
+import { PLATFORMS, searchPlatform, searchBingVideos, searchDdgVideos, searchYoutube, searchVimeo, xSearchPrompt, grokItemsFromStdout, parseGrokResponse, isInProgressPlaceholder, resolveGrokCommand, probeGrokStatus, xSourcesFromItems, searchGithub, searchV2ex, searchBilibili, searchReddit, searchHackerNews, searchStackOverflow, searchWikipedia, searchNpm } from "../../lib/platform_engines.js";
 import { createFetchProvider } from "../../lib/fetch_provider.js";
 import { setActiveSearchProxy, setSearchProxyResolver, proxyFetch } from "../../lib/proxy_fetch.js";
 import { setConfiguredFetchProxy } from "../../lib/proxy.js";
@@ -723,6 +723,15 @@ function apply(ctx, config) {
         return "";
       }
     };
+    const rawGrok = probeGrokStatus();
+    const grokStatus = redact
+      ? {
+          status: rawGrok.status,
+          note: rawGrok.status === "ready"
+            ? "cli + auth ok"
+            : String(rawGrok.note ?? "").replaceAll(os.homedir(), "~"),
+        }
+      : rawGrok;
     return buildDoctorReport({
       version: PACKAGE_VERSION,
       dshVersion: detectDshVersion(),
@@ -742,6 +751,7 @@ function apply(ctx, config) {
         (Array.isArray(cfg.enPool) && cfg.enPool.length > 0),
       tools: { enabled: [], disabled: normalizeDisabledTools(cfg.disabledTools) },
       toolsKnown: TOOL_IDS,
+      grokStatus,
       engines,
     });
   };
@@ -3283,6 +3293,12 @@ function apply(ctx, config) {
               additionalProperties: false,
               properties: {
                 platform: { type: "string" },
+                summary: { type: "string" },
+                uncertainty: { type: "array", items: { type: "string" } },
+                degraded: { type: "boolean" },
+                requestedSource: { type: "string" },
+                actualSource: { type: "string" },
+                warning: { type: "string" },
                 sources: {
                   type: "array",
                   items: {
@@ -3298,8 +3314,17 @@ function apply(ctx, config) {
               },
             },
             render(args, value) {
-              const lines = value.sources.map((s, i) => `- [${s.title ?? s.url}](${s.url})${s.snippet ? ` - ${s.snippet}` : ""}`);
-              return [{ type: "text", text: `Platform search (${value.platform}):\n${wrapUntrustedBlock(lines.join("\n") || "No results found.")}` }];
+              const parts = [];
+              if (value.summary) parts.push(`Summary: ${value.summary}`);
+              const lines = value.sources.map((s) => `- [${s.title ?? s.url}](${s.url})${s.snippet ? ` - ${s.snippet}` : ""}`);
+              parts.push(lines.join("\n") || "No results found.");
+              if (Array.isArray(value.uncertainty) && value.uncertainty.length > 0) {
+                parts.push(`Uncertainty:\n${value.uncertainty.map((entry) => `- ${entry}`).join("\n")}`);
+              }
+              const warning = value.degraded && value.warning
+                ? `Warning (degraded to ${value.actualSource ?? "web"}): ${value.warning}\n`
+                : "";
+              return [{ type: "text", text: `Platform search (${value.platform}):\n${warning}${wrapUntrustedBlock(parts.join("\n\n"))}` }];
             },
           },
           async execute(args) {
@@ -3316,8 +3341,12 @@ function apply(ctx, config) {
                 );
               }
               const limit = Math.min(args.maxResults ?? 5, 10);
+              const fallbackSearch = platform === "x"
+                ? async (siteQuery, maxResults, signal) => provider.search({ query: siteQuery, maxResults }, signal)
+                : undefined;
               let result = await searchPlatform(platform, args.query, limit, undefined, configLanguage(current()), {
                 githubPrefix: current().githubPrefix ?? "",
+                fallbackSearch,
               });
               if (platform === "vimeo" && (result.sources ?? []).length === 0) {
                 // Vimeo 搜索页有时不返回结果：退回网页搜索（site: 过滤）
@@ -3345,7 +3374,16 @@ function apply(ctx, config) {
                 if (s.snippet !== undefined && s.snippet !== null && s.snippet !== "") source.snippet = String(s.snippet);
                 return source;
               });
-              return { platform, sources };
+              const out = { platform, sources };
+              if (typeof result.summary === "string" && result.summary.trim()) out.summary = result.summary.trim();
+              if (Array.isArray(result.uncertainty) && result.uncertainty.length > 0) out.uncertainty = result.uncertainty;
+              if (result.degraded) {
+                out.degraded = true;
+                if (result.requestedSource) out.requestedSource = String(result.requestedSource);
+                if (result.actualSource) out.actualSource = String(result.actualSource);
+                if (result.warning) out.warning = String(result.warning);
+              }
+              return out;
             });
           },
           finalizeContent(exec, result) {
@@ -4144,6 +4182,10 @@ export {
   searchVimeo,
   xSearchPrompt,
   grokItemsFromStdout,
+  parseGrokResponse,
+  isInProgressPlaceholder,
+  resolveGrokCommand,
+  probeGrokStatus,
   xSourcesFromItems,
   stripBoundaryTags,
   stripZhihuTracking,

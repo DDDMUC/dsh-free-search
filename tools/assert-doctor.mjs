@@ -79,4 +79,13 @@ check("a missing prompt section is called out", () => {
   assert.match(empty, /not injected/);
 });
 
+check("grok X status is surfaced when provided", () => {
+  const ready = buildDoctorReport({ grokStatus: { status: "ready", note: "cli + auth ok" } });
+  assert.match(ready, /^x \(grok\): ready \(cli \+ auth ok\)$/m);
+  const signedOut = buildDoctorReport({ grokStatus: { status: "signed-out", note: "~/.grok/auth.json not found" } });
+  assert.match(signedOut, /^x \(grok\): signed-out \(~\/\.grok\/auth\.json not found\)$/m);
+  const missing = buildDoctorReport({ grokStatus: { status: "missing-cli", note: '"grok" not found' } });
+  assert.match(missing, /^x \(grok\): missing-cli \("grok" not found\)$/m);
+});
+
 console.log(`OK: ${checks} doctor checks passed`);
