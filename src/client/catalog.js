@@ -76,6 +76,13 @@ const engineTitle = (engine, active) => {
 // 合法引擎 id 的形状。用形状而不是「必须在清单里」来清洗白名单：
 // 外部引擎要等扩展清单返回后才知道，先按内置表过滤会把它们删掉。
 const isPlausibleEngineId = (id) => typeof id === "string" && /^[a-z0-9_-]+$/i.test(id) && id !== "auto" && id !== "multi";
+// 白名单优先；空白名单只用于迁移旧配置。供斜杠命令与输入栏切换器共用。
+const filterEnabledEngines = (list, view) => {
+  const disabled = new Set(Array.isArray(view?.value?.disabledEngines) ? view.value.disabledEngines : []);
+  const allowed = new Set(Array.isArray(view?.value?.allowedEngines) ? view.value.allowedEngines : []);
+  const enabled = (id) => (allowed.size > 0 ? allowed.has(id) : !disabled.has(id));
+  return list.filter((e) => e.id === "auto" || e.id === "multi" || enabled(e.id));
+};
 const ENGINE_IDS = ENGINES.filter((engine) => engine.id !== "auto" && engine.id !== "multi").map((engine) => engine.id);
 // 标题里的 (n/m)：n = 已勾选引擎数，m = 当前版本引擎总数（不含 auto / multi）。
 const engineEnableLabel = (text, checked, total) => {
@@ -308,4 +315,4 @@ const parseBlockedDomains = (text) => {
 };
 
 
-export { recentPositionEdits, ENGINES, engineLabel, engineShortName, STRUCTURAL_BADGES, serverEngineCaps, setServerEngineCaps, capabilityBadge, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, engineLinkTitle, POOL_POLICIES, normalizePoolPolicy, EXPLICIT_ONLY_ENGINES, isExplicitOnlyEngine, SERP_ENGINE_IDS, DEFAULT_FALLBACK_ORDER, OPTIONAL_KEY_ENGINE_IDS, MODEL_SEARCH_ENGINES, isModelSearchEngine, SUMMARY_SEARCH_ENGINES, ENGINE_COST_GROUPS, FALLBACK_CATALOG, fallbackCatalog, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, FALLBACK_CHAIN_IDS, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains };
+export { recentPositionEdits, ENGINES, engineLabel, engineShortName, STRUCTURAL_BADGES, serverEngineCaps, setServerEngineCaps, capabilityBadge, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, filterEnabledEngines, ENGINE_IDS, engineEnableLabel, engineLinkTitle, POOL_POLICIES, normalizePoolPolicy, EXPLICIT_ONLY_ENGINES, isExplicitOnlyEngine, SERP_ENGINE_IDS, DEFAULT_FALLBACK_ORDER, OPTIONAL_KEY_ENGINE_IDS, MODEL_SEARCH_ENGINES, isModelSearchEngine, SUMMARY_SEARCH_ENGINES, ENGINE_COST_GROUPS, FALLBACK_CATALOG, fallbackCatalog, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, FALLBACK_CHAIN_IDS, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains };

@@ -7,6 +7,7 @@ import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
 import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
 import { recentPositionEdits, ENGINES, engineLabel, engineShortName, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
 import { Dropdown, HintCard } from "./components.js";
+import { notifyProviderChange } from "./state.js";
 import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSearchBudgetMs, normalizeEngineTimeoutMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
 
 // 配置里超时仍以秒存储（deepResearchTimeoutSec，兼容旧设置），界面统一按分钟展示。
@@ -1261,7 +1262,9 @@ function FreeSearchCard(props) {
           // 重扫扩展，让状态点立刻反映刚写入的 key（保存前它是橙的）。
           await loadExtensions();
         }
-        setProvider(result?.value?.value?.provider || provider || effectiveDefault);
+        const savedProvider = result?.value?.value?.provider || provider || effectiveDefault;
+        setProvider(savedProvider);
+        notifyProviderChange(savedProvider);
         sidebarEntryController?.(sidebarEntry !== false);
         slashCommandsController?.(slashCommands !== false);
         activityPanelController?.(activityPanel !== false);
@@ -4601,8 +4604,7 @@ react_jsx_runtime.jsxs("div", {
                     target: "_blank",
                     rel: "noopener noreferrer",
                     children: [
-                      react_jsx_runtime.jsx("span", { className: "dshfs-starIcon", children: "⭐" }),
-                      react_jsx_runtime.jsx("span", { children: t.starPrompt }),
+                      react_jsx_runtime.jsx("span", { className: "dshfs-starPrompt", children: t.starPrompt }),
                       react_jsx_runtime.jsx("span", { className: "dshfs-starCta", children: t.starCta }),
                     ],
                   }),

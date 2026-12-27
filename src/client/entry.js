@@ -1,11 +1,12 @@
 // Client entry: host wiring (inject/apply). The DSH wrapper is added by tools/build.mjs.
 import "./styles.js";
-import { NS, readSettingsOnce, bridgeDescribe, bridgeMutate } from "./bridge.js";
+import { NS, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate } from "./bridge.js";
 import { tt, activityText, uiLangRevision, getLocaleFace, setLocaleFace, setSidebarEntryController, setSlashCommandsController, setActivityPanelController, subscribeUiLocale, notifyUiLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
-import { ENGINES, engineLabel } from "./catalog.js";
-import { setOpenInSidebarBrowser } from "./state.js";
+import { ENGINES, engineLabel, filterEnabledEngines } from "./catalog.js";
+import { setOpenInSidebarBrowser, notifyProviderChange } from "./state.js";
 import { FreeSearchPanelIcon } from "./components.js";
 import { ActivityBody, ActivityTitle } from "./activity.js";
+import { ComposerEngineSwitcher } from "./composer_switcher.js";
 import { FreeSearchPage, FreeSearchSummary, FreeSearchCard } from "./settings.js";
 
 
@@ -310,12 +311,7 @@ function apply(ctx) {
             const activeUiLocale = resolveUiLocale(view?.value?.uiLang);
             const t = tt(activeUiLocale);
             const current = view?.value?.provider || view?.effectiveProvider || "bing";
-            const disabled = new Set(Array.isArray(view?.value?.disabledEngines) ? view.value.disabledEngines : []);
-            const allowed = new Set(Array.isArray(view?.value?.allowedEngines) ? view.value.allowedEngines : []);
-            // 白名单优先；空白名单只用于迁移旧配置。
-            const enabled = (id) => allowed.size > 0 ? allowed.has(id) : !disabled.has(id);
-            return ENGINES
-              .filter((e) => e.id === "auto" || e.id === "multi" || enabled(e.id))
+            return filterEnabledEngines(ENGINES, view)
               .map((e) => ({
                 id: e.id,
                 label: `${engineLabel(e, activeUiLocale)} · ${e.badge === "AUTO" ? t.engineAuto : e.badge === "MULTI" ? t.engineMulti : e.badge === "FREE" ? t.engineFree : "API Key"}`,
@@ -325,6 +321,8 @@ function apply(ctx) {
           },
           onSelect: async (option) => {
             await bridgeMutate({ ns: NS, ops: [{ op: "set", path: ["provider"], value: option.id }] });
+            invalidateSettingsCache();
+            notifyProviderChange(option.id);
           },
         },
       });
@@ -347,6 +345,31 @@ function apply(ctx) {
       };
     }
   });
+  // 输入栏模型切换器左侧的搜索引擎热切换下拉菜单。
+  // 宿主在 conversation.input.right 紧邻 conversation.input.model 之前渲染；
+  // 旧宿主没有该座位时整体跳过，不影响其它功能。
+  try {
+    ctx.slots.inject("conversation.input.right", () =>
+      ctx.slots.register(
+        {
+          name: "conversation.input.right",
+          id: "dsh-free-search-engine",
+          order: 100,
+        },
+        (slotProps) =>
+          react_jsx_runtime.jsx(ComposerEngineSwitcher, {
+            sessionId: slotProps?.sessionId,
+            onOpenSettings: () => {
+              try {
+                ctx.get("layout")?.selectPanel?.("dsh-free-search");
+              } catch {}
+            },
+          })
+      )
+    );
+  } catch {
+    // 旧宿主：没有输入栏右侧槽位，跳过。
+  }
 }
 
 export { apply, inject };

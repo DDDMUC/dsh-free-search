@@ -168,6 +168,17 @@ async function bridgeSessionPolicySet(sessionId = "", disabledEngines = []) {
   return readBridgeJson(response, "session-policy-set");
 }
 
+// 输入栏联网控制：按会话读取/切换「off | turn | session」。
+async function bridgeWebAccess(sessionId = "") {
+  const response = await bridgeRead("web-access", JSON.stringify({ sessionId }));
+  return readBridgeJson(response, "web-access");
+}
+
+async function bridgeWebAccessSet(sessionId = "", mode = "off") {
+  const response = await bridgeRead("web-access-set", JSON.stringify({ sessionId, mode }));
+  return readBridgeJson(response, "web-access-set");
+}
+
 // 右栏「深度研究」页：状态/报告列表、启动、取消、读取正文。
 async function bridgeDeepResearchStatus() {
   const response = await bridgeRead("deep-research-status", "{}");
@@ -247,4 +258,4 @@ async function bridgeExtensionsProgress(packageName) {
 }
 
 
-export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };
+export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeWebAccess, bridgeWebAccessSet, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };

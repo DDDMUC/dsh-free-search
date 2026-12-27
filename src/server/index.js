@@ -93,6 +93,7 @@ import { TOOL_IDS, composeInjectedPrompt } from "./prompt.js";
 import { LEGACY_MIGRATABLE_KEYS, readLegacyFreeSearchSection, resolveConfig, changedConfigPaths } from "./legacy-config.js";
 import { bridgeTrust, rememberTrustedHosts, advertisedHostOf, isBridgeRequestAllowed, makeBridgeRoutes } from "./bridge.js";
 import { runWithSessionPolicy, getSessionPolicyContext, isPromptSourceKind, detectTurnSourceKind, evaluateSessionPolicy, normalizeSessionEnginePolicy, matchSessionRule, rememberSessionContext, getRememberedSessionContext, getSessionManualDisabled, setSessionManualDisabled } from "../../lib/session_policy.js";
+import { createWebAccessGuard, pickExecSessionId } from "../../lib/web_access_guard.js";
 
 // 兼容 guard（#55）：Node 会优先解析插件目录下的嵌套依赖，若那里残留旧的
 // @deepseek-ai/schemastery（如 node_modules/dsh-free-search/node_modules/... -> 3.18.1），
@@ -1990,6 +1991,24 @@ function apply(ctx, config) {
     });
   });
 
+  const webAccessGuard = createWebAccessGuard({
+    filePath: path.join(dshHomeDir(), "free-search-web-mute.json"),
+  });
+  const webAccessBridge = {
+    query: (body) => {
+      const sid = typeof body?.sessionId === "string" ? body.sessionId.trim() : "";
+      if (sid === "") return { ok: true, value: { sessionId: "", mode: "off", prevMode: "off" } };
+      return { ok: true, value: webAccessGuard.get(sid) };
+    },
+    set: (body) => {
+      const sid = typeof body?.sessionId === "string" ? body.sessionId.trim() : "";
+      const next = webAccessGuard.set(sid, body?.mode);
+      if (next === null) {
+        return { ok: false, code: "web-access-rejected", message: "sessionId and valid mode (off|turn|session) are required" };
+      }
+      return { ok: true, value: next };
+    },
+  };
   ctx.inject(["webServer", "settings"], (sctx) => {
     // DSH >= #8266 calls connection.authentication inside admit(); the bridge
     // handler must run in a context that injected that service, while older
@@ -2056,6 +2075,7 @@ function apply(ctx, config) {
         },
         { query: querySessionPolicy, set: setSessionPolicyOverride },
         deepResearchBridge,
+        webAccessBridge,
       );
       // 逐条交给 fiber，而不是先 .map 成数组再返回清理函数。
       //
@@ -3063,9 +3083,13 @@ function apply(ctx, config) {
     try {
       const dispose = ctx.on("session/event", (session, event) => {
         try {
+          const sid = String(session?.id ?? session?.header?.id ?? "");
+          if (sid !== "" && event?.type === "turn/end") {
+            webAccessGuard.onTurnEnd(sid);
+            return;
+          }
           const kind = event?.type === "user/message" ? String(event?.data?.source?.kind ?? "") : "";
           if (!isPromptSourceKind(kind)) return;
-          const sid = String(session?.id ?? session?.header?.id ?? "");
           if (sid === "") return;
           rememberSessionContext({
             sessionId: sid,
@@ -3083,6 +3107,18 @@ function apply(ctx, config) {
   }, "free-search: session source tracking");
 
   ctx.inject(["tools"], (sctx) => {
+    // 输入栏「仅本轮禁搜 / 本会话禁搜」硬拦截：在工具分发前拒绝联网搜索与 web_fetch，
+    // 不删除工具 Schema，也不降低提示词 Token 消耗；纯本地 cache_search / file_search 放行。
+    sctx.effect(
+      () =>
+        sctx.on("tools/pre-execute", (exec, next) => {
+          const sid = pickExecSessionId(exec);
+          const denial = sid !== "" ? webAccessGuard.checkTool(sid, exec?.name, exec?.arguments, promptLanguageOf(current())) : null;
+          if (denial !== null) return denial;
+          return next();
+        }),
+      "free-search: web access guard"
+    );
     // #144：给每次工具分发套一层会话归属，搜索链内部任何 await 之后都还知道
     // 「这次是哪个会话触发的搜索」。宿主的 web_search 也走 ctx.web.search，
     // 一样会落进这个上下文，所以面板能按会话取到自己的记录。

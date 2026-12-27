@@ -1,0 +1,376 @@
+// Offline test for the composer input-bar search engine switcher (conversation.input.right).
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import { createRequire } from "node:module";
+import React from "react";
+import TestRenderer, { act } from "react-test-renderer";
+
+const require = createRequire(import.meta.url);
+const root = new URL("../", import.meta.url);
+const source = fs.readFileSync(new URL("lib/client.js", root), "utf8");
+
+let checks = 0;
+async function check(name, fn) {
+  await fn();
+  console.log(`  ok  ${name}`);
+  checks++;
+}
+
+const clone = (value) => JSON.parse(JSON.stringify(value));
+const textOf = (node) => {
+  if (node == null) return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  return textOf(node.children);
+};
+
+async function flush() {
+  for (let i = 0; i < 6; i++) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
+
+function createHost({
+  active = "zh",
+  provider = "auto",
+  allowedEngines = ["bing", "ddg", "exa"],
+  disabledEngines = [],
+  failMutate = false,
+  throwOnComposerSlot = false,
+} = {}) {
+  const config = { provider, allowedEngines: [...allowedEngines], disabledEngines: [...disabledEngines] };
+  const webAccessState = new Map();
+  const cleanups = [];
+  const localeListeners = new Set();
+  const registrations = [];
+  const commands = [];
+  const requests = [];
+  const mutations = [];
+  let layoutPanel = "";
+  let snapshot = Object.freeze({ active, locales: [], revision: 0 });
+  const face = {
+    getSnapshot: () => snapshot,
+    subscribe(fn) { localeListeners.add(fn); return () => localeListeners.delete(fn); },
+  };
+  const command = {
+    register(contribution) {
+      commands.push(contribution);
+      return () => {};
+    },
+  };
+  const scope = {
+    get: (key) => (key === "locale" ? face : key === "commandUi" ? command : key === "layout" ? { selectPanel: (id) => { layoutPanel = id; } } : undefined),
+    on: () => () => {},
+    effect: (fn) => { const d = fn(); if (typeof d === "function") cleanups.push(d); },
+  };
+  const ctx = {
+    get: scope.get,
+    effect: scope.effect,
+    inject(keys, fn) {
+      if (keys.includes("locale") || keys.includes("commandUi")) fn(scope);
+    },
+    slots: {
+      inject(name, fn) {
+        if (throwOnComposerSlot && name === "conversation.input.right") {
+          throw new Error("unknown slot: conversation.input.right");
+        }
+        const d = fn();
+        if (typeof d === "function") cleanups.push(d);
+      },
+      register(meta, component) {
+        const entry = { meta, component, disposed: false };
+        registrations.push(entry);
+        return () => { entry.disposed = true; };
+      },
+    },
+  };
+  const response = (body) => ({
+    ok: true,
+    status: 200,
+    json: async () => clone(body),
+    text: async () => JSON.stringify(clone(body)),
+  });
+  const fetch = async (url, options = {}) => {
+    const endpoint = new URL(url, "http://fixture/").pathname.split("/").pop();
+    requests.push(endpoint);
+    if (endpoint === "describe") {
+      return response({
+        ok: true,
+        value: {
+          writable: true,
+          effectiveProvider: "bing",
+          keylessEngines: ["bing", "ddg", "exa"],
+          optionalKeyEngines: ["exa"],
+          namespaces: [{ ns: "web-search-free", value: clone(config) }],
+        },
+      });
+    }
+    if (endpoint === "mutate") {
+      const payload = JSON.parse(options.body || "{}");
+      mutations.push(payload);
+      if (failMutate) return response({ ok: false, error: "readonly" });
+      for (const op of payload.ops || []) {
+        if (op.op === "set" && op.path?.[0] === "provider") config.provider = op.value;
+      }
+      return response({ ok: true, value: { value: clone(config) } });
+    }
+    if (endpoint === "web-access") {
+      const payload = JSON.parse(options.body || "{}");
+      const cur = webAccessState.get(payload.sessionId) || { sessionId: payload.sessionId || "", mode: "off", prevMode: "off" };
+      return response({ ok: true, value: clone(cur) });
+    }
+    if (endpoint === "web-access-set") {
+      const payload = JSON.parse(options.body || "{}");
+      const sid = payload.sessionId || "";
+      const mode = payload.mode || "off";
+      if (!sid) return response({ ok: false, error: "missing sessionId" });
+      if (mode === "off") {
+        webAccessState.delete(sid);
+        return response({ ok: true, value: { sessionId: sid, mode: "off", prevMode: "off" } });
+      }
+      const prev = webAccessState.get(sid);
+      const prevMode = mode === "turn" ? (prev ? (prev.mode === "turn" ? prev.prevMode : prev.mode) : "off") : "off";
+      const next = { sessionId: sid, mode, prevMode };
+      webAccessState.set(sid, next);
+      return response({ ok: true, value: clone(next) });
+    }
+    return response({ ok: true, value: {} });
+  };
+  const fakeDoc = {
+    baseURI: "http://fixture/",
+    head: { appendChild: () => {} },
+    body: {},
+    querySelector: () => null,
+    createElement: () => ({ dataset: {}, textContent: "" }),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  const fakeWindow = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    matchMedia: () => ({ matches: false }),
+  };
+  const fakeReactDom = {
+    createPortal: (node) => node,
+  };
+  let loaded;
+  vm.runInNewContext(source, {
+    window: {
+      ...fakeWindow,
+      __ModuleLoader__: { load: (def) => { loaded = def; } },
+    },
+    document: fakeDoc,
+    navigator: { language: active },
+    fetch,
+    URL,
+    AbortSignal,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    console,
+  }, { filename: "lib/client.js" });
+  const mod = loaded.factory((id) => {
+    if (id === "react-dom") return fakeReactDom;
+    return require(id);
+  });
+  mod.apply(ctx);
+  return {
+    config,
+    webAccessState,
+    registrations,
+    commands,
+    requests,
+    mutations,
+    cleanups,
+    getLayoutPanel: () => layoutPanel,
+    setLocale(next) {
+      snapshot = Object.freeze({ active: next, locales: [], revision: snapshot.revision + 1 });
+      for (const fn of localeListeners) fn();
+    },
+    dispose() {
+      for (const fn of cleanups.splice(0)) fn();
+    },
+  };
+}
+
+await check("registers in conversation.input.right with order 100 and cleans up", async () => {
+  const host = createHost();
+  const entry = host.registrations.find((r) => r.meta.name === "conversation.input.right");
+  assert.ok(entry, "missing conversation.input.right registration");
+  assert.equal(entry.meta.id, "dsh-free-search-engine");
+  assert.equal(entry.meta.order, 100);
+  assert.equal(entry.disposed, false);
+  host.dispose();
+  assert.equal(entry.disposed, true);
+});
+
+await check("shares initial describe, filters enabled engines, and supports search + hot switch + cross-sync", async () => {
+  const host = createHost({ active: "zh", provider: "auto", allowedEngines: ["bing", "ddg", "exa"] });
+  const entry = host.registrations.find((r) => r.meta.name === "conversation.input.right");
+  let r1, r2;
+  await act(async () => {
+    r1 = TestRenderer.create(React.createElement(entry.component, {}));
+    r2 = TestRenderer.create(React.createElement(entry.component, {}));
+  });
+  await flush();
+  assert.equal(host.requests.filter((x) => x === "describe").length, 1, "two switchers and apply() share initial readSettingsOnce()");
+  const trigger1 = r1.root.findByProps({ className: "dshfs-csTrigger" });
+  assert.equal(textOf(trigger1.findByProps({ className: "dshfs-csLabel" })), "Auto");
+
+  await act(async () => { trigger1.props.onClick(); });
+  await flush();
+  const options = r1.root.findAll((n) => n.props?.role === "option");
+  assert.deepEqual(options.map((n) => n.props["data-engine-id"]), ["auto", "multi", "ddg", "bing", "exa"]);
+
+  const search = r1.root.findByProps({ className: "dshfs-csSearch" });
+  await act(async () => { search.props.onChange({ target: { value: "exa" } }); });
+  const filtered = r1.root.findAll((n) => n.props?.role === "option");
+  assert.deepEqual(filtered.map((n) => n.props["data-engine-id"]), ["exa"]);
+
+  await act(async () => { filtered[0].props.onClick(); });
+  await flush();
+  assert.equal(host.mutations.length, 1);
+  assert.deepEqual(host.mutations[0], { ns: "web-search-free", ops: [{ op: "set", path: ["provider"], value: "exa" }] });
+  assert.equal(host.config.provider, "exa");
+  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "Exa");
+  assert.equal(textOf(r2.root.findByProps({ className: "dshfs-csLabel" })), "Exa", "second switcher stays in sync");
+
+  // Slash command switch updates composer switcher too.
+  const slash = host.commands.find((c) => c.name === "free-search-engine");
+  await act(async () => { await slash.ui.onSelect({ id: "bing" }); });
+  await flush();
+  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "Bing");
+
+  await act(async () => { r1.unmount(); r2.unmount(); });
+  host.dispose();
+});
+
+await check("rolls back and shows alert on mutate failure, and supports opening settings", async () => {
+  const host = createHost({ active: "zh", provider: "auto", allowedEngines: ["bing", "exa"], failMutate: true });
+  const entry = host.registrations.find((r) => r.meta.name === "conversation.input.right");
+  let r;
+  await act(async () => {
+    r = TestRenderer.create(React.createElement(entry.component, {}));
+  });
+  await flush();
+  await act(async () => { r.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await flush();
+  const bingOpt = r.root.find((n) => n.props?.role === "option" && n.props?.["data-engine-id"] === "bing");
+  await act(async () => { bingOpt.props.onClick(); });
+  await flush();
+  assert.equal(textOf(r.root.findByProps({ className: "dshfs-csLabel" })), "Auto");
+  assert.match(textOf(r.root.findByProps({ role: "alert" })), /切换失败/);
+
+  await act(async () => { r.root.findByProps({ className: "dshfs-csSettingsBtn" }).props.onClick(); });
+  assert.equal(host.getLayoutPanel(), "dsh-free-search");
+
+  await act(async () => { r.unmount(); });
+  host.dispose();
+});
+
+await check("supports keyboard navigation (ArrowDown + Enter + Escape) and locale updates", async () => {
+  const host = createHost({ active: "en", provider: "auto", allowedEngines: ["bing", "ddg"] });
+  const entry = host.registrations.find((r) => r.meta.name === "conversation.input.right");
+  let r;
+  await act(async () => {
+    r = TestRenderer.create(React.createElement(entry.component, {}));
+  });
+  await flush();
+  assert.match(r.root.findByProps({ className: "dshfs-csTrigger" }).props["aria-label"], /^Search engine:/);
+  await act(async () => {
+    host.setLocale("ru");
+  });
+  await flush();
+  assert.match(r.root.findByProps({ className: "dshfs-csTrigger" }).props["aria-label"], /^Поисковик:/);
+  await act(async () => {
+    host.setLocale("en");
+  });
+  await flush();
+
+  const trigger = r.root.findByProps({ className: "dshfs-csTrigger" });
+  await act(async () => {
+    trigger.props.onKeyDown({ key: "ArrowDown", preventDefault: () => {} });
+  });
+  await flush();
+  const menu = r.root.findByProps({ className: "dshfs-csMenu" });
+  await act(async () => {
+    menu.props.onKeyDown({ key: "ArrowDown", preventDefault: () => {} });
+  });
+  await act(async () => {
+    r.root.findByProps({ className: "dshfs-csMenu" }).props.onKeyDown({ key: "Enter", preventDefault: () => {} });
+  });
+  await flush();
+  assert.equal(host.config.provider, "multi");
+  assert.equal(r.root.findAllByProps({ className: "dshfs-csMenu" }).length, 0);
+
+  await act(async () => { trigger.props.onClick(); });
+  await flush();
+  await act(async () => {
+    r.root.findByProps({ className: "dshfs-csMenu" }).props.onKeyDown({
+      key: "Escape",
+      preventDefault: () => {},
+      stopPropagation: () => {},
+    });
+  });
+  assert.equal(r.root.findAllByProps({ className: "dshfs-csMenu" }).length, 0);
+
+  await act(async () => { r.unmount(); });
+  host.dispose();
+});
+
+await check("older hosts without conversation.input.right skip registration cleanly", async () => {
+  const host = createHost({ throwOnComposerSlot: true });
+  assert.equal(host.registrations.filter((r) => r.meta.name === "conversation.input.right").length, 0);
+  host.dispose();
+});
+
+await check("web access mute options (turn / session) sync across same session and resume on engine click", async () => {
+  const host = createHost({ active: "zh", provider: "auto", allowedEngines: ["bing", "ddg", "exa"] });
+  const entry = host.registrations.find((r) => r.meta.name === "conversation.input.right");
+  let r1, r2, rOther;
+  await act(async () => {
+    r1 = TestRenderer.create(React.createElement(entry.component, { sessionId: "s-main" }));
+    r2 = TestRenderer.create(React.createElement(entry.component, { sessionId: "s-main" }));
+    rOther = TestRenderer.create(React.createElement(entry.component, { sessionId: "s-other" }));
+  });
+  await flush();
+
+  await act(async () => { r1.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await flush();
+  await act(async () => { r1.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
+  await flush();
+  assert.equal(host.webAccessState.get("s-main")?.mode, "session");
+  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "本会话禁搜");
+  assert.equal(textOf(r2.root.findByProps({ className: "dshfs-csLabel" })), "本会话禁搜");
+  assert.equal(textOf(rOther.root.findByProps({ className: "dshfs-csLabel" })), "Auto", "other session unaffected");
+
+  // Switch from session mute to turn mute: prevMode must remember "session".
+  await act(async () => { r1.root.find((n) => n.props?.["data-access-state"] === "session").props.onClick(); });
+  await flush();
+  await act(async () => { r1.root.findByProps({ "data-access-mode": "turn" }).props.onClick(); });
+  await flush();
+  assert.deepEqual(host.webAccessState.get("s-main"), { sessionId: "s-main", mode: "turn", prevMode: "session" });
+  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "本轮禁搜");
+
+  // Clicking the current engine (auto) clears mute without mutating global provider.
+  const prevMutations = host.mutations.length;
+  await act(async () => { r1.root.find((n) => n.props?.["data-access-state"] === "turn").props.onClick(); });
+  await flush();
+  await act(async () => { r1.root.find((n) => n.props?.role === "option" && n.props?.["data-engine-id"] === "auto").props.onClick(); });
+  await flush();
+  assert.equal(host.webAccessState.has("s-main"), false);
+  assert.equal(host.mutations.length, prevMutations, "resuming same engine does not rewrite provider");
+  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "Auto");
+  assert.equal(textOf(r2.root.findByProps({ className: "dshfs-csLabel" })), "Auto");
+
+  await act(async () => { r1.unmount(); r2.unmount(); rOther.unmount(); });
+  host.dispose();
+});
+
+console.log(`OK: ${checks} composer switcher checks passed`);

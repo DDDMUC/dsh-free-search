@@ -507,7 +507,7 @@ const I18N = {
     marketFrFR: "fr-FR —— 法国",
     marketEsES: "es-ES —— 西班牙",
     marketKoKR: "ko-KR —— 韩国",
-    starPrompt: "顺手留颗 Star，作者能高兴一整天",
+    starPrompt: "如果这个插件帮到你了，顺手点一颗 ⭐ Star 吧！\n——年底冲刺 3000 ing",
     starCta: "行，给你一颗 Star",
   },
   en: {
@@ -1014,7 +1014,7 @@ const I18N = {
     marketFrFR: "fr-FR - France",
     marketEsES: "es-ES - Spain",
     marketKoKR: "ko-KR - Korea",
-    starPrompt: "Leave a star — it makes the author's day",
+    starPrompt: "If this plugin helped you, please leave a ⭐ Star!\n— pushing for 3,000 by year-end",
     starCta: "Give a star",
   },
   ru: {
@@ -1449,7 +1449,7 @@ const I18N = {
     marketFrFR: "fr-FR — Франция",
     marketEsES: "es-ES — Испания",
     marketKoKR: "ko-KR — Корея",
-    starPrompt: "Поставить звезду — автору будет приятно",
+    starPrompt: "Если этот плагин оказался полезным, поставьте ⭐ Star!\n— цель 3 000 до конца года",
     starCta: "Поставить звезду",
     anysearchPh: (c) => c ? "Ключ AnySearch API (настроен)" : "Ключ AnySearch API (необязателен, бесплатно и анонимно без него; ключ поднимает квоту)",
     exaPh: (c) => c ? "Ключ Exa API (настроен)" : "Ключ Exa API (необязателен, бесплатно без него)",
@@ -1660,6 +1660,63 @@ const ACTIVITY_LABELS = {
   }
 };
 const activityText = (active) => ACTIVITY_LABELS[localeId(active)] ?? ACTIVITY_LABELS.en;
+const COMPOSER_SWITCH_LABELS = {
+  zh: {
+    title: "搜索引擎",
+    searchPh: "搜索或筛选引擎…",
+    noMatch: "无匹配引擎",
+    openSettings: "打开搜索设置",
+    saveFailed: "切换失败",
+    current: "当前",
+    loading: "加载中…",
+    sectionAccess: "联网控制",
+    sectionEngines: "搜索引擎",
+    muteTurn: "仅本轮禁搜",
+    muteTurnHint: "结束后恢复上一模式",
+    muteSession: "本会话禁搜",
+    muteSessionHint: "手动切换前保持",
+    mutedTurnBadge: "本轮禁搜",
+    mutedSessionBadge: "本会话禁搜",
+    mutedTooltipSuffix: "（含 web_fetch；点任意引擎恢复）",
+  },
+  en: {
+    title: "Search engine",
+    searchPh: "Filter engines…",
+    noMatch: "No matching engines",
+    openSettings: "Search settings",
+    saveFailed: "Switch failed",
+    current: "Current",
+    loading: "Loading…",
+    sectionAccess: "Web access",
+    sectionEngines: "Search engines",
+    muteTurn: "Block this turn",
+    muteTurnHint: "Restores previous mode after turn",
+    muteSession: "Block this session",
+    muteSessionHint: "Stays until switched",
+    mutedTurnBadge: "No web (turn)",
+    mutedSessionBadge: "No web (session)",
+    mutedTooltipSuffix: " (includes web_fetch; pick any engine to resume)",
+  },
+  ru: {
+    title: "Поисковик",
+    searchPh: "Фильтр движков…",
+    noMatch: "Ничего не найдено",
+    openSettings: "Настройки поиска",
+    saveFailed: "Ошибка переключения",
+    current: "Текущий",
+    loading: "Загрузка…",
+    sectionAccess: "Доступ к сети",
+    sectionEngines: "Поисковики",
+    muteTurn: "Без поиска (ход)",
+    muteTurnHint: "Вернёт прошлый режим после хода",
+    muteSession: "Без поиска (сессия)",
+    muteSessionHint: "Пока не переключите вручную",
+    mutedTurnBadge: "Без поиска",
+    mutedSessionBadge: "Откл. (сессия)",
+    mutedTooltipSuffix: " (включая web_fetch; выберите движок для возврата)",
+  },
+};
+const composerSwitchText = (active) => COMPOSER_SWITCH_LABELS[localeId(active)] ?? COMPOSER_SWITCH_LABELS.en;
 // Russian counted labels need three forms; other locales keep plain strings.
 const pluralRu = (n, one, few, many) => {
   const mod100 = Math.abs(Number(n) || 0) % 100;
@@ -1711,4 +1768,4 @@ function panelLabel(active = getUiLocale()) {
   return PANEL_LABELS[localeId(active)] || PANEL_LABELS.en;
 }
 
-export { I18N, tt, PANEL_LABELS, ACTIVITY_LABELS, activityText, pluralRu, countText, localeFace, savedUiLang, uiLangRevision, sidebarEntryController, slashCommandsController, activityPanelController, getLocaleFace, setLocaleFace, setSidebarEntryController, setSlashCommandsController, getActivityPanelController, setActivityPanelController, uiLocaleListeners, subscribeUiLocale, notifyUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel };
+export { I18N, tt, PANEL_LABELS, ACTIVITY_LABELS, activityText, COMPOSER_SWITCH_LABELS, composerSwitchText, pluralRu, countText, localeFace, savedUiLang, uiLangRevision, sidebarEntryController, slashCommandsController, activityPanelController, getLocaleFace, setLocaleFace, setSidebarEntryController, setSlashCommandsController, getActivityPanelController, setActivityPanelController, uiLocaleListeners, subscribeUiLocale, notifyUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel };

@@ -192,7 +192,7 @@ function bridgeAuthRejection(request, connection) {
   }
 }
 
-function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfig = () => ({}), doctor = async () => "", connection = () => undefined, extensions = {}, sessionPolicy = {}, deepResearch = {}) {
+function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfig = () => ({}), doctor = async () => "", connection = () => undefined, extensions = {}, sessionPolicy = {}, deepResearch = {}, webAccess = {}) {
   const allowlisted = () =>
     settings
       .describe({ redactSecrets: true })
@@ -891,6 +891,29 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
           return;
         }
         writeJson(res, 200, typeof sessionPolicy.set === "function" ? sessionPolicy.set(body) : { ok: false, code: "session-policy-unavailable", message: "session policy is not wired" });
+      },
+    },
+    // 输入栏联网控制：读取/设置按会话生效的「仅本轮禁搜 / 本会话禁搜 / 恢复」。
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/web-access`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        const body = (await readJsonBody(req)) ?? {};
+        writeJson(res, 200, typeof webAccess.query === "function" ? webAccess.query(body) : { ok: false, code: "web-access-unavailable", message: "web access guard is not wired" });
+      },
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/web-access-set`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        const body = await readJsonBody(req);
+        if (body === undefined) {
+          writeJson(res, 400, { ok: false, code: "web-access-rejected", message: "malformed JSON body" });
+          return;
+        }
+        writeJson(res, 200, typeof webAccess.set === "function" ? webAccess.set(body) : { ok: false, code: "web-access-unavailable", message: "web access guard is not wired" });
       },
     },
     // 右栏「深度研究」页：状态/报告列表、后台启动、取消、读取报告正文。
