@@ -173,7 +173,8 @@ try {
       config: { extract: "simple", extractCommand: "old-extractor", extractArgs: ["--old"] },
     }));
     await page.waitForSelector(".dshfs-card", { timeout: 15000 });
-    await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("抓取时提取正文"), null, { timeout: 10000 });
+    await page.locator('.dshfs-tabItem[data-dsh-section="fetch"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-dsh-tab="fetch"]')?.innerText.includes("抓取时提取正文"), null, { timeout: 10000 });
     await page.getByRole("button", { name: "内置抽取（simple）" }).click();
     await page.locator(".dshfs-ddOption[role=option]", { hasText: "外部命令（cli）" }).click();
     const commandInput = page.locator('input.dshfs-input[placeholder="/path/to/extractor"]');
@@ -202,6 +203,7 @@ try {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
     await page.waitForSelector(".dshfs-card", { timeout: 15000 });
+    await page.locator('.dshfs-tabItem[data-dsh-section="extensions"]').click();
     const install = page.locator(".dshfs-extRow, .dshfs-extRow, div").filter({ hasText: "Brave Search" }).locator("button").filter({ hasText: /^安装$/ }).first();
     await install.scrollIntoViewIfNeeded();
     await install.click();
@@ -223,6 +225,7 @@ try {
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
     await page.waitForSelector(".dshfs-card", { timeout: 15000 });
     await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("首选引擎"), null, { timeout: 10000 });
+    await page.locator('.dshfs-tabItem[data-dsh-section="extensions"]').click();
     const exportButton = page.getByRole("button", { name: "导出诊断" });
     const [download] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
     assert.equal(download.suggestedFilename(), `dsh-free-search-diagnostics-${pkg.version}.txt`);
@@ -240,35 +243,35 @@ try {
     await page.close();
   });
 
-  await scenario("section rail jumps quickly without long smooth-scroll lag", async () => {
+  await scenario("6 top-level tabs switch instantly and Image Search exposes SauceNAO & Vision keys", async () => {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
-    await page.waitForSelector(".dshfs-card", { timeout: 15000 });
-    await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("首选引擎"), null, { timeout: 10000 });
-    await page.waitForTimeout(200);
-    const targetFor = (section) => page.evaluate((id) => {
-      const sc = document.querySelector(".dshfs-page");
-      const sec = document.getElementById(`dshfs-anchor-${id}`);
-      const max = sc.scrollHeight - sc.clientHeight;
-      return Math.max(0, Math.min(max, Math.round(sec.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop)));
-    }, section);
-    const jump = async (label, section) => {
-      const target = await targetFor(section);
-      const started = Date.now();
-      await page.locator(".dshfs-railItem", { hasText: label }).click();
-      await page.waitForFunction((expected) => {
-        const sc = document.querySelector(".dshfs-page");
-        return sc && Math.abs(sc.scrollTop - expected) <= 2;
-      }, target, { timeout: 2000, polling: 16 });
-      return Date.now() - started;
-    };
-    const toExtensions = await jump("扩展", "extensions");
-    assert.ok(toExtensions < 900, `jump to extensions took ${toExtensions}ms`);
-    assert.match(await page.locator(".dshfs-railItemActive").innerText(), /扩展/);
-    assert.match(await page.evaluate(() => location.hash), /\/extensions$/);
-    const toEngines = await jump("引擎", "engines");
-    assert.ok(toEngines < 900, `jump back to engines took ${toEngines}ms`);
-    assert.match(await page.locator(".dshfs-railItemActive").innerText(), /引擎/);
+    await page.waitForSelector(".dshfs-tabs", { timeout: 15000 });
+    const tabLabels = await page.locator(".dshfs-tabItem").allInnerTexts();
+    assert.deepEqual(tabLabels, ["引擎与 Key", "工具与提示词", "路由", "行为", "抓取与性能", "扩展与诊断"]);
+    await page.locator(".dshfs-subtabItem", { hasText: "图片搜索" }).click();
+    const imgText = await page.locator("#dshfs-anchor-image").innerText();
+    assert.match(imgText, /SauceNAO API Key/);
+    assert.match(imgText, /Google Cloud Vision API Key/);
+    assert.match(imgText, /IQDB/);
+    assert.match(imgText, /Google Lens/);
+    assert.match(imgText, /trace\.moe/);
+    await page.locator('.dshfs-tabItem[data-dsh-section="routing"]').click();
+    assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "routing");
+    assert.ok(await page.locator("#dshfs-anchor-fallback").isVisible());
+    assert.equal(await page.locator("#dshfs-anchor-behavior").isVisible(), false);
+    await page.locator('.dshfs-tabItem[data-dsh-section="behavior"]').click();
+    assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "behavior");
+    assert.ok(await page.locator("#dshfs-anchor-behavior").isVisible());
+    await page.locator('.dshfs-tabItem[data-dsh-section="extensions"]').click();
+    assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "extensions");
+    assert.ok(await page.locator("#dshfs-anchor-diagnostics").isVisible());
+    assert.equal(await page.locator("#dshfs-anchor-engines").isVisible(), false);
+    await page.locator('.dshfs-tabItem[data-dsh-section="engines"]').click();
+    assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "engines");
+    await page.locator('.dshfs-overview button[aria-controls="dshfs-anchor-performance"]').click();
+    assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "fetch");
+    assert.ok(await page.locator("#dshfs-cache-ttl-input").isVisible());
     await page.close();
   });
 
@@ -283,7 +286,9 @@ try {
         sessionEnginePolicy: { scheduled: { disabledEngines: [] }, rules: [] },
       },
     }));
-    await page.waitForSelector("#dshfs-session-policy", { timeout: 15000 });
+    await page.waitForSelector(".dshfs-tabs", { timeout: 15000 });
+    await page.locator('.dshfs-tabItem[data-dsh-section="behavior"]').click();
+    await page.waitForSelector("#dshfs-session-policy", { state: "visible", timeout: 15000 });
     const initialText = await page.locator("#dshfs-session-policy").innerText();
     assert.match(initialText, /按定时\/会话排除引擎/);
     assert.match(initialText, /定时任务默认排除/);

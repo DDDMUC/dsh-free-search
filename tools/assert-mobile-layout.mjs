@@ -27,7 +27,7 @@ check("the page wrapper uses the dshfs-page class instead of an inline padding",
 });
 
 check("the desktop padding is defined on .dshfs-page", () => {
-  assert.match(client, /\.dshfs-page\{[^}]*padding:16px 150px 24px 24px[^}]*\}/);
+  assert.match(client, /\.dshfs-page\{[^}]*padding:16px 24px 24px[^}]*\}/);
 });
 
 check("the mobile breakpoint overrides the page padding", () => {
@@ -43,19 +43,16 @@ check("the mobile block has no stale .dshfs-select target", () => {
   assert.equal(/\.dshfs-select/.test(mobileBlock), false, "0.9.78 replaced native selects with Dropdown");
 });
 
-check("the mobile section tabs are in the document flow and have no fixed host offset", () => {
-  assert.match(client, /className: "dshfs-mobileNav"/);
+check("the top section tabs are in the document flow and have no fixed host offset", () => {
+  assert.match(client, /className: "dshfs-tabs"/);
   assert.equal(/dshfs-railPage/.test(client), false, "the old fixed mobile rail must be gone");
   assert.equal(/data-dshfs-page-host/.test(client), false, "the old runtime host marker must be gone");
 });
 
-check("the mobile tabs never become position:fixed again", () => {
-  // The tab bar sits in the card body, so it must not depend on the host header
-  // height. A fixed bar would need the 48 / 52 / 60 offsets this PR removed.
-  const rule = client.match(/\.dshfs-mobileNav\{[^}]*\}/)?.[0] ?? "";
-  assert.ok(rule, ".dshfs-mobileNav rule not found");
-  assert.equal(/position:/.test(rule), false, "the mobile tab bar must stay in normal flow");
-  // Nothing may reintroduce a scroll offset that assumes a fixed bar above.
+check("the tab bar never becomes position:fixed", () => {
+  const rule = client.match(/\.dshfs-tabs\{[^}]*\}/)?.[0] ?? "";
+  assert.ok(rule, ".dshfs-tabs rule not found");
+  assert.equal(/position:/.test(rule), false, "the tab bar must stay in normal flow");
   assert.equal(/scroll-margin-top/.test(client), false, "a fixed-bar scroll offset came back");
 });
 

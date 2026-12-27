@@ -1,7 +1,8 @@
 // Client module (settings); edit here and run `npm run build`.
 import { bridgeUrl, NS, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeExtensions, bridgeExtensionsInstall, bridgeExtensionsRemove, bridgeExtensionsProgress } from "./bridge.js";
 import { tt, savedUiLang, sidebarEntryController, slashCommandsController, activityPanelController, subscribeUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
-import { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails } from "./copy.js";
+import { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, TAB_ITEMS, tabOfSection, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails } from "./copy.js";
+import { renderImageSearchSection } from "./image_tab.js";
 import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
 import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
 import { recentPositionEdits, ENGINES, engineLabel, engineShortName, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
@@ -67,14 +68,12 @@ function FreeSearchCard(props) {
   // 页面自带标题/面包屑，卡片固定展开、表头不再可折叠。
   const pageMode = !!(props && props.page);
   const [open, setOpen] = react.useState(pageMode);
-  const [railActive, setRailActive] = react.useState(NAV_ITEMS[0].id);
+  const [railActive, setRailActive] = react.useState(TAB_ITEMS[0].id);
+  const [enginesSubTab, setEnginesSubTab] = react.useState("web");
   const bodyRef = react.useRef(null);
-  const railRef = react.useRef(null);
   const footerRef = react.useRef(null);
-  // 程序化跳转期间暂停滚动监听高亮，避免长距离滚动时反复重渲染整张设置卡。
-  const scrollJumpRef = react.useRef({ until: 0 });
-  // 点击目录已经发起跳转后，hashchange 不再重复滚一次（否则动画会被重启）。
-  const navIntentRef = react.useRef({ id: "", until: 0 });
+  // 程序化跳转（如从概览跳到 Key 自动切换开关）在切完 Tab 后执行一次滚动+聚焦。
+  const pendingJumpRef = react.useRef(null);
   const [state, setState] = react.useState({ status: "loading" });
   const [provider, setProvider] = react.useState("bing");
   const [sidebarEntry, setSidebarEntry] = react.useState(true);
@@ -191,6 +190,8 @@ function FreeSearchCard(props) {
   const [serpapiKey, setSerpapiKey] = react.useState("");
   const [openalexKey, setOpenalexKey] = react.useState("");
   const [semanticScholarKey, setSemanticScholarKey] = react.useState("");
+  const [saucenaoKey, setSaucenaoKey] = react.useState("");
+  const [googleVisionKey, setGoogleVisionKey] = react.useState("");
   const [deepseekToolsKey, setDeepseekToolsKey] = react.useState("");
   const [deepseekToolsUrl, setDeepseekToolsUrl] = react.useState("");
   const [snippetMaxChars, setSnippetMaxChars] = react.useState("600");
@@ -710,6 +711,8 @@ function FreeSearchCard(props) {
           setSerpapiKey(v.serpapiApiKey ?? "");
           setOpenalexKey(v.openalexApiKey ?? "");
           setSemanticScholarKey(v.semanticScholarApiKey ?? "");
+          setSaucenaoKey(v.saucenaoApiKey ?? "");
+          setGoogleVisionKey(v.googleVisionApiKey ?? "");
           setDeepseekToolsKey(v.deepseekToolsApiKey ?? "");
           setDeepseekToolsUrl(v.deepseekToolsBaseUrl ?? "");
           setSnippetMaxChars(String(v.snippetMaxChars ?? 600));
@@ -778,6 +781,8 @@ function FreeSearchCard(props) {
               if (path === "serpapiApiKey") configured.serpapi = true;
               if (path === "openalexApiKey") configured.openalex = true;
               if (path === "semanticScholarApiKey") configured.semanticScholar = true;
+              if (path === "saucenaoApiKey") configured.saucenao = true;
+              if (path === "googleVisionApiKey") configured.googleVision = true;
               if (path === "deepseekToolsApiKey") configured.deepseek = true;
             }
           }
@@ -792,7 +797,7 @@ function FreeSearchCard(props) {
             const cred = await bridgeCredentialsStatus();
             if (cred.ok) {
               const cc = {};
-              const map = { anysearchApiKey: "anysearch", exaApiKey: "exa", tavilyApiKey: "tavily", keenableApiKey: "keenable", firecrawlApiKey: "firecrawl", parallelApiKey: "parallel", braveApiKey: "brave", zhipuApiKey: "zhipu", perplexityApiKey: "perplexity", deepseekApiKey: "deepseek", serpbaseApiKey: "serpbase", serperApiKey: "serper", serplyApiKey: "serply", outcrawlApiKey: "outcrawl", specstreamApiKey: "specstream", taplineApiKey: "tapline", searchapiApiKey: "searchapi", serpapiApiKey: "serpapi", openalexApiKey: "openalex", semanticScholarApiKey: "semanticScholar", youcomApiKey: "youcom", degoogApiKey: "degoog", googleCseApiKey: "google", metasoApiKey: "metaso", yandexApiKey: "yandex", yuanbaoApiKey: "yuanbao", deepseekToolsApiKey: "deepseek", deepseekFetchApiKey: "deepseekFetch", baiduApiKey: "baidu", kimiApiKey: "kimi", aliyunApiKey: "aliyun", doubaoApiKey: "doubao", zhihuApiKey: "zhihu", tinyfishApiKey: "tinyfish", jinaApiKey: "jina", searxngBearerToken: "searxng" };
+              const map = { anysearchApiKey: "anysearch", exaApiKey: "exa", tavilyApiKey: "tavily", keenableApiKey: "keenable", firecrawlApiKey: "firecrawl", parallelApiKey: "parallel", braveApiKey: "brave", zhipuApiKey: "zhipu", perplexityApiKey: "perplexity", deepseekApiKey: "deepseek", serpbaseApiKey: "serpbase", serperApiKey: "serper", serplyApiKey: "serply", outcrawlApiKey: "outcrawl", specstreamApiKey: "specstream", taplineApiKey: "tapline", searchapiApiKey: "searchapi", serpapiApiKey: "serpapi", openalexApiKey: "openalex", semanticScholarApiKey: "semanticScholar", saucenaoApiKey: "saucenao", googleVisionApiKey: "googleVision", youcomApiKey: "youcom", degoogApiKey: "degoog", googleCseApiKey: "google", metasoApiKey: "metaso", yandexApiKey: "yandex", yuanbaoApiKey: "yuanbao", deepseekToolsApiKey: "deepseek", deepseekFetchApiKey: "deepseekFetch", baiduApiKey: "baidu", kimiApiKey: "kimi", aliyunApiKey: "aliyun", doubaoApiKey: "doubao", zhihuApiKey: "zhihu", tinyfishApiKey: "tinyfish", jinaApiKey: "jina", searxngBearerToken: "searxng" };
               for (const [k, v] of Object.entries(cred.value.configured ?? {})) {
                 if (map[k]) cc[map[k]] = v;
               }
@@ -1001,6 +1006,8 @@ function FreeSearchCard(props) {
     ["serpapiApiKey", serpapiKey],
     ["openalexApiKey", openalexKey],
     ["semanticScholarApiKey", semanticScholarKey],
+    ["saucenaoApiKey", saucenaoKey],
+    ["googleVisionApiKey", googleVisionKey],
     ["youcomApiKey", youcomKey],
     ["baiduApiKey", baiduKey],
     ["kimiApiKey", kimiKey],
@@ -1434,58 +1441,6 @@ function FreeSearchCard(props) {
     }
   };
 
-  react.useEffect(() => {
-    if (!open) return undefined;
-    const place = () => {
-      const body = bodyRef.current;
-      const rail = railRef.current;
-      if (!body || !rail) return;
-      // 导航站在「这个页面自己右侧的那条留白」里。
-      //
-      // 原来的算法是 window.innerWidth - body.right，两个来源混在一起：
-      // 页面外的空白（右侧栏占的）和页面内的 padding-right 都被算进 space，
-      // 再从导航里扣掉一半。右侧栏一开，space 变大，导航就往左跑、压到内容上；
-      // 而右侧栏开关不触发 window.resize，位置也不会重算。
-      //
-      // 改成只看页面容器的 padding-right：那才是留给导航的地方。
-      // 留白中线距页面右边界 = padding-right / 2，换算成 fixed 的 right。
-      const page = body.closest(".dshfs-page");
-      if (page === null) {
-        // 卡片模式没有右侧留白，导航不出现。必须显式收起：上一次是页面模式时
-        // display 可能还是 flex，直接 return 会把它留在屏幕上。
-        rail.style.display = "none";
-        return;
-      }
-      const rect = page.getBoundingClientRect();
-      const gutter = Number.parseFloat(getComputedStyle(page).paddingRight) || 0;
-      // 留白太窄就不显示：宁可没有导航，也不能压在内容上。
-      if (gutter < 80) {
-        rail.style.display = "none";
-        return;
-      }
-      rail.style.display = "flex";
-      const width = rail.getBoundingClientRect().width || 66;
-      // rect.right 是页面内容盒的右边界，window.innerWidth - rect.right 是页面
-      // 右边到窗口右边的距离（含右侧栏）。导航要落在 padding 区域的中线上。
-      const fromWindowRight = window.innerWidth - rect.right + gutter / 2;
-      rail.style.right = Math.max(8, Math.round(fromWindowRight - width / 2)) + "px";
-    };
-    place();
-    window.addEventListener("resize", place);
-    // 右侧栏开关、宿主布局变动都不会触发 window.resize —— 窗口尺寸没变，
-    // 变的是页面容器。观察它，一变就重新贴边。
-    let observer = null;
-    const page = bodyRef.current?.closest(".dshfs-page");
-    if (page && typeof ResizeObserver === "function") {
-      observer = new ResizeObserver(() => place());
-      observer.observe(page);
-    }
-    return () => {
-      window.removeEventListener("resize", place);
-      observer?.disconnect();
-    };
-  }, [open, state.status]);
-
   // 嵌入宿主插件详情页时，宿主的滚动容器（.pageBody）底部有 padding；sticky bottom:0
   // 会停在 padding 上方而不是视图最底部。读取滚动容器的 padding-bottom 并抵消它，
   // 独立页（.dshfs-page 内，padding-bottom 已归零）不受影响。
@@ -1528,9 +1483,8 @@ function FreeSearchCard(props) {
     };
   }, [open, pageMode, state.status]);
 
-  // 分区跳转：用固定短时长的 rAF 动画代替浏览器长距离 smooth scroll（9000px 会滑近 2 秒），
-  // 并在动画期间暂停滚动高亮更新；点击已经发起跳转时 hashchange 不重复滚动。
-  const scrollToSection = (section, id = "", align = "start") => {
+  // 分区跳转：切换 Tab 后按需把目标锚点滚入视野并聚焦。
+  const scrollToSection = (section, _id = "", align = "start") => {
     if (!section || typeof window === "undefined") return;
     const scroller = findScrollParent(bodyRef.current);
     const current = scroller ? scroller.scrollTop : window.scrollY;
@@ -1543,109 +1497,41 @@ function FreeSearchCard(props) {
     const centerOffset = align === "center" ? Math.max(0, (viewport - rect.height) / 2) : 0;
     const raw = rect.top - scrollerTop + current - centerOffset;
     const target = Math.max(0, Math.min(max, Math.round(raw)));
-    const apply = (top) => {
-      if (scroller) scroller.scrollTop = top;
-      else window.scrollTo(0, top);
-    };
-    let reduced = false;
-    try {
-      reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
-    } catch {}
-    const distance = Math.abs(target - current);
-    if (distance < 2 || reduced) {
-      apply(target);
-      scrollJumpRef.current = { until: 0 };
-      return;
-    }
-    const duration = Math.min(320, Math.max(160, Math.round(Math.sqrt(distance) * 3.2)));
-    const started = typeof performance !== "undefined" ? performance.now() : Date.now();
-    scrollJumpRef.current = { until: Date.now() + duration + 80 };
-    const ease = (t) => 1 - Math.pow(1 - t, 3);
-    const step = (now) => {
-      const progress = Math.min(1, (now - started) / duration);
-      apply(Math.round(current + (target - current) * ease(progress)));
-      if (progress < 1) {
-        requestAnimationFrame(step);
-      } else {
-        scrollJumpRef.current = { until: 0 };
-      }
-    };
-    requestAnimationFrame(step);
+    if (scroller) scroller.scrollTop = target;
+    else window.scrollTo(0, target);
   };
 
-  // 分区链接：地址栏里出现 #/panel/dsh-free-search/<分区>（或旧插件页 …/plugins/dsh-free-search/<分区>）就滚过去。
-  // 本插件**只读不写** URL —— 地址栏的唯一写者是 dsh-url-router，写这里会跟它抢。
+  // 分区链接：地址栏出现 #/panel/dsh-free-search/<分区> 时切到对应 Tab（只读不写 URL）。
   react.useEffect(() => {
     if (!pageMode) return undefined;
     const apply = () => {
       const id = sectionIdFromHash();
-      if (!id || !NAV_ITEMS.some((entry) => entry.id === id)) return;
-      const intent = navIntentRef.current;
-      if (intent.id === id && Date.now() < intent.until) {
-        // 点击目录时已经滚动过了，hashchange 只同步高亮，不重启滚动动画。
-        navIntentRef.current = { id: "", until: 0 };
-        setRailActive(id);
-        return;
+      if (!id) return;
+      const tab = tabOfSection(id);
+      if (!tab) return;
+      setRailActive(tab);
+      if (tab === "engines" && (id === "image" || id === "data" || id === "engines")) {
+        setEnginesSubTab(id === "engines" ? "web" : id);
+      } else if (id && id !== tab) {
+        pendingJumpRef.current = { anchor: `dshfs-anchor-${id}`, align: id === "keyfailover" ? "center" : "start" };
       }
-      const node = document.querySelector(`[data-dsh-section="${id}"]`)
-        || (NAV_ITEMS.find((entry) => entry.id === id) ? document.getElementById(NAV_ITEMS.find((entry) => entry.id === id).anchor) : null);
-      if (!node) return;
-      setRailActive(id);
-      scrollToSection(node, id);
     };
     apply();
     window.addEventListener("hashchange", apply);
     return () => window.removeEventListener("hashchange", apply);
   }, [pageMode]);
 
-  // 当前分组：分组顶部越过 35% 激活线就算当前；滚到底高亮最后一组。
   react.useEffect(() => {
-    if (!open) return undefined;
-    const scroller = findScrollParent(bodyRef.current);
-    const target = scroller ?? (typeof window === "undefined" ? null : window);
-    if (!target) return undefined;
-    const compute = () => {
-      // 点击目录触发的程序化滚动期间不按中间位置反复切换高亮，避免整页重渲染造成卡顿。
-      if (Date.now() < scrollJumpRef.current.until) return;
-      const viewportHeight = scroller ? scroller.clientHeight : window.innerHeight;
-      // "At the bottom" 必须建立在"这个容器真的能滚"之上。原来只看 scrollTop + clientHeight
-      // >= scrollHeight - 8：一旦 findScrollParent 挑中一个不滚动的祖先（scrollHeight ===
-      // clientHeight），这个判断恒为真，于是当前分区**永远**是最后一节，地址栏永远是
-      // performance（用户 2026-10-31 实测）。契约见 dsh-url-router/docs/panel-sections.md 五.1：
-      // 当前分区是"读者正在看的那一节"，不是"猜最后一节"。
-      const atBottom = scroller
-        ? scroller.scrollHeight > scroller.clientHeight + 8
-          && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 8
-        : document.documentElement.scrollHeight > window.innerHeight + 8
-          && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8;
-      if (atBottom) {
-        setRailActive(NAV_ITEMS[NAV_ITEMS.length - 1].id);
-        return;
-      }
-      const viewportTop = scroller ? scroller.getBoundingClientRect().top : 0;
-      const line = viewportTop + viewportHeight * 0.35;
-      let current = NAV_ITEMS[0].id;
-      for (const item of NAV_ITEMS) {
-        const section = typeof document === "undefined" ? null : document.getElementById(item.anchor);
-        if (section && section.getBoundingClientRect().top <= line) current = item.id;
-      }
-      setRailActive(current);
-    };
-    let frame = 0;
-    const onScroll = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        compute();
-      });
-    };
-    compute();
-    target.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      target.removeEventListener("scroll", onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [open, state.status]);
+    const job = pendingJumpRef.current;
+    if (!job || typeof document === "undefined") return;
+    pendingJumpRef.current = null;
+    const target = document.getElementById(job.anchor);
+    if (target) scrollToSection(target, "", job.align || "start");
+    if (job.focusId) {
+      const focusTarget = document.getElementById(job.focusId);
+      if (focusTarget) focusTarget.focus({ preventScroll: true });
+    }
+  }, [railActive, enginesSubTab]);
 
   const activeUiLocale = resolveUiLocale(uiLang, hostLanguage);
   const t = tt(activeUiLocale);
@@ -1668,24 +1554,21 @@ function FreeSearchCard(props) {
   const installedExtensionCount = extensionRows.filter((entry) => entry.installed).length;
   if (state.status === "loading") return react_jsx_runtime.jsx("div", { role: "status", children: t.loading });
   const ready = state.status === "ready";
-  const navLabels = {
-    engines: t.navEngines,
-    data: t.navData,
-    fallback: t.navFallback,
-    pools: t.navPools,
-    behavior: t.navBehavior,
-    fetch: t.navFetch,
-    performance: t.navPerformance,
-    prompt: t.navPrompt,
-    extensions: t.navExtensions,
+  const tabLabels = {
+    engines: t.tabEngines,
+    prompt: t.tabPrompt,
+    routing: t.tabRouting,
+    behavior: t.tabBehavior,
+    fetch: t.tabFetch,
+    extensions: t.tabExtensions,
   };
-  const goToSection = (id) => {
-    const item = NAV_ITEMS.find((entry) => entry.id === id);
-    const section = item && typeof document !== "undefined" ? document.getElementById(item.anchor) : null;
-    if (!section) return;
-    navIntentRef.current = { id, until: Date.now() + 900 };
-    setRailActive(id);
-    scrollToSection(section, id);
+  const selectTab = (id) => {
+    const tab = tabOfSection(id) || TAB_ITEMS[0].id;
+    setRailActive(tab);
+    if (typeof window !== "undefined") {
+      const scroller = findScrollParent(bodyRef.current);
+      if (scroller) scroller.scrollTop = 0;
+    }
   };
   // #102：页 1/2/3 内置英/中/俄、页 4 起自定义；当前页即注入内容。
   // 每段三页内置：页 1 英文、页 2 中文、页 3 俄语；页 4 起是用户页。
@@ -2192,7 +2075,7 @@ function FreeSearchCard(props) {
       onClick: () => setEditing(true),
       children: [
         react_jsx_runtime.jsx("span", {
-          className: "dshfs-positionChain",
+          className: "dshfs-positionChain" + (chainPosition === null ? " dshfs-positionDash" : ""),
           children: chainPosition === null ? "\u2014" : String(chainPosition),
         }, "chain"),
         react_jsx_runtime.jsx("span", { className: "dshfs-positionSep", children: "/" }, "sep"),
@@ -2510,22 +2393,30 @@ function FreeSearchCard(props) {
             className: "dshfs-body",
             ref: bodyRef,
             children: [
-              // Mobile-only section tabs. Kept in normal document flow so the page does not
-              // depend on the host header's exact height (the desktop rail remains portaled).
-              pageMode
-                ? react_jsx_runtime.jsx("nav", {
-                    className: "dshfs-mobileNav",
-                    "aria-label": t.navLabel,
-                    children: NAV_ITEMS.map((item) =>
-                      react_jsx_runtime.jsx("a", {
-                        className: "dshfs-mobileNavItem" + (railActive === item.id ? " dshfs-mobileNavItemActive" : ""),
-                        href: `#/panel/dsh-free-search/${item.id}`,
-                        onClick: () => goToSection(item.id),
-                        children: navLabels[item.id],
-                      }, item.id)
-                    ),
-                  })
-                : null,
+              // 5 个顶层横向分页 Tab（桌面与移动端共用，正常文档流不依赖宿主顶栏高度）。
+              react_jsx_runtime.jsx("nav", {
+                className: "dshfs-tabs",
+                role: "tablist",
+                "aria-label": t.navLabel,
+                children: TAB_ITEMS.map((item) =>
+                  react_jsx_runtime.jsx("button", {
+                    type: "button",
+                    role: "tab",
+                    "aria-selected": railActive === item.id,
+                    className: "dshfs-tabItem" + (railActive === item.id ? " dshfs-tabItemActive" : ""),
+                    "data-dsh-fs-section": item.id,
+                    "data-dsh-section": item.id,
+                    onClick: () => selectTab(item.id),
+                    children: tabLabels[item.id],
+                  }, item.id)
+                ),
+              }),
+              // Tab 1: 引擎与 Key（网页搜索 / 图片搜索 / 数据源）
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-tabPane" + (railActive === "engines" ? " dshfs-tabPaneActive" : ""),
+                role: "tabpanel",
+                "data-dsh-tab": "engines",
+                children: [
               react_jsx_runtime.jsxs("section", {
                 className: "dshfs-overview",
                 "aria-label": t.overviewLabel,
@@ -2562,13 +2453,8 @@ function FreeSearchCard(props) {
                     "aria-label": t.keyFailoverJump,
                     "aria-controls": "dshfs-anchor-keyfailover",
                     onClick: () => {
-                      const target = typeof document !== "undefined" ? document.getElementById("dshfs-anchor-keyfailover") : null;
-                      if (!target) return;
-                      const focusTarget = document.getElementById("dshfs-keyfailover-switch");
-                      if (focusTarget) focusTarget.focus({ preventScroll: true });
-                      navIntentRef.current = { id: "fallback", until: Date.now() + 900 };
-                      setRailActive("fallback");
-                      scrollToSection(target, "fallback", "center");
+                      pendingJumpRef.current = { anchor: "dshfs-anchor-keyfailover", align: "center", focusId: "dshfs-keyfailover-switch" };
+                      setRailActive("routing");
                     },
                     children: [
                       react_jsx_runtime.jsx("span", { className: "dshfs-statLabel", children: t.overviewFailover }),
@@ -2579,14 +2465,23 @@ function FreeSearchCard(props) {
                       react_jsx_runtime.jsx("span", { className: "dshfs-statMore", children: t.overviewJump }),
                     ],
                   }),
-                  react_jsx_runtime.jsxs("div", {
+                  react_jsx_runtime.jsxs("button", {
+                    type: "button",
                     className: "dshfs-stat",
+                    title: t.overviewCache,
+                    "aria-label": t.overviewCache,
+                    "aria-controls": "dshfs-anchor-performance",
+                    onClick: () => {
+                      pendingJumpRef.current = { anchor: "dshfs-anchor-performance", align: "center", focusId: "dshfs-cache-ttl-input" };
+                      setRailActive("fetch");
+                    },
                     children: [
                       react_jsx_runtime.jsx("span", { className: "dshfs-statLabel", children: t.overviewCache }),
                       react_jsx_runtime.jsx("strong", {
                         className: "dshfs-statValue",
                         children: Number(cacheTtl) > 0 ? `${Number(cacheTtl)} ${t.overviewMinutes}` : t.keyFailoverStateOff,
                       }),
+                      react_jsx_runtime.jsx("span", { className: "dshfs-statMore", children: t.overviewJump }),
                     ],
                   }),
                 ],
@@ -2609,33 +2504,29 @@ function FreeSearchCard(props) {
                   }),
                 ],
               }),
-              // 目录走 portal 挂到 document.body：卡片的 backdrop-filter / 动画 transform
-              // 会成为 fixed 的包含块，留在卡片里就永远贴不到页面右侧的留白。
-              typeof document === "undefined"
-                ? null
-                : react_dom.createPortal(
-                    react_jsx_runtime.jsx("nav", {
-                      className: "dshfs-rail",
-                      ref: railRef,
-                      "aria-label": t.navLabel,
-                      children: NAV_ITEMS.map((item) =>
-                        // 分区链接挂在独立页自己的 #/panel/dsh-free-search/<id> 下，
-                        // 不再指到 #/panel/plugins/... 的插件行页。
-                        react_jsx_runtime.jsx("a", {
-                          className: "dshfs-railItem" + (railActive === item.id ? " dshfs-railItemActive" : ""),
-                          href: `#/panel/dsh-free-search/${item.id}`,
-                          "data-dsh-fs-section": item.id,
-                          "data-dsh-section": item.id,
-                          onClick: () => goToSection(item.id),
-                          children: [
-                            react_jsx_runtime.jsx("span", { className: "dshfs-railDot" }, "dot"),
-                            react_jsx_runtime.jsx("span", { children: navLabels[item.id] }, "label"),
-                          ],
-                        }, item.id)
-                      ),
-                    }),
-                    document.body
-                  ),
+              // 二级切换：网页搜索 / 图片搜索 / 数据源
+              react_jsx_runtime.jsx("div", {
+                className: "dshfs-subtabs",
+                role: "tablist",
+                "aria-label": t.tabEngines,
+                children: [
+                  ["web", t.subWeb],
+                  ["image", t.subImage],
+                  ["data", t.subData],
+                ].map(([subId, label]) =>
+                  react_jsx_runtime.jsx("button", {
+                    type: "button",
+                    role: "tab",
+                    "aria-selected": enginesSubTab === subId,
+                    className: "dshfs-subtabItem" + (enginesSubTab === subId ? " dshfs-subtabItemActive" : ""),
+                    onClick: () => setEnginesSubTab(subId),
+                    children: label,
+                  }, subId)
+                ),
+              }),
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-subPane" + (enginesSubTab === "web" ? " dshfs-subPaneActive" : ""),
+                children: [
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
                 id: "dshfs-anchor-engines",
@@ -2684,9 +2575,35 @@ react_jsx_runtime.jsxs("div", {
                   renderEngineWhitelist(),
                 ],
               }),
+                ],
+              }),
+              react_jsx_runtime.jsx("div", {
+                className: "dshfs-subPane" + (enginesSubTab === "image" ? " dshfs-subPaneActive" : ""),
+                children: renderImageSearchSection({
+                  t,
+                  saucenaoKey,
+                  setSaucenaoKey,
+                  googleVisionKey,
+                  setGoogleVisionKey,
+                  credConfigured,
+                  keysConfigured,
+                  deepseekConfigured: !!(credConfigured.deepseek || keysConfigured.deepseek || deepseekToolsKey.trim() || deepseekKey.trim()),
+                  serpapiConfigured: !!(credConfigured.serpapi || keysConfigured.serpapi || serpapiKey.trim()),
+                  ready,
+                  saving,
+                  markDirty: () => {
+                    setDirty(true);
+                    setFailed(false);
+                    setSaveError("");
+                  },
+                  onOpenRouting: () => selectTab("routing"),
+                }),
+              }),
+              react_jsx_runtime.jsx("div", {
+                className: "dshfs-subPane" + (enginesSubTab === "data" ? " dshfs-subPaneActive" : ""),
+                children:
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
-                "data-dsh-sep": "above",
                 id: "dshfs-anchor-data",
                 "data-dsh-section": "data",
                 children: [
@@ -2743,9 +2660,17 @@ react_jsx_runtime.jsxs("div", {
                   }, "domain-inputs"),
                 ],
               }),
+              }),
+                ],
+              }),
+              // Tab 3: 路由（回退优先级 / Key 故障切换 / 语言池）
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-tabPane" + (railActive === "routing" ? " dshfs-tabPaneActive" : ""),
+                role: "tabpanel",
+                "data-dsh-tab": "routing",
+                children: [
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
-                "data-dsh-sep": "above",
                 id: "dshfs-anchor-fallback",
                 "data-dsh-section": "fallback",
                 children: [
@@ -2950,9 +2875,16 @@ react_jsx_runtime.jsxs("div", {
           provider !== "auto" && provider !== "multi" && (zhPool.join(",") !== DEFAULT_ZH_POOL.join(",") || enPool.join(",") !== DEFAULT_EN_POOL.join(","))
             ? react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.languagePoolInactive })
             : null,
+                ],
+              }),
+              // Tab 4: 行为（域名黑名单 / 安全搜索 / Bing 市场 / 全局开关 / 访问策略 / 会话规则）
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-tabPane" + (railActive === "behavior" ? " dshfs-tabPaneActive" : ""),
+                role: "tabpanel",
+                "data-dsh-tab": "behavior",
+                children: [
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
-                "data-dsh-sep": "above",
                 id: "dshfs-anchor-behavior",
                 "data-dsh-section": "behavior",
                 children: [
@@ -3391,9 +3323,16 @@ react_jsx_runtime.jsxs("div", {
                   ],
                 }),
               }),
+                ],
+              }),
+              // Tab 4: 抓取与性能
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-tabPane" + (railActive === "fetch" ? " dshfs-tabPaneActive" : ""),
+                role: "tabpanel",
+                "data-dsh-tab": "fetch",
+                children: [
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
-                "data-dsh-sep": "above",
                 id: "dshfs-anchor-fetch",
                 "data-dsh-section": "fetch",
                 children: [
@@ -3917,6 +3856,7 @@ react_jsx_runtime.jsxs("div", {
                     children: react_jsx_runtime.jsx(HintCard, { text: t.cacheTtlHint, children: t.cacheTtl }),
                   }),
                   react_jsx_runtime.jsx("input", {
+                    id: "dshfs-cache-ttl-input",
                     className: "dshfs-input dshfs-ttl",
                     type: "number",
                     min: 0,
@@ -4089,9 +4029,16 @@ react_jsx_runtime.jsxs("div", {
                   }, "maxResults"),
                 ],
               }),
+                ],
+              }),
+              // Tab 2: 工具与提示词
+              react_jsx_runtime.jsx("div", {
+                className: "dshfs-tabPane" + (railActive === "prompt" ? " dshfs-tabPaneActive" : ""),
+                role: "tabpanel",
+                "data-dsh-tab": "prompt",
+                children:
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
-                "data-dsh-sep": "above",
                 id: "dshfs-anchor-prompt",
                 "data-dsh-section": "prompt",
                 children: [
@@ -4105,10 +4052,16 @@ react_jsx_runtime.jsxs("div", {
                   renderPlaceholderSegment(),
                 ],
               }),
-              // 扩展包：最底下一个分区。装/勾都在这里，默认不勾。
+              }),
+              // Tab 5: 扩展与诊断
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-tabPane" + (railActive === "extensions" ? " dshfs-tabPaneActive" : ""),
+                role: "tabpanel",
+                "data-dsh-tab": "extensions",
+                children: [
+              // 扩展包：装/勾都在这里，默认不勾。
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
-                "data-dsh-sep": "above",
                 id: "dshfs-anchor-extensions",
                 "data-dsh-section": "extensions",
                 children: [
@@ -4323,45 +4276,55 @@ react_jsx_runtime.jsxs("div", {
                     : null,
                 ],
               }),
+              // 诊断与维护卡片：从底部保存栏挪入 Tab 5，减少保存栏拥挤。
               react_jsx_runtime.jsxs("div", {
-                className: "dshfs-resultRow",
+                className: "dshfs-field dshfs-diagCard",
+                "data-dsh-sep": "above",
+                id: "dshfs-anchor-diagnostics",
+                "data-dsh-section": "diagnostics",
                 children: [
-                  failed
-                    ? react_jsx_runtime.jsx("span", {
-                        className: "dshfs-failed",
-                        children: saveError ? t.saveFailedDetail(saveError) : t.saveFailed,
-                      })
-                    : null,
-                  testResult
-                    ? react_jsx_runtime.jsx("span", {
-                        className: testResult.ok ? "dshfs-testOk" : "dshfs-failed",
-                        children: testResult.ok
-                          ? t.testOk(testResult)
-                          : t.testFail(testResult.error),
-                      })
-                    : null,
-                  doctorText
-                    ? react_jsx_runtime.jsx("pre", { className: "dshfs-doctor", children: doctorText })
-                    : null,
-                ],
-              }),
-              !ready
-                ? react_jsx_runtime.jsx("p", {
-                    className: "dshfs-hint",
-                    children:
-                      t.bridgeUnavailable(String(state.reason || "unknown")) +
-                      " · " +
-                      (typeof document === "undefined" ? "" : String(document.baseURI)),
-                  })
-                : null,
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-footer",
-                ref: footerRef,
-                children: [
+                  react_jsx_runtime.jsx("div", {
+                    className: "dshfs-label",
+                    children: react_jsx_runtime.jsx(HintCard, { text: t.diagnosticsHint, children: t.diagnosticsTitle }),
+                  }),
                   react_jsx_runtime.jsxs("div", {
-                    className: "dshfs-footerLeft",
+                    className: "dshfs-diagActions",
                     children: [
-                      react_jsx_runtime.jsx("span", { className: "dshfs-version", children: "v" + PLUGIN_VERSION }),
+                      react_jsx_runtime.jsx("button", {
+                        className: "dshfs-btn",
+                        type: "button",
+                        onClick: runDoctor,
+                        disabled: doctorRunning || !ready,
+                        title: t.diagnoseHint,
+                        children: doctorRunning ? t.diagnosing : t.diagnose,
+                      }),
+                      react_jsx_runtime.jsx("button", {
+                        className: "dshfs-btn",
+                        type: "button",
+                        onClick: exportDiagnostics,
+                        disabled: exportingDiagnostics || !ready,
+                        title: t.exportDiagnoseHint,
+                        children: exportingDiagnostics ? t.exportingDiagnose : t.exportDiagnose,
+                      }),
+                      react_jsx_runtime.jsx("button", {
+                        className: "dshfs-btn",
+                        type: "button",
+                        onClick: runTest,
+                        disabled: testing || saving || !ready,
+                        children: testing ? t.testing : t.testEngine,
+                      }),
+                      react_jsx_runtime.jsx("button", {
+                        className: "dshfs-btn",
+                        type: "button",
+                        onClick: () => {
+                          setProvider(effectiveDefault);
+                          setDirty(true);
+                          setFailed(false);
+                          setSaveError("");
+                        },
+                        disabled: saving || !ready || provider === "bing" || engineDisabled("bing"),
+                        children: t.resetDefault,
+                      }),
                       updateInfo && updateInfo.ok && updateInfo.hasUpdate && !updateInfo.installable
                         ? react_jsx_runtime.jsxs("a", {
                             className: "dshfs-updatePill",
@@ -4419,119 +4382,129 @@ react_jsx_runtime.jsxs("div", {
                                     : t.checkUpdate,
                             ],
                           }),
-                      updateInfo && updateInfo.ok
-                        ? updateInfo.upgraded
-                          ? react_jsx_runtime.jsxs(react_jsx_runtime.Fragment, {
-                              children: [
-                                react_jsx_runtime.jsx("span", {
+                    ],
+                  }),
+                  react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.diagnosticsActionsHint }),
+                  updateInfo && updateInfo.ok
+                    ? updateInfo.upgraded
+                      ? react_jsx_runtime.jsxs("div", {
+                          className: "dshfs-diagStatus",
+                          children: [
+                            react_jsx_runtime.jsx("span", {
+                              className: "dshfs-updateOk",
+                              children: t.upgradeDone(updateInfo.installed ?? updateInfo.latest),
+                            }),
+                            updateInfo.extensions && updateInfo.extensions.installed && updateInfo.extensions.installed.length > 0
+                              ? react_jsx_runtime.jsx("span", {
                                   className: "dshfs-updateOk",
-                                  children: t.upgradeDone(updateInfo.installed ?? updateInfo.latest),
-                                }),
-                                updateInfo.extensions && updateInfo.extensions.installed && updateInfo.extensions.installed.length > 0
-                                  ? react_jsx_runtime.jsx("span", {
-                                      className: "dshfs-updateOk",
-                                      children: t.upgradeExtensionsInstalled(updateInfo.extensions.installed.join(", ")),
-                                    })
-                                  : null,
-                                updateInfo.extensions && updateInfo.extensions.failed && updateInfo.extensions.failed.length > 0
-                                  ? react_jsx_runtime.jsx("span", {
-                                      className: "dshfs-warn",
-                                      children: t.upgradeExtensionsFailed(
-                                        updateInfo.extensions.failed.map((item) => item.packageName ?? item.engine).join(", ")
-                                      ),
-                                    })
-                                  : null,
-                              ],
-                            })
-                          : updateInfo.hasUpdate
-                            ? updateInfo.installable
-                              ? null
-                              : react_jsx_runtime.jsx("span", {
-                                  className: "dshfs-version",
-                                  children: t.upgradeLinkMode,
+                                  children: t.upgradeExtensionsInstalled(updateInfo.extensions.installed.join(", ")),
                                 })
-                            : react_jsx_runtime.jsx("span", {
-                                className: "dshfs-updateOk",
-                                children: t.updateLatest(updateInfo.current),
-                              })
-                        : updateInfo && !updateInfo.ok
-                          ? react_jsx_runtime.jsx("span", {
-                              className: updateInfo.blocked ? "dshfs-warn" : "dshfs-failed",
-                              children: updateInfo.upgradeFailed
-                                ? (updateInfo.blocked ? updateInfo.upgradeFailed : t.upgradeFailed(updateInfo.upgradeFailed))
-                                : t.updateCheckFailed,
+                              : null,
+                            updateInfo.extensions && updateInfo.extensions.failed && updateInfo.extensions.failed.length > 0
+                              ? react_jsx_runtime.jsx("span", {
+                                  className: "dshfs-warn",
+                                  children: t.upgradeExtensionsFailed(
+                                    updateInfo.extensions.failed.map((item) => item.packageName ?? item.engine).join(", ")
+                                  ),
+                                })
+                              : null,
+                          ],
+                        })
+                      : updateInfo.hasUpdate
+                        ? updateInfo.installable
+                          ? null
+                          : react_jsx_runtime.jsx("span", {
+                              className: "dshfs-version",
+                              children: t.upgradeLinkMode,
                             })
-                          : null,
-
+                        : react_jsx_runtime.jsx("span", {
+                            className: "dshfs-updateOk",
+                            children: t.updateLatest(updateInfo.current),
+                          })
+                    : updateInfo && !updateInfo.ok
+                      ? react_jsx_runtime.jsx("span", {
+                          className: updateInfo.blocked ? "dshfs-warn" : "dshfs-failed",
+                          children: updateInfo.upgradeFailed
+                            ? (updateInfo.blocked ? updateInfo.upgradeFailed : t.upgradeFailed(updateInfo.upgradeFailed))
+                            : t.updateCheckFailed,
+                        })
+                      : null,
+                  testResult
+                    ? react_jsx_runtime.jsx("span", {
+                        className: testResult.ok ? "dshfs-testOk" : "dshfs-failed",
+                        children: testResult.ok
+                          ? t.testOk(testResult)
+                          : t.testFail(testResult.error),
+                      })
+                    : null,
+                  doctorText
+                    ? react_jsx_runtime.jsx("pre", { className: "dshfs-doctor", children: doctorText })
+                    : null,
+                ],
+              }),
+                ],
+              }),
+              failed
+                ? react_jsx_runtime.jsx("div", {
+                    className: "dshfs-resultRow",
+                    children: react_jsx_runtime.jsx("span", {
+                      className: "dshfs-failed",
+                      children: saveError ? t.saveFailedDetail(saveError) : t.saveFailed,
+                    }),
+                  })
+                : null,
+              !ready
+                ? react_jsx_runtime.jsx("p", {
+                    className: "dshfs-hint",
+                    children:
+                      t.bridgeUnavailable(String(state.reason || "unknown")) +
+                      " · " +
+                      (typeof document === "undefined" ? "" : String(document.baseURI)),
+                  })
+                : null,
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-footer",
+                ref: footerRef,
+                children: [
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-footerLeft",
+                    children: [
+                      react_jsx_runtime.jsx("span", { className: "dshfs-version", children: "v" + PLUGIN_VERSION }),
+                      dirty ? react_jsx_runtime.jsx("span", { className: "dshfs-pending", children: t.unsaved }) : null,
                     ],
                   }),
                   react_jsx_runtime.jsxs("div", {
                     className: "dshfs-footerRight",
                     children: [
-                  react_jsx_runtime.jsx("button", {
-                    className: "dshfs-btn",
-                    type: "button",
-                    onClick: runDoctor,
-                    disabled: doctorRunning || !ready,
-                    title: t.diagnoseHint,
-                    children: doctorRunning ? t.diagnosing : t.diagnose,
+                      react_jsx_runtime.jsx("button", {
+                        className: "dshfs-btn dshfs-discard",
+                        type: "button",
+                        onClick: discard,
+                        disabled: saving || !dirty,
+                        children: t.discard,
+                      }),
+                      react_jsx_runtime.jsx("button", {
+                        className: "dshfs-btn dshfs-save",
+                        type: "button",
+                        onClick: save,
+                        disabled: saving || !dirty || !ready,
+                        children: saving ? t.saving : t.save,
+                      }),
+                    ],
                   }),
-                  react_jsx_runtime.jsx("button", {
-                    className: "dshfs-btn",
-                    type: "button",
-                    onClick: exportDiagnostics,
-                    disabled: exportingDiagnostics || !ready,
-                    title: t.exportDiagnoseHint,
-                    children: exportingDiagnostics ? t.exportingDiagnose : t.exportDiagnose,
+                  react_jsx_runtime.jsxs("a", {
+                    className: "dshfs-star",
+                    href: PLUGIN_REPO_URL,
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                    children: [
+                      react_jsx_runtime.jsx("span", { className: "dshfs-starIcon", children: "⭐" }),
+                      react_jsx_runtime.jsx("span", { children: t.starPrompt }),
+                      react_jsx_runtime.jsx("span", { className: "dshfs-starCta", children: t.starCta }),
+                    ],
                   }),
-                  react_jsx_runtime.jsx("button", {
-                    className: "dshfs-btn",
-                    type: "button",
-                    onClick: runTest,
-                    disabled: testing || saving || !ready,
-                    children: testing ? t.testing : t.testEngine,
-                  }),
-                  react_jsx_runtime.jsx("button", {
-                    className: "dshfs-btn",
-                    type: "button",
-                    onClick: () => {
-                      setProvider(effectiveDefault);
-                      setDirty(true);
-                      setFailed(false);
-                      setSaveError("");
-                    },
-                    disabled: saving || !ready || provider === "bing" || engineDisabled("bing"),
-                    children: t.resetDefault,
-                  }),
-                  react_jsx_runtime.jsx("button", {
-                    className: "dshfs-btn dshfs-discard",
-                    type: "button",
-                    onClick: discard,
-                    disabled: saving || !dirty,
-                    children: t.discard,
-                  }),
-                  react_jsx_runtime.jsx("button", {
-                    className: "dshfs-btn dshfs-save",
-                    type: "button",
-                    onClick: save,
-                    disabled: saving || !dirty || !ready,
-                    children: saving ? t.saving : t.save,
-}),
                 ],
               }),
-              react_jsx_runtime.jsxs("a", {
-                className: "dshfs-star",
-                href: PLUGIN_REPO_URL,
-                target: "_blank",
-                rel: "noopener noreferrer",
-                children: [
-                  react_jsx_runtime.jsx("span", { className: "dshfs-starIcon", children: "⭐" }),
-                  react_jsx_runtime.jsx("span", { children: t.starPrompt }),
-                  react_jsx_runtime.jsx("span", { className: "dshfs-starCta", children: t.starCta }),
-                ],
-              }),
-              ],
-            }),
           ],
         })
       : null,

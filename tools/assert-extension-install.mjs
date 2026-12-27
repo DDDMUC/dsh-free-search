@@ -347,11 +347,14 @@ setTimeout(() => {}, 60000);
 });
 
 // ------------------------------------------------------------------ 客户端
-await check("the extensions section is the last nav entry and the last section", async () => {
-  const nav = [...client.matchAll(/\{ id: "([a-z]+)", anchor: "dshfs-anchor-([a-z]+)" \}/g)].map((m) => m[1]);
-  assert.equal(nav[nav.length - 1], "extensions", `nav order: ${nav.join(",")}`);
+await check("the extensions section lives in the last top-level tab", async () => {
+  const start = client.indexOf("const TAB_ITEMS = [");
+  const block = client.slice(start, client.indexOf("];", start) + 2);
+  const tabs = [...block.matchAll(/id: "([a-z]+)"/g)].map((m) => m[1]);
+  assert.equal(tabs[tabs.length - 1], "extensions", `tab order: ${tabs.join(",")}`);
   const sections = [...client.matchAll(/"data-dsh-section": "([a-z]+)"/g)].map((m) => m[1]);
-  assert.equal(sections[sections.length - 1], "extensions");
+  assert.equal(sections[sections.length - 1], "diagnostics");
+  assert.equal(sections[sections.length - 2], "extensions");
 });
 
 await check("the client never builds a package name of its own", async () => {

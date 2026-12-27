@@ -698,6 +698,8 @@ const KEY_REF_MAP = {
   semanticScholarApiKey: "SEMANTIC_SCHOLAR_API_KEY",
   deepseekApiKey: "DEEPSEEK_API_KEY",
   deepseekToolsApiKey: "DEEPSEEK_TOOLS_API_KEY",
+  saucenaoApiKey: "SAUCENAO_API_KEY",
+  googleVisionApiKey: "GOOGLE_VISION_API_KEY",
   deepseekFetchApiKey: "DEEPSEEK_FETCH_API_KEY",
   // 设置页写入的凭据槽位保持旧名，已保存的 key 不受影响；读取时 YDC_API_KEY 优先（见 resolveYoucomApiKey）
   youcomApiKey: "YOUCOM_API_KEY",

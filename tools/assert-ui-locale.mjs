@@ -224,7 +224,7 @@ const noCjk = (labels) => {
   for (const label of labels) assert.doesNotMatch(label, /\p{Script=Han}/u, label);
 };
 
-await check("rail children render without missing-key warnings across live locale changes", async () => {
+await check("top tabs render without missing-key warnings across live locale changes", async () => {
   const errors = [];
   const originalError = console.error;
   let rendered;
@@ -232,18 +232,18 @@ await check("rail children render without missing-key warnings across live local
   try {
     const f = fixture();
     rendered = await render(f);
-    const links = () => rendered.card.root.findAllByType("a").filter((node) => node.props.className?.split(/\s+/).includes("dshfs-railItem"));
-    const before = links().map((node) => node.props.href);
-    assert.equal(before.length, 9, "the warning check must render the complete rail");
+    const tabs = () => rendered.card.root.findAllByType("button").filter((node) => node.props.className?.split(/\s+/).includes("dshfs-tabItem"));
+    const before = tabs().map((node) => node.props["data-dsh-section"]);
+    assert.deepEqual(before, ["engines", "prompt", "routing", "behavior", "fetch", "extensions"], "the warning check must render all 6 top-level tabs");
     assert.equal(
-      links().every((node) => nodeText(node).trim() !== ""),
+      tabs().every((node) => nodeText(node).trim() !== ""),
       true,
-      "every rail entry needs a visible label",
+      "every tab entry needs a visible label",
     );
     await act(async () => f.switchLocale("zh-CN"));
-    assert.deepEqual(links().map((node) => node.props.href), before, "locale changes preserve navigation identities");
+    assert.deepEqual(tabs().map((node) => node.props["data-dsh-section"]), before, "locale changes preserve navigation identities");
     await act(async () => f.switchLocale("en"));
-    assert.deepEqual(errors, [], "React must render the rail without warnings");
+    assert.deepEqual(errors, [], "React must render the tabs without warnings");
   } finally {
     try { if (rendered) await rendered.close(); }
     finally { console.error = originalError; }

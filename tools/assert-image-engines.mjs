@@ -9,6 +9,10 @@ const root = new URL("..", import.meta.url);
 const search = await import(new URL("lib/image_search.js", root));
 const baidu = await import(new URL("lib/baidu_shitu.js", root));
 const tracemoe = await import(new URL("lib/tracemoe.js", root));
+const saucenao = await import(new URL("lib/saucenao.js", root));
+const iqdb = await import(new URL("lib/iqdb.js", root));
+const googleVision = await import(new URL("lib/google_vision.js", root));
+const googleLens = await import(new URL("lib/google_lens.js", root));
 const { createMcpHandler } = await import(new URL("lib/mcp_server.js", root));
 const { toolCopy } = await import(new URL("lib/prompt_i18n.js", root));
 
@@ -44,11 +48,28 @@ function stubFetch(routes) {
       if (route.match(u, init)) {
         const out = typeof route.reply === "function" ? route.reply(u, init) : route.reply;
         const status = out.status ?? 200;
+        const headers = new Headers(out.headers ?? {});
+        const rawBody = out.body;
         return {
           ok: status >= 200 && status < 300,
           status,
-          text: async () => (typeof out.body === "string" ? out.body : JSON.stringify(out.body ?? "")),
-          json: async () => (typeof out.body === "string" ? JSON.parse(out.body) : out.body),
+          headers,
+          text: async () =>
+            Buffer.isBuffer(rawBody)
+              ? rawBody.toString("utf8")
+              : typeof rawBody === "string"
+                ? rawBody
+                : JSON.stringify(rawBody ?? ""),
+          json: async () =>
+            typeof rawBody === "string" ? JSON.parse(rawBody) : rawBody,
+          arrayBuffer: async () => {
+            const buf = Buffer.isBuffer(rawBody)
+              ? rawBody
+              : rawBody instanceof Uint8Array
+                ? Buffer.from(rawBody)
+                : Buffer.from(typeof rawBody === "string" ? rawBody : JSON.stringify(rawBody ?? ""));
+            return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+          },
         };
       }
     }
@@ -129,11 +150,23 @@ const TRACEMOE_PAYLOAD = {
   ],
 };
 
-await check("image engine registry: DeepSeek keyed, Baidu keyless fallback, trace.moe explicit-only", () => {
-  assert.deepEqual([...search.IMAGE_ENGINE_IDS], ["deepseek-image", "baidu-shitu", "tracemoe"]);
+await check("image engine registry: DeepSeek, Vision, Lens & SauceNAO keyed, IQDB & Baidu keyless, trace.moe explicit-only", () => {
+  assert.deepEqual([...search.IMAGE_ENGINE_IDS], ["deepseek-image", "google-vision", "google-lens", "saucenao", "iqdb", "baidu-shitu", "tracemoe"]);
   const deepseek = search.imageEngineMeta("deepseek-image");
   assert.equal(deepseek.keyless, false);
   assert.equal(deepseek.region, true);
+  assert.equal(search.imageEngineMeta("google-vision").keyless, false);
+  assert.equal(search.imageEngineMeta("google-lens").keyless, false);
+  const sn = search.imageEngineMeta("saucenao");
+  assert.equal(sn.keyless, false);
+  assert.equal(sn.explicitOnly, false);
+  assert.equal(sn.imageToImage, true);
+  assert.equal(sn.textToImage, false);
+  const iq = search.imageEngineMeta("iqdb");
+  assert.equal(iq.keyless, true);
+  assert.equal(iq.explicitOnly, false);
+  assert.equal(iq.imageToImage, true);
+  assert.equal(iq.textToImage, false);
   const baiduMeta = search.imageEngineMeta("baidu-shitu");
   assert.equal(baiduMeta.keyless, true);
   assert.equal(baiduMeta.explicitOnly, false);
@@ -145,10 +178,16 @@ await check("image engine registry: DeepSeek keyed, Baidu keyless fallback, trac
   assert.equal(tm.textToImage, false);
   assert.equal(search.normalizeImageEngine(""), "auto");
   assert.equal(search.normalizeImageEngine("AUTO"), "auto");
+  assert.equal(search.normalizeImageEngine("vision"), "google-vision");
+  assert.equal(search.normalizeImageEngine("cloud-vision"), "google-vision");
+  assert.equal(search.normalizeImageEngine("lens"), "google-lens");
+  assert.equal(search.normalizeImageEngine("serpapi-lens"), "google-lens");
+  assert.equal(search.normalizeImageEngine("sauce-nao"), "saucenao");
+  assert.equal(search.normalizeImageEngine("iqdb.org"), "iqdb");
   assert.equal(search.normalizeImageEngine("baidu"), "baidu-shitu");
   assert.equal(search.normalizeImageEngine("trace.moe"), "tracemoe");
   assert.equal(search.normalizeImageEngine("deepseek"), "deepseek-image");
-  assert.throws(() => search.normalizeImageEngine("google-lens"), /unknown image search engine/);
+  assert.throws(() => search.normalizeImageEngine("bing-visual"), /unknown image search engine/);
 });
 
 await check("Baidu cardData parser handles the trailing script and escaped strings", () => {
@@ -458,9 +497,477 @@ await check("explicit tracemoe works keyless, and auto never selects it", async 
   }
 });
 
+// ---- SauceNAO & IQDB fixtures & checks -------------------------------------
+const SAUCENAO_PAYLOAD = (headerOverrides = {}) => ({
+  header: {
+    status: 0,
+    short_limit: "4",
+    short_remaining: 3,
+    long_limit: "100",
+    long_remaining: 99,
+    ...headerOverrides,
+  },
+  results: [
+    {
+      header: {
+        similarity: "92.45",
+        thumbnail: "https://img1.saucenao.com/res/pixiv/123.jpg",
+        index_name: "Index #5: Pixiv Images",
+      },
+      data: {
+        ext_urls: ["https://www.pixiv.net/member_illust.php?mode=medium&illust_id=123456", "https://danbooru.donmai.us/posts/999"],
+        title: "Starlight",
+        pixiv_id: 123456,
+        member_name: "ArtistA",
+      },
+    },
+    {
+      header: { similarity: "81.00", thumbnail: "https://img1.saucenao.com/res/pixiv/456.jpg" },
+      data: { pixiv_id: 456789, eng_name: "NoExtUrl", member_name: "ArtistB" },
+    },
+    {
+      // duplicate URL of first hit
+      header: { similarity: "50.00" },
+      data: { ext_urls: ["https://www.pixiv.net/member_illust.php?mode=medium&illust_id=123456"], title: "Dup" },
+    },
+  ],
+});
+
+const IQDB_HTML = `
+<html><body>
+<div id="pages">
+  <div><table><tr><th>Your image</th></tr><tr><td class="image"><img src="/user/tmp.jpg" alt="query"/></td></tr></table></div>
+  <div><table>
+    <tr><th>Best match</th></tr>
+    <tr><td class="image"><a href="//danbooru.donmai.us/posts/111"><img src="/danbooru/a.jpg" alt="Rating: Safe"/></a></td></tr>
+    <tr><td><span class="el">Danbooru</span></td></tr>
+    <tr><td>1200×1600 [Safe]</td></tr>
+    <tr><td>94% similarity</td></tr>
+  </table></div>
+  <div><table>
+    <tr><th>Additional match</th></tr>
+    <tr><td class="image"><a href="https://yande.re/post/show/222"><img src="//yande.re/thumb/222.jpg" alt="Night Sky"/></a></td></tr>
+    <tr><td><span class="el">yande.re</span></td></tr>
+    <tr><td>1920x1080 [Questionable]</td></tr>
+    <tr><td>78% similarity</td></tr>
+  </table></div>
+  <div><table><tr><th>No relevant matches</th></tr></table></div>
+</div>
+</body></html>`;
+
+const webpBuffer = () => {
+  const b = Buffer.alloc(32);
+  b.write("RIFF", 0, "ascii");
+  b.writeUInt32LE(24, 4);
+  b.write("WEBP", 8, "ascii");
+  b.write("VP8 ", 12, "ascii");
+  return b;
+};
+
+await check("SauceNAO mapping, URL GET, local PNG multipart POST, and quota cooldowns", async () => {
+  saucenao.resetSaucenaoCooldown();
+  const mapped = saucenao.mapSaucenaoResults(SAUCENAO_PAYLOAD(), 10);
+  assert.equal(mapped.length, 2, "duplicate URLs are collapsed");
+  assert.equal(mapped[0].url, "https://www.pixiv.net/member_illust.php?mode=medium&illust_id=123456");
+  assert.equal(mapped[0].title, "Starlight");
+  assert.equal(mapped[0].score, 0.9245);
+  assert.match(mapped[0].snippet, /similarity 92\.5% · by ArtistA · mirrors: https:\/\/danbooru\.donmai\.us\/posts\/999/);
+  assert.equal(mapped[1].url, "https://www.pixiv.net/artworks/456789", "falls back to pixiv_id");
+  assert.equal(mapped[1].title, "NoExtUrl");
+
+  await assert.rejects(saucenao.searchSaucenao(pngFile, { apiKey: "" }), (err) => err.class === "auth" && /SAUCENAO_API_KEY/.test(err.message));
+
+  let calls = stubFetch([{ match: (u) => u.startsWith("https://saucenao.com/search.php"), reply: { body: SAUCENAO_PAYLOAD() } }]);
+  try {
+    const byUrl = await saucenao.searchSaucenao("https://img.example/art.png", { apiKey: "sn-key", count: 5 });
+    assert.equal(byUrl.provider, "saucenao");
+    assert.equal(byUrl.sources.length, 2);
+    assert.match(byUrl.content, /short 3\/4, daily 99\/100/);
+    assert.equal(calls[0].init.method, undefined, "URL mode uses GET");
+    const u = new URL(calls[0].url);
+    assert.equal(u.searchParams.get("output_type"), "2");
+    assert.equal(u.searchParams.get("numres"), "5");
+    assert.equal(u.searchParams.get("api_key"), "sn-key");
+    assert.equal(u.searchParams.get("url"), "https://img.example/art.png");
+  } finally {
+    restoreFetch();
+  }
+
+  calls = stubFetch([{ match: (u) => u.startsWith("https://saucenao.com/search.php"), reply: { body: SAUCENAO_PAYLOAD({ short_remaining: 0 }) } }]);
+  try {
+    await saucenao.searchSaucenao(pngFile, { apiKey: "sn-key", count: 3 });
+    assert.equal(calls[0].init.method, "POST");
+    assert.match(calls[0].init.headers["content-type"], /^multipart\/form-data; boundary=----dshfs/);
+    const bodyText = Buffer.from(calls[0].init.body).toString("latin1");
+    assert.match(bodyText, /name="file"; filename="image\.png"/);
+    assert.match(bodyText, /name="api_key"\r\n\r\nsn-key/);
+    assert.equal(saucenao.isSaucenaoCoolingDown(), true, "short_remaining=0 triggers burst cooldown");
+    assert.ok(saucenao.saucenaoCooldownRemainingMs() > 0 && saucenao.saucenaoCooldownRemainingMs() <= 30_000);
+    await assert.rejects(saucenao.searchSaucenao(pngFile, { apiKey: "sn-key" }), (err) => err.class === "quota" && /cooling down/.test(err.message));
+  } finally {
+    restoreFetch();
+    saucenao.resetSaucenaoCooldown();
+  }
+
+  saucenao.updateSaucenaoQuota({ short_remaining: 2, long_remaining: 0 }, 1000);
+  assert.equal(saucenao.isSaucenaoCoolingDown(1000 + 60_000), true, "long_remaining=0 triggers 1h cooldown");
+  assert.equal(saucenao.isSaucenaoCoolingDown(1000 + 3600_001), false);
+  saucenao.resetSaucenaoCooldown();
+
+  for (const [status, cls] of [[403, "auth"], [429, "quota"]]) {
+    stubFetch([{ match: (u) => u.startsWith("https://saucenao.com/search.php"), reply: { status, body: "err" } }]);
+    try {
+      await assert.rejects(saucenao.searchSaucenao(pngFile, { apiKey: "bad" }), (err) => err.class === cls);
+      if (status === 429) assert.equal(saucenao.isSaucenaoCoolingDown(), true);
+    } finally {
+      restoreFetch();
+      saucenao.resetSaucenaoCooldown();
+    }
+  }
+});
+
+await check("IQDB HTML parsing, image validation, URL-to-bytes multipart upload, and bot-wall detection", async () => {
+  const parsed = iqdb.parseIqdbResults(IQDB_HTML, 10);
+  assert.equal(parsed.length, 2, "skips Your image and No relevant matches");
+  assert.equal(parsed[0].url, "https://danbooru.donmai.us/posts/111", "normalizes protocol-relative URL");
+  assert.equal(parsed[0].thumbnailUrl, "https://iqdb.org/danbooru/a.jpg", "normalizes root-relative thumbnail");
+  assert.equal(parsed[0].site, "Danbooru");
+  assert.equal(parsed[0].score, 0.94);
+  assert.match(parsed[0].snippet, /Best match · similarity 94% · 1200×1600 · Safe · Danbooru/);
+  assert.equal(parsed[1].url, "https://yande.re/post/show/222");
+  assert.equal(parsed[1].title, "Night Sky");
+  assert.equal(parsed[1].score, 0.78);
+
+  const webpFile = path.join(tmp, "bad.webp");
+  fs.writeFileSync(webpFile, webpBuffer());
+  const hugeSideFile = path.join(tmp, "huge-side.png");
+  fs.writeFileSync(hugeSideFile, png(8000, 100));
+  const hugeByteFile = path.join(tmp, "huge-bytes.png");
+  fs.writeFileSync(hugeByteFile, Buffer.concat([png(16, 16), Buffer.alloc(iqdb.IQDB_MAX_BYTES)]));
+
+  await assert.rejects(iqdb.searchIqdb(webpFile), (err) => err.class === "invalid-response" && /JPEG, PNG, or GIF/.test(err.message));
+  await assert.rejects(iqdb.searchIqdb(hugeSideFile), (err) => err.class === "invalid-response" && /7500x7500/.test(err.message));
+  await assert.rejects(iqdb.searchIqdb(hugeByteFile), (err) => err.class === "invalid-response" && /8,192 KB/.test(err.message));
+
+  // Public IP literal avoids real DNS lookup in offline tests.
+  const calls = stubFetch([
+    { match: (u) => u === "https://93.184.216.34/a.png", reply: { body: png(40, 30) } },
+    { match: (u) => u === "https://iqdb.org/", reply: { body: IQDB_HTML } },
+  ]);
+  try {
+    const r = await iqdb.searchIqdb("https://93.184.216.34/a.png", { count: 5 });
+    assert.equal(r.provider, "iqdb");
+    assert.equal(r.sources.length, 2);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].init.method, "POST");
+    assert.match(calls[1].init.headers["content-type"], /^multipart\/form-data; boundary=----dshfs/);
+    const bodyText = Buffer.from(calls[1].init.body).toString("latin1");
+    assert.match(bodyText, /name="MAX_FILE_SIZE"\r\n\r\n8388608/);
+    assert.match(bodyText, /name="file"; filename="image\.png"/);
+    assert.ok(bodyText.includes("\x89PNG"));
+  } finally {
+    restoreFetch();
+  }
+
+  stubFetch([
+    { match: (u) => u === "https://iqdb.org/", reply: { body: "<html><title>Just a moment...</title>cf-turnstile</html>" } },
+  ]);
+  try {
+    await assert.rejects(iqdb.searchIqdb(pngFile), (err) => err.class === "bot-wall" && /bot-check/.test(err.message));
+  } finally {
+    restoreFetch();
+  }
+  stubFetch([
+    { match: (u) => u === "https://93.184.216.34/redir.png", reply: { status: 302, headers: { location: "http://127.0.0.1/secret.png" }, body: "" } },
+  ]);
+  try {
+    await assert.rejects(iqdb.searchIqdb("https://93.184.216.34/redir.png"), /private|SSRF|loopback/i);
+  } finally {
+    restoreFetch();
+  }
+});
+
+await check("auto routing: anime queries prefer SauceNAO -> IQDB -> DeepSeek -> Baidu; general queries prefer DeepSeek -> Baidu", async () => {
+  saucenao.resetSaucenaoCooldown();
+  assert.equal(search.isAnimeImageQuery("找画师 pixiv 原图出处"), true);
+  assert.equal(search.isAnimeImageQuery("anime fanart source"), true);
+  assert.equal(search.isAnimeImageQuery("产品包装盒"), false);
+  assert.equal(search.isAnimeImageQuery(""), false);
+
+  // 1) Anime + SauceNAO key -> SauceNAO
+  let calls = stubFetch([
+    { match: (u) => u.startsWith("https://saucenao.com/"), reply: { body: SAUCENAO_PAYLOAD() } },
+    { match: (u) => u.startsWith("https://iqdb.org/"), reply: { body: IQDB_HTML } },
+    ...withBoth(deepseekOk()),
+  ]);
+  try {
+    const r = await search.runImageSearch({ engine: "auto", image: pngFile, query: "找这张插画画师", apiKey: "sk-ds", saucenaoApiKey: "sn-key" });
+    assert.equal(r.provider, "saucenao");
+    assert.equal(calls.length, 1);
+  } finally {
+    restoreFetch();
+  }
+
+  // 2) Anime without SauceNAO key -> IQDB
+  calls = stubFetch([
+    { match: (u) => u.startsWith("https://iqdb.org/"), reply: { body: IQDB_HTML } },
+    ...withBoth(deepseekOk()),
+  ]);
+  try {
+    const r = await search.runImageSearch({ engine: "auto", image: pngFile, query: "pixiv 同人图求出处", apiKey: "sk-ds" });
+    assert.equal(r.provider, "iqdb");
+    assert.equal(calls.length, 1);
+  } finally {
+    restoreFetch();
+  }
+
+  // 3) Anime while SauceNAO is cooling down -> skips SauceNAO directly to IQDB
+  saucenao.updateSaucenaoQuota({ short_remaining: 0 });
+  calls = stubFetch([
+    { match: (u) => u.startsWith("https://saucenao.com/"), reply: { status: 500, body: "should not be called" } },
+    { match: (u) => u.startsWith("https://iqdb.org/"), reply: { body: IQDB_HTML } },
+  ]);
+  try {
+    const r = await search.runImageSearch({ engine: "auto", image: pngFile, query: "anime fanart", saucenaoApiKey: "sn-key" });
+    assert.equal(r.provider, "iqdb");
+    assert.equal(calls.filter((c) => c.url.includes("saucenao.com")).length, 0);
+  } finally {
+    restoreFetch();
+    saucenao.resetSaucenaoCooldown();
+  }
+
+  // 4) Anime when IQDB hits bot-wall -> DeepSeek (with key) -> Baidu (without key)
+  calls = stubFetch([
+    { match: (u) => u.startsWith("https://iqdb.org/"), reply: { body: "<html>captcha challenge</html>" } },
+    ...withBoth(deepseekOk()),
+  ]);
+  try {
+    const withDs = await search.runImageSearch({ engine: "auto", image: pngFile, query: "二次元立绘", apiKey: "sk-ds" });
+    assert.equal(withDs.provider, "deepseek-image");
+    assert.match(withDs.content, /IQDB unavailable.*fell back to DeepSeek/i);
+    const noKey = await search.runImageSearch({ engine: "auto", image: pngFile, query: "二次元立绘" });
+    assert.equal(noKey.provider, "baidu-shitu");
+    assert.match(noKey.content, /IQDB unavailable.*Baidu Shitu/i);
+  } finally {
+    restoreFetch();
+  }
+
+  // 5) General query never calls SauceNAO or IQDB
+  calls = stubFetch([
+    { match: (u) => u.startsWith("https://saucenao.com/"), reply: { status: 500, body: "nope" } },
+    { match: (u) => u.startsWith("https://iqdb.org/"), reply: { status: 500, body: "nope" } },
+    ...withBoth(deepseekOk()),
+  ]);
+  try {
+    const r1 = await search.runImageSearch({ engine: "auto", image: "https://img.example/shoe.png", query: "运动鞋同款", apiKey: "sk-ds", saucenaoApiKey: "sn-key" });
+    assert.equal(r1.provider, "deepseek-image");
+    const r2 = await search.runImageSearch({ engine: "auto", image: "https://img.example/shoe.png", saucenaoApiKey: "sn-key" });
+    assert.equal(r2.provider, "baidu-shitu");
+    assert.equal(calls.filter((c) => /saucenao\.com|iqdb\.org/.test(c.url)).length, 0);
+  } finally {
+    restoreFetch();
+  }
+});
+
+// ---- Google Cloud Vision & Google Lens (SerpApi) checks -------------------
+const VISION_PAYLOAD = {
+  responses: [
+    {
+      webDetection: {
+        bestGuessLabels: [{ label: "red sneaker" }],
+        webEntities: [{ description: "Running shoe", score: 0.91 }],
+        pagesWithMatchingImages: [
+          {
+            url: "https://shop.example/shoe",
+            pageTitle: "<b>Red Sneaker</b>",
+            fullMatchingImages: [{ url: "https://cdn.example/full.jpg" }],
+          },
+        ],
+        fullMatchingImages: [{ url: "https://cdn.example/full-only.jpg" }],
+        partialMatchingImages: [{ url: "https://cdn.example/partial.jpg" }],
+        visuallySimilarImages: [{ url: "https://cdn.example/sim.jpg" }],
+      },
+    },
+  ],
+};
+
+const LENS_PAYLOAD = {
+  knowledge_graph: [{ title: "Nike Pegasus", subtitle: "Running shoes" }],
+  exact_matches: [
+    { link: "https://exact.example/item", title: "Exact Shoe", source: "ExactShop", price: { value: "$120" }, in_stock: true, thumbnail: "https://cdn.example/t1.jpg" },
+  ],
+  visual_matches: [
+    { link: "https://visual.example/item", title: "Visual Shoe", source: "VisShop", thumbnail: "https://cdn.example/t2.jpg" },
+  ],
+  related_content: [
+    { link: "https://related.example/q", query: "Red running shoes" },
+  ],
+};
+
+await check("Google Cloud Vision uses x-goog-api-key header, maps WEB_DETECTION, and classifies errors", async () => {
+  await assert.rejects(googleVision.searchGoogleVision(pngFile, { apiKey: "" }), (err) => err.class === "auth" && /GOOGLE_VISION_API_KEY/.test(err.message));
+
+  let calls = stubFetch([{ match: (u) => u === "https://vision.googleapis.com/v1/images:annotate", reply: { body: VISION_PAYLOAD } }]);
+  try {
+    const r = await googleVision.searchGoogleVision("https://img.example/shoe.png", { apiKey: "gv-secret-123", count: 10 });
+    assert.equal(r.provider, "google-vision");
+    assert.equal(calls[0].url.includes("gv-secret-123"), false, "key must travel in header, never URL");
+    assert.equal(calls[0].init.headers["x-goog-api-key"], "gv-secret-123");
+    assert.deepEqual(JSON.parse(calls[0].init.body).requests[0].image, { source: { imageUri: "https://img.example/shoe.png" } });
+    assert.equal(r.sources[0].url, "https://shop.example/shoe");
+    assert.equal(r.sources[0].title, "Red Sneaker");
+    assert.equal(r.sources[0].snippet, "full matching image on page");
+    assert.equal(r.sources.length, 4);
+    assert.match(r.content, /Best guess: red sneaker/);
+    assert.match(r.content, /Entities: Running shoe \(0\.91\)/);
+  } finally {
+    restoreFetch();
+  }
+
+  calls = stubFetch([{ match: (u) => u === "https://vision.googleapis.com/v1/images:annotate", reply: { body: VISION_PAYLOAD } }]);
+  try {
+    await googleVision.searchGoogleVision(pngFile, { apiKey: "gv-secret-123" });
+    assert.ok(JSON.parse(calls[0].init.body).requests[0].image.content.length > 10, "local file sends base64 content");
+  } finally {
+    restoreFetch();
+  }
+
+  for (const [status, cls] of [[403, "auth"], [429, "quota"], [503, "transient"]]) {
+    stubFetch([{ match: (u) => u.startsWith("https://vision.googleapis.com/"), reply: { status, body: { error: { message: "bad gv-secret-123" } } } }]);
+    try {
+      await assert.rejects(googleVision.searchGoogleVision(pngFile, { apiKey: "gv-secret-123" }), (err) => {
+        assert.equal(err.class, cls);
+        assert.equal(err.message.includes("gv-secret-123"), false, "key must be redacted from errors");
+        return true;
+      });
+    } finally {
+      restoreFetch();
+    }
+  }
+});
+
+await check("Google Lens (SerpApi) requires URL, maps matches, handles 429, and strictly redacts api_key", async () => {
+  await assert.rejects(googleLens.searchGoogleLens("https://img.example/shoe.png", { apiKey: "" }), (err) => err.class === "auth" && /SERPAPI_API_KEY/.test(err.message));
+  await assert.rejects(googleLens.searchGoogleLens(pngFile, { apiKey: "sp-secret-999" }), (err) => err.class === "invalid-response" && /public http\(s\) image URL/.test(err.message));
+
+  const calls = stubFetch([{ match: (u) => u.startsWith("https://serpapi.com/search.json"), reply: { body: LENS_PAYLOAD } }]);
+  try {
+    const r = await googleLens.searchGoogleLens("https://img.example/shoe.png", { apiKey: "sp-secret-999", query: "跑鞋", count: 10 });
+    assert.equal(r.provider, "google-lens");
+    const u = new URL(calls[0].url);
+    assert.equal(u.searchParams.get("engine"), "google_lens");
+    assert.equal(u.searchParams.get("url"), "https://img.example/shoe.png");
+    assert.equal(u.searchParams.get("hl"), "zh-cn");
+    assert.equal(u.searchParams.get("api_key"), "sp-secret-999");
+    assert.deepEqual(r.sources.map((s) => s.url), ["https://exact.example/item", "https://visual.example/item", "https://related.example/q"]);
+    assert.match(r.sources[0].snippet, /exact match · ExactShop · \$120 · in stock/);
+    assert.match(r.content, /Knowledge graph: Nike Pegasus — Running shoes/);
+  } finally {
+    restoreFetch();
+  }
+
+  stubFetch([{ match: (u) => u.startsWith("https://serpapi.com/"), reply: { status: 429, body: { error: "Your account has run out of searches api_key=sp-secret-999" } } }]);
+  try {
+    await assert.rejects(googleLens.searchGoogleLens("https://img.example/shoe.png", { apiKey: "sp-secret-999" }), (err) => {
+      assert.equal(err.class, "quota");
+      assert.equal(err.message.includes("sp-secret-999"), false, "api_key must be scrubbed from 429 errors");
+      assert.match(err.message, /api_key=\*\*\*/);
+      return true;
+    });
+  } finally {
+    restoreFetch();
+  }
+
+  // Network throw quoting full URL must also redact api_key
+  globalThis.fetch = async (url) => { throw new Error(`connect failed for ${url}`); };
+  try {
+    await assert.rejects(googleLens.searchGoogleLens("https://img.example/shoe.png", { apiKey: "sp-secret-999" }), (err) => {
+      assert.equal(err.class, "transient");
+      assert.equal(err.message.includes("sp-secret-999"), false, "api_key must be scrubbed from fetch throws");
+      return true;
+    });
+  } finally {
+    restoreFetch();
+  }
+
+  stubFetch([{ match: (u) => u.startsWith("https://serpapi.com/"), reply: { body: { error: "Google hasn't returned any results for this query." } } }]);
+  try {
+    const empty = await googleLens.searchGoogleLens("https://img.example/shoe.png", { apiKey: "sp-secret-999" });
+    assert.equal(empty.sources.length, 0);
+  } finally {
+    restoreFetch();
+  }
+});
+
+await check("auto routing (cheaper first): DeepSeek -> Cloud Vision -> Baidu -> Google Lens only on 0 hits for URLs", async () => {
+  // 1) DeepSeek 402 -> Cloud Vision succeeds (Baidu & Lens untouched)
+  let calls = stubFetch([
+    { match: (u) => u.startsWith("https://api.deepseek.com/"), reply: deepseekFail(402, "no balance") },
+    { match: (u) => u.startsWith("https://vision.googleapis.com/"), reply: { body: VISION_PAYLOAD } },
+    { match: (u) => u.startsWith("https://serpapi.com/"), reply: { body: LENS_PAYLOAD } },
+    ...baiduRoutes(),
+  ]);
+  try {
+    const r = await search.runImageSearch({
+      engine: "auto",
+      image: "https://img.example/shoe.png",
+      apiKey: "sk-ds",
+      googleVisionApiKey: "gv-key",
+      serpapiApiKey: "sp-key",
+    });
+    assert.equal(r.provider, "google-vision");
+    assert.match(r.content, /used Google Cloud Vision instead/);
+    assert.equal(calls.filter((c) => /serpapi\.com|graph\.baidu\.com/.test(c.url)).length, 0);
+  } finally {
+    restoreFetch();
+  }
+
+  // 2) Baidu returns hits -> Google Lens is NOT called (preserves 250/mo quota)
+  calls = stubFetch([
+    { match: (u) => u.startsWith("https://serpapi.com/"), reply: { status: 500, body: "must not burn quota" } },
+    ...baiduRoutes(),
+  ]);
+  try {
+    const r = await search.runImageSearch({ engine: "auto", image: "https://img.example/shoe.png", serpapiApiKey: "sp-key" });
+    assert.equal(r.provider, "baidu-shitu");
+    assert.equal(calls.filter((c) => c.url.includes("serpapi.com")).length, 0);
+  } finally {
+    restoreFetch();
+  }
+
+  // 3) Baidu returns 0 hits + URL image -> escalates to Google Lens
+  calls = stubFetch([
+    { match: (u) => u.startsWith("https://graph.baidu.com/upload"), reply: { body: { status: 0, msg: "Success", data: { url: "https://graph.baidu.com/s?card_key=&session_id=1&sign=abc" } } } },
+    { match: (u) => u.startsWith("https://graph.baidu.com/s?"), reply: { body: "<html>no card data</html>" } },
+    { match: (u) => u.startsWith("https://serpapi.com/"), reply: { body: LENS_PAYLOAD } },
+  ]);
+  try {
+    const r = await search.runImageSearch({ engine: "auto", image: "https://img.example/hard.png", serpapiApiKey: "sp-key" });
+    assert.equal(r.provider, "google-lens");
+    assert.match(r.content, /escalated to Google Lens \(SerpApi\)/);
+  } finally {
+    restoreFetch();
+  }
+
+  // 4) Baidu returns 0 hits + local file -> does NOT call Google Lens (URL-only)
+  calls = stubFetch([
+    { match: (u) => u.startsWith("https://graph.baidu.com/upload"), reply: { body: { status: 0, msg: "Success", data: { url: "https://graph.baidu.com/s?card_key=&session_id=1&sign=abc" } } } },
+    { match: (u) => u.startsWith("https://graph.baidu.com/s?"), reply: { body: "<html>no card data</html>" } },
+    { match: (u) => u.startsWith("https://serpapi.com/"), reply: { status: 500, body: "must not be called for local file" } },
+  ]);
+  try {
+    const r = await search.runImageSearch({ engine: "auto", image: pngFile, serpapiApiKey: "sp-key" });
+    assert.equal(r.provider, "baidu-shitu");
+    assert.equal(r.sources.length, 0);
+    assert.equal(calls.filter((c) => c.url.includes("serpapi.com")).length, 0);
+  } finally {
+    restoreFetch();
+  }
+});
+
 await check("tool schema, prompt copy and MCP expose the engine parameter", async () => {
   const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
-  assert.match(index, /enum: \["auto", "deepseek-image", "baidu-shitu", "tracemoe"\]/);
+  assert.match(index, /enum: \["auto", "deepseek-image", "google-vision", "google-lens", "saucenao", "iqdb", "baidu-shitu", "tracemoe"\]/);
   for (const lang of ["en", "zh", "ru"]) {
     const copy = toolCopy(lang, "image_search");
     assert.ok(copy.params.engine, `${lang} engine param copy is missing`);
@@ -475,7 +982,7 @@ await check("tool schema, prompt copy and MCP expose the engine parameter", asyn
   });
   const list = await handler({ jsonrpc: "2.0", id: 1, method: "tools/list" });
   const tool = list.result.tools.find((entry) => entry.name === "image_search");
-  assert.deepEqual(tool.inputSchema.properties.engine.enum, ["auto", "deepseek-image", "baidu-shitu", "tracemoe"]);
+  assert.deepEqual(tool.inputSchema.properties.engine.enum, ["auto", "deepseek-image", "google-vision", "google-lens", "saucenao", "iqdb", "baidu-shitu", "tracemoe"]);
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });

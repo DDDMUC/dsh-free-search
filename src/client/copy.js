@@ -12,6 +12,7 @@ const PLUGIN_REPO_URL = "https://github.com/DDDMUC/dsh-free-search";
 // 右侧浮动目录（#85）：条目顺序即页面顺序，anchor 是页面里对应 field 的 id。
 const NAV_ITEMS = [
   { id: "engines", anchor: "dshfs-anchor-engines" },
+  { id: "image", anchor: "dshfs-anchor-image" },
   { id: "data", anchor: "dshfs-anchor-data" },
   { id: "fallback", anchor: "dshfs-anchor-fallback" },
   { id: "pools", anchor: "dshfs-anchor-pools" },
@@ -21,6 +22,19 @@ const NAV_ITEMS = [
   { id: "prompt", anchor: "dshfs-anchor-prompt" },
   { id: "extensions", anchor: "dshfs-anchor-extensions" },
 ];
+const TAB_ITEMS = [
+  { id: "engines", sections: ["engines", "image", "data"] },
+  { id: "prompt", sections: ["prompt"] },
+  { id: "routing", sections: ["routing", "fallback", "pools", "keyfailover"] },
+  { id: "behavior", sections: ["behavior"] },
+  { id: "fetch", sections: ["fetch", "performance"] },
+  { id: "extensions", sections: ["extensions", "diagnostics"] },
+];
+const tabOfSection = (id) => {
+  const key = String(id ?? "").trim();
+  const hit = TAB_ITEMS.find((tab) => tab.id === key || tab.sections.includes(key));
+  return hit ? hit.id : "";
+};
 const sectionIdFromHash = () => {
   const hash = String((typeof window !== "undefined" && window.location && window.location.hash) || "");
   const parts = decodeURIComponent(hash.replace(/^#\/?/, "")).split("/").filter(Boolean);
@@ -152,4 +166,4 @@ const buildToolDetails = (lang) => Object.fromEntries(
 // 位置编辑的幂等记录：一次编辑只允许移动一次。用模块级 Set 而不是
 // useRef —— 移动会让这一行整个重新挂载，组件内的任何状态都会重置。
 
-export { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails };
+export { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, TAB_ITEMS, tabOfSection, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails };

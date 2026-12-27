@@ -318,6 +318,8 @@ const Config = z.object({
   googleCseApiKey: z.string().role("secret").volatile(),
   deepseekApiKey: z.string().role("secret").volatile(),
   deepseekToolsApiKey: z.string().role("secret").volatile(),
+  saucenaoApiKey: z.string().role("secret").volatile(),
+  googleVisionApiKey: z.string().role("secret").volatile(),
   deepseekToolsBaseUrl: z.string().default("").volatile(),
   // #124：自定义 DeepSeek 兼容抓取端点（可选）。留空 = 不启用该层。
   deepseekFetchApiKey: z.string().role("secret").volatile(),
@@ -3797,7 +3799,7 @@ function apply(ctx, config) {
           parameters: {
             engine: {
               type: "string",
-              enum: ["auto", "deepseek-image", "baidu-shitu", "tracemoe"],
+              enum: ["auto", "deepseek-image", "google-vision", "google-lens", "saucenao", "iqdb", "baidu-shitu", "tracemoe"],
               description: toolParam(lang, "image_search", "engine"),
             },
             image: { type: "string", description: toolParam(lang, "image_search", "image") },
@@ -3870,7 +3872,10 @@ function apply(ctx, config) {
             const key =
               (await resolveApiKey("DEEPSEEK_TOOLS_API_KEY", "deepseekToolsApiKey")) ||
               (await resolveApiKey("DEEPSEEK_API_KEY", "deepseekApiKey"));
-            // 没有 key 不在这里抛：auto 模式下纯以图搜图会走百度识图免 key 兜底，
+            const saucenaoKey = await resolveApiKey("SAUCENAO_API_KEY", "saucenaoApiKey");
+            const googleVisionKey = await resolveApiKey("GOOGLE_VISION_API_KEY", "googleVisionApiKey");
+            const serpapiKey = await resolveApiKey("SERPAPI_API_KEY", "serpapiApiKey");
+            // 没有 key 不在这里抛：auto 模式下纯以图搜图会走 IQDB / 百度识图免 key 兜底，
             // 需要 key 的情况由 runImageSearch 给出明确报错（含计费说明）。
             return activityScoped(
               {
@@ -3888,6 +3893,10 @@ function apply(ctx, config) {
                   needContent: args?.need_content,
                   apiKey: key,
                   baseUrl: current().deepseekToolsBaseUrl,
+                  saucenaoApiKey: saucenaoKey,
+                  googleVisionApiKey: googleVisionKey,
+                  serpapiApiKey: serpapiKey,
+                  allowedCidrs: current().allowFakeIpCidrs ?? [],
                   signal: exec?.signal,
                 }),
             );

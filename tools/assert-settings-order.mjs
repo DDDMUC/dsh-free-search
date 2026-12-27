@@ -36,22 +36,26 @@ check("the toggles stay together and in order", () => {
   assert.equal(/data-dsh-section/.test(between), false, "another section sits between the toggles");
 });
 
-check("extensions is the last labelled section", () => {
+check("extensions and diagnostics live in the last top-level tab", () => {
   const sections = [...client.matchAll(/"data-dsh-section": "([a-z]+)"/g)].map((m) => m[1]);
   const extIdx = sections.indexOf("extensions");
+  const diagIdx = sections.indexOf("diagnostics");
   const promptIdx = sections.indexOf("prompt");
   assert.ok(promptIdx >= 0, "prompt section missing");
   assert.ok(extIdx >= 0, "extensions section missing");
+  assert.ok(diagIdx > extIdx, "diagnostics card must sit inside/after extensions");
   assert.ok(extIdx > promptIdx, "extensions must come after prompt management");
-  assert.equal(extIdx, sections.length - 1, `extensions must be the last labelled section, got ${sections.join(",")}`);
+  assert.equal(diagIdx, sections.length - 1, `diagnostics must be the last labelled section, got ${sections.join(",")}`);
   const ext = client.indexOf('"data-dsh-section": "extensions"');
   const toggles = client.indexOf('className: "dshfs-toggles"');
-  assert.ok(toggles < ext, "the extensions section must be the bottom-most block");
+  assert.ok(toggles < ext, "the extensions section must come after behavior toggles");
 });
 
-check("the nav rail order still matches the page", () => {
-  const nav = [...client.matchAll(/\{ id: "([a-z]+)", anchor: "dshfs-anchor-([a-z]+)" \}/g)].map((m) => m[1]);
-  assert.deepEqual(nav, ["engines", "data", "fallback", "pools", "behavior", "fetch", "performance", "prompt", "extensions"]);
+check("the 6 top-level tabs match the agreed order", () => {
+  const start = client.indexOf("const TAB_ITEMS = [");
+  const block = client.slice(start, client.indexOf("];", start) + 2);
+  const tabs = [...block.matchAll(/id: "([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(tabs, ["engines", "prompt", "routing", "behavior", "fetch", "extensions"]);
 });
 
 check("the three global toggles share one row", () => {

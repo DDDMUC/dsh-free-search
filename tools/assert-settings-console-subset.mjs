@@ -39,13 +39,13 @@ check("keylessFirst hint says the default is on in zh / en / ru", () => {
   assert.doesNotMatch(ru, /По умолчанию выключено/);
 });
 
-check("accessibility polish: larger switch hit target, reduced motion, rail contrast, focus jump", () => {
+check("accessibility polish: larger switch hit target, reduced motion, tab contrast, focus jump", () => {
   assert.match(client, /\.dshfs-switch::before\{content:\\"\\";position:absolute;inset:-8px;border-radius:18px\}/);
   assert.match(client, /@media \(prefers-reduced-motion: reduce\)\{\.dshfs-switch,\.dshfs-switch::after\{transition:none\}\}/);
-  const railActive = client.match(/\.dshfs-railItemActive\{[^}]+\}/)?.[0] ?? "";
-  assert.match(railActive, /font-weight:650/);
-  assert.match(railActive, /color:#fff/);
-  assert.match(railActive, /background:linear-gradient\(135deg,#1f4ed1,#0c6ebd\)/);
+  const tabActive = client.match(/\.dshfs-tabItemActive,\.dshfs-tabItemActive:hover\{[^}]+\}/)?.[0] ?? "";
+  assert.match(tabActive, /font-weight:650/);
+  assert.match(tabActive, /color:#fff/);
+  assert.match(tabActive, /background:linear-gradient\(135deg,#1f4ed1,#0c6ebd\)/);
   assert.match(client, /"aria-controls": "dshfs-anchor-keyfailover"/);
   assert.match(client, /focusTarget\.focus\(\{ preventScroll: true \}\)/);
   assert.match(client, /id: "dshfs-keyfailover-switch"/);

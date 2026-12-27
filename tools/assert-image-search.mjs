@@ -372,7 +372,7 @@ await check("MCP exposes image_search and routes it to the image search backend"
   assert.ok(tool, "image_search is listed");
   assert.equal(tool.inputSchema.additionalProperties, false);
   assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), ["count", "engine", "image", "need_content", "query", "region"]);
-  assert.deepEqual(tool.inputSchema.properties.engine.enum, ["auto", "deepseek-image", "baidu-shitu", "tracemoe"]);
+  assert.deepEqual(tool.inputSchema.properties.engine.enum, ["auto", "deepseek-image", "google-vision", "google-lens", "saucenao", "iqdb", "baidu-shitu", "tracemoe"]);
   assert.equal(tool.inputSchema.required, undefined);
   const call = await handler({
     jsonrpc: "2.0",

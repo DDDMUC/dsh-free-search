@@ -1,5 +1,5 @@
-// Right-side section rail and mobile tab bar styling: glass panel, gradient
-// active pill, hover/dark-theme states, no !important.
+// Top 5-tab bar and secondary sub-tab styling: clean segmented container, high-contrast
+// active pill in light & dark themes, reduced motion, no !important.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
@@ -18,48 +18,40 @@ const rule = (selector) => {
   return match ? match[1] : "";
 };
 
-check("the rail is a floating glass panel instead of bare links", () => {
-  const rail = rule(".dshfs-rail");
-  assert.ok(rail.length > 0, ".dshfs-rail rule missing");
-  assert.match(rail, /border-radius:16px/);
-  assert.match(rail, /background:rgba\(255,255,255,\.78\)/);
-  assert.match(rail, /backdrop-filter:blur\(18px\)/);
-  assert.match(rail, /box-shadow:0 10px 30px/);
+check("the top tab bar is a segmented bar in normal document flow", () => {
+  const tabs = rule(".dshfs-tabs");
+  assert.ok(tabs.length > 0, ".dshfs-tabs rule missing");
+  assert.match(tabs, /display:flex/);
+  assert.match(tabs, /border-radius:12px/);
+  assert.equal(/position:/.test(tabs), false, "tabs stay in document flow");
 });
 
-check("rail items have a comfortable pill hit area and hover state", () => {
-  const item = rule(".dshfs-railItem");
-  assert.match(item, /gap:8px/);
-  assert.match(item, /padding:7px 10px/);
-  assert.match(item, /border-radius:10px/);
+check("tab items have comfortable hit area and hover state", () => {
+  const item = rule(".dshfs-tabItem");
+  assert.match(item, /padding:8px 14px/);
+  assert.match(item, /border-radius:9px/);
   assert.match(item, /white-space:nowrap/);
-  assert.match(rule(".dshfs-railItem:hover"), /background:rgba\(47,107,255,\.07\)/);
+  assert.match(rule(".dshfs-tabItem:hover"), /background:rgba\(47,107,255,\.07\)/);
 });
 
-check("the active rail item uses a gradient pill with white text and dot", () => {
-  const active = rule(".dshfs-railItemActive");
+check("the active tab uses a high-contrast gradient pill", () => {
+  const active = rule(".dshfs-tabItemActive,.dshfs-tabItemActive:hover");
+  assert.match(active, /font-weight:650/);
   assert.match(active, /color:#fff/);
   assert.match(active, /background:linear-gradient\(135deg,#1f4ed1,#0c6ebd\)/);
-  assert.match(active, /box-shadow:0 6px 14px rgba\(47,107,255,\.24\)/);
-  assert.match(rule(".dshfs-railItemActive .dshfs-railDot"), /background:#fff/);
 });
 
-check("dark theme and reduced motion are covered", () => {
-  assert.match(client, /@media \(prefers-color-scheme: dark\)\{[^@]*\.dshfs-rail\{background:rgba\(27,30,41,\.86\)/);
-  assert.match(client, /@media \(prefers-color-scheme: dark\)\{[^@]*\.dshfs-railItemActive\{color:#0d1626;background:linear-gradient\(135deg,#8bbcff,#61d4c9\)/);
-  assert.match(client, /@media \(prefers-reduced-motion: reduce\)\{[^@]*\.dshfs-railItem\{transition:none\}/);
+check("secondary sub-tabs use a clean underline style", () => {
+  assert.match(rule(".dshfs-subtabs"), /border-bottom:1px solid/);
+  assert.match(rule(".dshfs-subtabItemActive"), /color:#1f4ed1/);
+  assert.match(rule(".dshfs-tabPane"), /display:none/);
+  assert.match(rule(".dshfs-tabPaneActive"), /display:flex/);
 });
 
-check("the mobile tab bar matches the same pill style without fixed positioning", () => {
-  const mobile = [...client.matchAll(/\.dshfs-mobileNav\{([^}]*)\}/g)]
-    .map((match) => match[1])
-    .find((body) => body.includes("display:flex")) ?? "";
-  assert.match(mobile, /border-radius:14px/);
-  assert.match(mobile, /background:rgba\(255,255,255,\.78\)/);
-  assert.equal(/position:/.test(mobile), false);
-  assert.match(rule(".dshfs-mobileNavItemActive"), /background:linear-gradient\(135deg,#1f4ed1,#0c6ebd\)/);
-  assert.match(rule(".dshfs-mobileNavItemActive"), /color:#fff/);
+check("dark theme, reduced motion, and no !important are covered", () => {
+  assert.match(client, /@media \(prefers-color-scheme: dark\)\{[^@]*\.dshfs-tabItemActive,\.dshfs-tabItemActive:hover\{color:#0d1626;background:linear-gradient\(135deg,#8bbcff,#61d4c9\)/);
+  assert.match(client, /@media \(prefers-reduced-motion: reduce\)\{\.dshfs-tabItem\{transition:none\}\.dshfs-subtabItem\{transition:none\}/);
   assert.equal(/!important/.test(client), false);
 });
 
-console.log(`OK: ${checks} rail style checks passed`);
+console.log(`OK: ${checks} tab style checks passed`);

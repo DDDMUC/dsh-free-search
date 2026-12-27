@@ -1,5 +1,5 @@
-// The rail nav renders two spans inside a child array; without keys React warns
-// on every render ("Each child in a list should have a unique key prop").
+// Top-level tab buttons and sub-tab buttons must render with stable keys so React
+// never warns across re-renders or live locale switches.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
@@ -12,33 +12,35 @@ const check = (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
-const railBlock = () => {
-  const start = source.indexOf('className: "dshfs-railItem"');
+const tabsBlock = () => {
+  const start = source.indexOf('className: "dshfs-tabs"');
   if (start < 0) return "";
-  const end = source.indexOf("}, item.id)", start);
-  if (end < 0) return "";
-  return source.slice(start, end);
+  const end = source.indexOf("}),", start);
+  return end < 0 ? "" : source.slice(start, end);
 };
 
-check("the rail item's dot span carries a key", () => {
-  const block = railBlock();
-  assert.ok(block.length > 0, "rail item block not found");
-  assert.match(block, /className: "dshfs-railDot" \}, "dot"\)/, "dot span needs a stable key");
+check("the 6 top-level tabs render from TAB_ITEMS with item.id keys", () => {
+  const block = tabsBlock();
+  assert.ok(block.length > 0, "tabs block not found");
+  assert.match(block, /TAB_ITEMS\.map\(\(item\) =>/);
+  assert.match(block, /className: "dshfs-tabItem"/);
+  assert.match(block, /children: tabLabels\[item\.id\],?\s*\}, item\.id\)/);
 });
 
-check("the rail item's label span carries a key", () => {
-  const block = railBlock();
-  assert.match(block, /children: navLabels\[item\.id\] \}, "label"\)/, "label span needs a stable key");
+check("the engines sub-tabs render with stable subId keys", () => {
+  const start = source.indexOf('className: "dshfs-subtabs"');
+  assert.ok(start > 0, "subtabs block not found");
+  const block = source.slice(start, source.indexOf("}),", start));
+  assert.match(block, /\["web", t\.subWeb\]/);
+  assert.match(block, /\["image", t\.subImage\]/);
+  assert.match(block, /\["data", t\.subData\]/);
+  assert.match(block, /children: label,?\s*\}, subId\)/);
 });
 
-check("every array child in the rail block is keyed", () => {
-  const block = railBlock();
-  const jsx = block.match(/react_jsx_runtime\.jsx\(/g) ?? [];
-  // The wrapping <a> is keyed by `}, item.id)` outside this slice; inside the
-  // children array there must be exactly two keyed elements.
-  const keyed = block.match(/\}, "[a-z]+"\)/g) ?? [];
-  assert.equal(jsx.length, 2, `expected 2 child elements, found ${jsx.length}`);
-  assert.equal(keyed.length, 2, `expected 2 keys, found ${keyed.length}`);
+check("image engine cards carry stable spec.id keys", () => {
+  assert.match(source, /className: `dshfs-imageCard dshfs-imageTone-/);
+  assert.match(source, /IMAGE_ENGINE_SPECS\.map\(\(spec\) =>/);
+  assert.match(source, /\}, spec\.id\)/);
 });
 
-console.log(`OK: ${checks} rail key checks passed`);
+console.log(`OK: ${checks} tab key checks passed`);
