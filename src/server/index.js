@@ -37,7 +37,7 @@ import { createResearchHost } from "../../lib/research_host.js";
 import { installStatus, isValidPackageName, startInstall, startRemove, resolvePnpm, pnpmInvocation } from "../../lib/external_install.js";
 import { autoInstallMigrations, isPackageInstalled, readMigrationManifest } from "../../lib/engine_migrations.js";
 import { stripTrackingParams, normalizeUrlForDedupe } from "../../lib/url_norm.js";
-import { selectEngines, planTopUp, resolveMinSources, describeTarget, credentialRequirement, partitionByCredentials, rankMergedResults, domainOf, REQUIRED_CREDENTIALS , normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveMinSources, effectiveSearchBudgetMs } from "../../lib/multi_policy.js";
+import { selectEngines, planCandidates, planTopUp, resolveMinSources, describeTarget, credentialRequirement, partitionByCredentials, rankMergedResults, domainOf, REQUIRED_CREDENTIALS , normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveMinSources, effectiveSearchBudgetMs } from "../../lib/multi_policy.js";
 import { assessResultQuality } from "../../lib/result_quality.js";
 import { attachSearchTrace, getSearchTrace, observabilityMeta } from "../../lib/search_trace.js";
 import { promptLanguageOf, toolLanguageOf, systemCopy, toolDescription, toolParam, localizedEffect, effectivePromptText, normalizePromptPages, PROMPT_SEGMENTS, PROMPT_BUILTIN_LANGS } from "../../lib/prompt_i18n.js";
@@ -173,6 +173,8 @@ const Config = z.object({
   // 单引擎单次尝试超时（毫秒）：0 = 自动（总预算一半、上限 10 秒），正数夹在 1000..60000。
   // 预算内单源超时会换下一个候选并短冷却，不再把剩余总预算一次吃光。
   engineTimeoutMs: z.number().default(0).volatile(),
+  // #69：是否启用同优先级引擎轮换（默认关闭，保持用户配置的池内固定顺序）。
+  engineRotation: z.boolean().default(false).volatile(),
   multiMaxEngines: z.number().default(0).volatile(),
   // #69 §3：multi 目标成功源数。0 = 跟随搜索档位（deep 为 2，其余为 1）；
   // 未达标时用链路里未试过的引擎补跑，补跑也达不到时只附提示——不丢弃结果、不让搜索失败（目标 ≠ 硬下限）。
@@ -809,6 +811,13 @@ function apply(ctx, config) {
 
   // 单 query 结果缓存（provider.search 内闭包持有）：LRU 50 条 / TTL 可配置
   const searchCache = new Map(); // key -> { value, expiresAt }
+  // #69：等价能力层内引擎轮换游标（仅在 engineRotation 开启且未命中缓存时递增）。
+  let engineRotationCursor = 0;
+  const nextEngineRotationOffset = () => {
+    const offset = engineRotationCursor;
+    engineRotationCursor = (engineRotationCursor + 1) % 1_000_000;
+    return offset;
+  };
 
   // 旧版 settings.yaml `free-search:` 段的一次性补种：核心不会导入它（只映射 3 个特例），
   // 这里在首次启动时把可识别的字段写进本条目 config，之后靠 legacyYamlMigrated 去重。
@@ -1456,6 +1465,7 @@ function apply(ctx, config) {
               multiMaxResults: normalizeMultiMaxResults(cfg.multiMaxResults),
               fallbackOn: normalizeFallbackOn(cfg.fallbackOn),
               chainEnabled: Array.isArray(cfg.chainEnabled) ? cfg.chainEnabled.slice() : [],
+              engineRotation: cfg.engineRotation === true,
               keylessFirst: cfg.keylessFirst === true,
               engineAccessPolicy: cfg.engineAccessPolicy ?? {},
               quotaKeyFailover: cfg.quotaKeyFailover !== false,
@@ -1508,11 +1518,14 @@ function apply(ctx, config) {
         if (hit) searchCache.delete(cacheKey);
       }
 
+      const currentRotationOffset = cfg.engineRotation === true && (preferred === "auto" || preferred === "multi")
+        ? nextEngineRotationOffset()
+        : 0;
       let multiFailure = null;
       if (preferred === "multi") {
         if (typeof runMultiSearch !== "function") throw new Error("multi search is not initialized");
         try {
-          const multi = await runMultiSearch({ query: request.query, maxResults: request.maxResults, timeRange: request.timeRange, signal });
+          const multi = await runMultiSearch({ query: request.query, maxResults: request.maxResults, timeRange: request.timeRange, signal, rotationOffset: currentRotationOffset });
           // seenIn 是 multi 的内部溯源信息，不该原样写进对话历史；但面板要用它
           // 标出「这条来源是哪个引擎找到的」。改名成 engines 再交给下游。
           const providerSources = (multi.sources ?? []).map(({ seenIn, ...source }) =>
@@ -1557,6 +1570,9 @@ function apply(ctx, config) {
           zhPool: Array.isArray(cfg.zhPool) ? cfg.zhPool : undefined,
           poolPolicy: cfg.poolPolicy,
           enPool: Array.isArray(cfg.enPool) ? cfg.enPool : undefined,
+          engineRotation: cfg.engineRotation === true,
+          rotationOffset: currentRotationOffset,
+          keylessFirst: cfg.keylessFirst === true,
         });
       } else {
         const enabledOrder = enabledEngines(disabledEngines, fallbackOrder, cfg.allowedEngines, cfg.chainEnabled);
@@ -2563,7 +2579,7 @@ function apply(ctx, config) {
 
   // #144：multi_search 工具直连本函数，不经过 provider.search，所以面板记录不到。
   // 这里补一层活动记录；从 provider.search（multi 模式）进来时已经有 run，不能重复记。
-  const runMultiSearchOnce = async ({ query, maxResults, engines, timeRange, signal } = {}) => {
+  const runMultiSearchOnce = async ({ query, maxResults, engines, timeRange, signal, rotationOffset } = {}) => {
     if (!query || !String(query).trim()) throw new Error("query is required");
     const abortError = () => (signal?.reason instanceof Error ? signal.reason : new Error("search aborted"));
     if (signal?.aborted) throw abortError();
@@ -2646,9 +2662,20 @@ function apply(ctx, config) {
     // #69 §1：并发上限（天花板，不是配额）。仅在未显式指定 engines 时对语言池生效——
     // 调用方点名要哪几个引擎时尊重原意，不再用配置上限二次裁剪。
     const cfgMulti = current();
+    const effectiveRotationOffset = typeof rotationOffset === "number"
+      ? rotationOffset
+      : (cfgMulti.engineRotation === true ? nextEngineRotationOffset() : 0);
     const selectedEngines = explicitEngines
       ? targetEngines
-      : selectEngines(eligible, effectiveMaxEngines(cfgMulti.multiMaxEngines, cfgMulti.searchProfile));
+      : planCandidates(eligible, {
+          timeRange: Boolean(parsedTimeRange),
+          isTimeCapable: isTimeEngine,
+          keylessFirst: cfgMulti.keylessFirst === true,
+          isKeyless: (engine) => !credentialRequirement(engine),
+          rotate: cfgMulti.engineRotation === true,
+          rotationOffset: effectiveRotationOffset,
+          maxEngines: effectiveMaxEngines(cfgMulti.multiMaxEngines, cfgMulti.searchProfile),
+        }).selected;
     const minSources = explicitEngines
       ? 1
       : resolveMinSources(effectiveMinSources(cfgMulti.multiMinSources, cfgMulti.searchProfile), selectedEngines.length);

@@ -3,7 +3,7 @@ import z from "@deepseek-ai/schemastery";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { selectEngines, planTopUp, resolveMinSources, describeTarget, credentialRequirement, partitionByCredentials, rankMergedResults, domainOf, REQUIRED_CREDENTIALS , normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveSearchBudgetMs } from "../../lib/multi_policy.js";
+import { selectEngines, planCandidates, planTopUp, resolveMinSources, describeTarget, credentialRequirement, partitionByCredentials, rankMergedResults, domainOf, REQUIRED_CREDENTIALS , normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveSearchBudgetMs } from "../../lib/multi_policy.js";
 import { MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
 import { ALL_ENGINES, KEYLESS_ENGINES, KEY_REQUIRED_ENGINES, OPTIONAL_KEY_ENGINES, SETUP_REQUIRED_ENGINES, ENGINE_CAPABILITIES, TIME_ENGINES, EXPLICIT_ONLY_ENGINES, DEFAULT_FALLBACK_ORDER, FALLBACK_CATALOG, DEFAULT_CHAIN_ENABLED, DEFAULT_ALLOWED_ENGINES, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, fallbackCatalogWith } from "../../lib/engine_meta.js";
 import { createCooldownStore, cooldownDelayFor, isRegionLocked, keyCooldownId, DEFAULT_QUOTA_COOLDOWN_MS, SESSION, SHORT_COOLDOWN_MS } from "../../lib/cooldown.js";
@@ -431,7 +431,7 @@ function languagePool(query, { zhPool, enPool, poolPolicy } = {}) {
     : normalizeLanguagePool(enPool, DEFAULT_EN_POOL, poolPolicy);
 }
 
-function routeEngines(query, { timeRange, disabledEngines = [], fallbackOrder = [], allowedEngines = [], chainEnabled = [], zhPool, enPool, poolPolicy } = {}) {
+function routeEngines(query, { timeRange, disabledEngines = [], fallbackOrder = [], allowedEngines = [], chainEnabled = [], zhPool, enPool, poolPolicy, engineRotation = false, rotationOffset = 0, keylessFirst = false } = {}) {
   const disabled = new Set(normalizeDisabledEngines(disabledEngines));
   const allowed = normalizeAllowedEngines(allowedEngines);
   const hasCustomOrder = hasCustomFallbackOrder(fallbackOrder);
@@ -444,14 +444,24 @@ function routeEngines(query, { timeRange, disabledEngines = [], fallbackOrder = 
   const head = routeHead.slice();
 
   const routerHead = hasCustomOrder ? head : preferForIntent(head, classifyIntent(query));
+  // #69：auto 与 multi 共用 planCandidates 做候选排序；开启 engineRotation 时仅在
+  // 等价能力层内轮换（保留 timeRange 与 keylessFirst 优先级，不把池外兜底提前）。
+  const plannedHead = planCandidates(routerHead, {
+    timeRange: Boolean(timeRange),
+    isTimeCapable: isTimeEngine,
+    keylessFirst: Boolean(keylessFirst),
+    isKeyless: (engine) => !credentialRequirement(engine),
+    rotate: Boolean(engineRotation),
+    rotationOffset,
+  }).ordered;
   let ordered;
   if (timeRange) {
-    const timeHead = routerHead.filter((engine) => isTimeEngine(engine));
-    const timeOthers = enabled.filter((engine) => isTimeEngine(engine) && !routerHead.includes(engine));
-    const nonTimeHead = routerHead.filter((engine) => !isTimeEngine(engine));
+    const timeHead = plannedHead.filter((engine) => isTimeEngine(engine));
+    const timeOthers = enabled.filter((engine) => isTimeEngine(engine) && !plannedHead.includes(engine));
+    const nonTimeHead = plannedHead.filter((engine) => !isTimeEngine(engine));
     ordered = [...timeHead, ...timeOthers, ...nonTimeHead];
   } else {
-    ordered = [...routerHead];
+    ordered = [...plannedHead];
   }
 
   // 尾部就是链上剩下的引擎，按链的顺序补齐。

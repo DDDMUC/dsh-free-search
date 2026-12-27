@@ -202,6 +202,51 @@ check("目标源数：没配时 deep = 2，其余 = 1",
   check("schema 默认 off", src.includes('searchProfile: z.string().default("off")'));
   check("设置页渲染四个档位按钮", clientSrc.includes("SEARCH_PROFILES.map((id) =>") && clientSrc.includes("applyTier(id)"));
   check("设置页能写回档位", clientSrc.includes('path: ["searchProfile"]'));
+  check("schema 默认关闭 engineRotation", src.includes("engineRotation: z.boolean().default(false)"));
+  check("auto 与 multi 共用 planCandidates", src.includes("planCandidates(routerHead,") && src.includes("planCandidates(eligible,"));
+  check("缓存 key 包含 engineRotation", src.includes("engineRotation: cfg.engineRotation === true"));
+  check("设置页暴露 engineRotation 开关", clientSrc.includes('path: ["engineRotation"]') && clientSrc.includes("t.engineRotationLabel"));
+}
+
+// ---------- H. 共用候选规划与等价能力层轮换（#69） ----------
+{
+  const { planCandidates, rotateGroup } = await import("../lib/multi_policy.js");
+  check("rotateGroup 边界与模运算",
+    rotateGroup(["a", "b", "c"], 0).join() === "a,b,c"
+    && rotateGroup(["a", "b", "c"], 1).join() === "b,c,a"
+    && rotateGroup(["a", "b", "c"], 4).join() === "b,c,a"
+    && rotateGroup(["a"], 3).join() === "a"
+    && rotateGroup([], 2).length === 0);
+
+  const pool = ["bing", "anysearch", "searxng", "exa"];
+  const off = planCandidates(pool, { rotate: false, rotationOffset: 2, maxEngines: 3 });
+  check("默认关闭轮换时保持严格池内顺序", off.selected.join() === "bing,anysearch,searxng" && off.fallbacks.join() === "exa");
+
+  const r1 = planCandidates(pool, { rotate: true, rotationOffset: 1, maxEngines: 3 });
+  const r2 = planCandidates(pool, { rotate: true, rotationOffset: 2, maxEngines: 3 });
+  check("开启轮换时跨请求平摊到池尾引擎",
+    r1.selected.join() === "anysearch,searxng,exa" && r1.fallbacks.join() === "bing"
+    && r2.selected.join() === "searxng,exa,bing" && r2.fallbacks.join() === "anysearch");
+
+  const filtered = planCandidates(["bing", "bad", "bing", "exa", "ddg"], {
+    isEligible: (id) => id !== "bad",
+    rotate: true,
+    rotationOffset: 1,
+    maxEngines: 2,
+  });
+  check("去重与资格过滤发生在轮换和上限之前",
+    filtered.ordered.join() === "exa,ddg,bing" && filtered.selected.join() === "exa,ddg");
+
+  const tiered = planCandidates(["noTimeKeyed", "timeKeyed", "noTimeFree", "timeFree"], {
+    timeRange: true,
+    isTimeCapable: (id) => id.startsWith("time"),
+    keylessFirst: true,
+    isKeyless: (id) => id.endsWith("Free"),
+    rotate: true,
+    rotationOffset: 1,
+  });
+  check("轮换严格保留 timeRange 与 keylessFirst 能力分层",
+    tiered.ordered.join() === "timeFree,timeKeyed,noTimeFree,noTimeKeyed");
 }
 
 console.log("");

@@ -244,6 +244,7 @@ function FreeSearchCard(props) {
   const hostLanguage = react.useSyncExternalStore(subscribeUiLocale, hostLocale, hostLocale);
   const [uiLang, setUiLang] = react.useState(savedUiLang);
   const [poolPolicy, setPoolPolicy] = react.useState("off");
+  const [engineRotation, setEngineRotation] = react.useState(false);
   const [promptStatePages, setPromptStatePages] = react.useState([]);
   const [promptStateIndex, setPromptStateIndex] = react.useState(0);
   const [promptToolsLang, setPromptToolsLang] = react.useState("");
@@ -639,6 +640,7 @@ function FreeSearchCard(props) {
           setZhPool(normalizePoolIds(v.zhPool, DEFAULT_ZH_POOL));
           setEnPool(normalizePoolIds(v.enPool, DEFAULT_EN_POOL));
           setPoolPolicy(normalizePoolPolicy(v.poolPolicy));
+          setEngineRotation(v.engineRotation === true);
           setFallbackOn(normalizeFallbackOn(v.fallbackOn));
   // 黑名单以文本形式回显（一行一个）；配置里存的是数组
   setBlockedDomains((Array.isArray(v.blockedDomains) ? v.blockedDomains : []).join("\n"));
@@ -1038,6 +1040,7 @@ function FreeSearchCard(props) {
     ops.push({ op: "set", path: ["fallbackOrder"], value: normalizeFallbackOrder(fallbackOrder) });
     ops.push({ op: "set", path: ["chainEnabled"], value: normalizeChainEnabled(chainEnabled) });
     ops.push({ op: "set", path: ["poolPolicy"], value: normalizePoolPolicy(poolPolicy) });
+    ops.push({ op: "set", path: ["engineRotation"], value: engineRotation === true });
     ops.push({ op: "set", path: ["zhPool"], value: normalizePoolIds(zhPool, DEFAULT_ZH_POOL) });
     ops.push({ op: "set", path: ["enPool"], value: normalizePoolIds(enPool, DEFAULT_EN_POOL) });
     ops.push({ op: "set", path: ["fallbackOn"], value: normalizeFallbackOn(fallbackOn) });
@@ -2909,6 +2912,28 @@ react_jsx_runtime.jsxs("div", {
           provider !== "auto" && provider !== "multi" && (zhPool.join(",") !== DEFAULT_ZH_POOL.join(",") || enPool.join(",") !== DEFAULT_EN_POOL.join(","))
             ? react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.languagePoolInactive })
             : null,
+          react_jsx_runtime.jsxs("div", {
+            className: "dshfs-field",
+            children: [
+              react_jsx_runtime.jsxs("label", {
+                className: "dshfs-check",
+                children: [
+                  react_jsx_runtime.jsx("input", {
+                    type: "checkbox",
+                    checked: engineRotation,
+                    disabled: !ready || saving,
+                    onChange: (e) => {
+                      setEngineRotation(e.target.checked);
+                      setDirty(true);
+                      setFailed(false);
+                      setSaveError("");
+                    },
+                  }),
+                  react_jsx_runtime.jsx(HintCard, { text: t.engineRotationHint, children: t.engineRotationLabel }),
+                ],
+              }),
+            ],
+          }),
                 ],
               }),
               // Tab 4: 行为（域名黑名单 / 安全搜索 / Bing 市场 / 全局开关 / 访问策略 / 会话规则）
