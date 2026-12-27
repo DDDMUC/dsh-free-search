@@ -1,7 +1,7 @@
 // Client entry: host wiring (inject/apply). The DSH wrapper is added by tools/build.mjs.
 import "./styles.js";
 import { NS, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate } from "./bridge.js";
-import { tt, activityText, uiLangRevision, getLocaleFace, setLocaleFace, setSidebarEntryController, setSlashCommandsController, setActivityPanelController, subscribeUiLocale, notifyUiLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
+import { tt, activityText, uiLangRevision, getLocaleFace, setLocaleFace, setSidebarEntryController, setSlashCommandsController, setComposerSwitcherController, setActivityPanelController, subscribeUiLocale, notifyUiLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
 import { ENGINES, engineLabel, filterEnabledEngines } from "./catalog.js";
 import { setOpenInSidebarBrowser, notifyProviderChange } from "./state.js";
 import { FreeSearchPanelIcon } from "./components.js";
@@ -345,12 +345,15 @@ function apply(ctx) {
       };
     }
   });
-  // 输入栏模型切换器左侧的搜索引擎热切换下拉菜单。
+  // 输入栏模型切换器左侧的搜索引擎热切换下拉菜单（默认开启，可由设置页 composerSwitcher 开关热切换）。
   // 宿主在 conversation.input.right 紧邻 conversation.input.model 之前渲染；
   // 旧宿主没有该座位时整体跳过，不影响其它功能。
-  try {
-    ctx.slots.inject("conversation.input.right", () =>
-      ctx.slots.register(
+  let composerSwitcherSeatReady = false;
+  let composerSwitcherDispose = null;
+  const syncComposerSwitcher = (enabled) => {
+    if (!composerSwitcherSeatReady) return;
+    if (enabled !== false && composerSwitcherDispose === null) {
+      composerSwitcherDispose = ctx.slots.register(
         {
           name: "conversation.input.right",
           id: "dsh-free-search-engine",
@@ -365,9 +368,36 @@ function apply(ctx) {
               } catch {}
             },
           })
-      )
-    );
+      );
+    } else if (enabled === false && composerSwitcherDispose !== null) {
+      composerSwitcherDispose();
+      composerSwitcherDispose = null;
+    }
+  };
+  setComposerSwitcherController(syncComposerSwitcher);
+  try {
+    ctx.slots.inject("conversation.input.right", () => {
+      composerSwitcherSeatReady = true;
+      // 先挂上（默认开启），再按持久化设置决定是否卸载；请求失败仍保持开启。
+      syncComposerSwitcher(true);
+      initialSettings
+        .then((result) => {
+          if (!composerSwitcherSeatReady) return;
+          const view = result?.ok ? result.value.namespaces.find((n) => n.ns === NS) : undefined;
+          if (view?.value?.composerSwitcher === false) syncComposerSwitcher(false);
+        })
+        .catch(() => {});
+      return () => {
+        composerSwitcherSeatReady = false;
+        setComposerSwitcherController(null);
+        if (composerSwitcherDispose !== null) {
+          composerSwitcherDispose();
+          composerSwitcherDispose = null;
+        }
+      };
+    });
   } catch {
+    setComposerSwitcherController(null);
     // 旧宿主：没有输入栏右侧槽位，跳过。
   }
 }

@@ -38,10 +38,11 @@ function createHost({
   provider = "auto",
   allowedEngines = ["bing", "ddg", "exa"],
   disabledEngines = [],
+  composerSwitcher = true,
   failMutate = false,
   throwOnComposerSlot = false,
 } = {}) {
-  const config = { provider, allowedEngines: [...allowedEngines], disabledEngines: [...disabledEngines] };
+  const config = { provider, composerSwitcher, allowedEngines: [...allowedEngines], disabledEngines: [...disabledEngines] };
   const webAccessState = new Map();
   const cleanups = [];
   const localeListeners = new Set();
@@ -328,6 +329,21 @@ await check("older hosts without conversation.input.right skip registration clea
   const host = createHost({ throwOnComposerSlot: true });
   assert.equal(host.registrations.filter((r) => r.meta.name === "conversation.input.right").length, 0);
   host.dispose();
+});
+
+await check("composerSwitcher setting defaults on, unmounts when saved false, and persists in Config", async () => {
+  const hostOff = createHost({ composerSwitcher: false });
+  await flush();
+  const entry = hostOff.registrations.find((r) => r.meta.name === "conversation.input.right");
+  assert.ok(entry, "slot registered before initialSettings resolves");
+  assert.equal(entry.disposed, true, "unmounts when persisted composerSwitcher is false");
+  hostOff.dispose();
+
+  const indexSrc = fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
+  assert.match(indexSrc, /composerSwitcher: z\.boolean\(\)\.default\(true\)\.volatile\(\)/);
+  assert.match(source, /setComposerSwitcher\(v\.composerSwitcher !== false\)/);
+  assert.match(source, /path: \["composerSwitcher"\], value: composerSwitcher !== false/);
+  assert.match(source, /composerSwitcherLabel/);
 });
 
 await check("web access mute options (turn / session) sync across same session and resume on engine click", async () => {

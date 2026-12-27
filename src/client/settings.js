@@ -1,6 +1,6 @@
 // Client module (settings); edit here and run `npm run build`.
 import { bridgeUrl, NS, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeExtensions, bridgeExtensionsInstall, bridgeExtensionsRemove, bridgeExtensionsProgress } from "./bridge.js";
-import { tt, savedUiLang, sidebarEntryController, slashCommandsController, activityPanelController, subscribeUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
+import { tt, savedUiLang, sidebarEntryController, slashCommandsController, composerSwitcherController, activityPanelController, subscribeUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
 import { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, TAB_ITEMS, tabOfSection, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails } from "./copy.js";
 import { renderImageSearchSection } from "./image_tab.js";
 import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
@@ -79,6 +79,7 @@ function FreeSearchCard(props) {
   const [provider, setProvider] = react.useState("bing");
   const [sidebarEntry, setSidebarEntry] = react.useState(true);
   const [slashCommands, setSlashCommands] = react.useState(true);
+  const [composerSwitcher, setComposerSwitcher] = react.useState(true);
   const [keylessFirst, setKeylessFirst] = react.useState(true);
   const [engineAccessPolicy, setEngineAccessPolicy] = react.useState({});
   const [activityPanel, setActivityPanel] = react.useState(true);
@@ -598,6 +599,8 @@ function FreeSearchCard(props) {
           sidebarEntryController?.(v.sidebarEntry !== false);
           setSlashCommands(v.slashCommands !== false);
           slashCommandsController?.(v.slashCommands !== false);
+          setComposerSwitcher(v.composerSwitcher !== false);
+          composerSwitcherController?.(v.composerSwitcher !== false);
           setKeylessFirst(v.keylessFirst === true);
           setEngineAccessPolicy(v.engineAccessPolicy && typeof v.engineAccessPolicy === "object" && !Array.isArray(v.engineAccessPolicy) ? { ...v.engineAccessPolicy } : {});
           setActivityPanel(v.activityPanel !== false);
@@ -1030,6 +1033,7 @@ function FreeSearchCard(props) {
     const ops = [{ op: "set", path: ["provider"], value: provider }];
     ops.push({ op: "set", path: ["sidebarEntry"], value: sidebarEntry !== false });
     ops.push({ op: "set", path: ["slashCommands"], value: slashCommands !== false });
+    ops.push({ op: "set", path: ["composerSwitcher"], value: composerSwitcher !== false });
     ops.push({ op: "set", path: ["keylessFirst"], value: keylessFirst === true });
     ops.push({ op: "set", path: ["engineAccessPolicy"], value: normalizeEngineAccessPolicy(engineAccessPolicy) });
     ops.push({ op: "set", path: ["activityPanel"], value: activityPanel !== false });
@@ -1267,6 +1271,7 @@ function FreeSearchCard(props) {
         notifyProviderChange(savedProvider);
         sidebarEntryController?.(sidebarEntry !== false);
         slashCommandsController?.(slashCommands !== false);
+        composerSwitcherController?.(composerSwitcher !== false);
         activityPanelController?.(activityPanel !== false);
         setFailed(false);
         setSaveError("");
@@ -3261,6 +3266,23 @@ react_jsx_runtime.jsxs("div", {
                             },
                           }),
                           react_jsx_runtime.jsx(HintCard, { text: t.slashCommandsHint, children: t.slashCommandsLabel }),
+                        ],
+                      }),
+                      react_jsx_runtime.jsxs("label", {
+                        className: "dshfs-platform",
+                        children: [
+                          react_jsx_runtime.jsx("input", {
+                            type: "checkbox",
+                            checked: composerSwitcher,
+                            disabled: !ready || saving,
+                            onChange: (e) => {
+                              setComposerSwitcher(e.target.checked);
+                              setDirty(true);
+                              setFailed(false);
+                              setSaveError("");
+                            },
+                          }),
+                          react_jsx_runtime.jsx(HintCard, { text: t.composerSwitcherHint, children: t.composerSwitcherLabel }),
                         ],
                       }),
                       react_jsx_runtime.jsxs("label", {

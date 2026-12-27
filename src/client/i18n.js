@@ -71,6 +71,8 @@ const I18N = {
     sidebarEntryHint: "关闭后不再注册侧栏入口，仍可用 /free-search 命令或插件页打开；该设置会持久化，重启后仍生效。",
     slashCommandsLabel: "注册聊天框斜杠命令",
     slashCommandsHint: "关闭后不再注册 /free-search-engine 和 /free-search，设置仍在插件页；该设置会持久化，重启后仍生效。",
+    composerSwitcherLabel: "在输入框显示搜索引擎切换按钮",
+    composerSwitcherHint: "默认开启：在输入栏模型切换器左侧显示搜索引擎热切换下拉菜单（含「仅本轮禁搜」「本会话禁搜」）。关闭后立即卸载该按钮，更新与重启后仍保持。",
     description: "免费搜索 —— 免密钥引擎、可选 API 集成与智能路由",
     keylessFirstLabel: "优先使用免 key 档",
     keylessFirstHint: "默认开启：配了 key 的引擎先走免 key 档，限流、额度用尽、鉴权或网络失败时才改用 key，省 key 的额度。关闭后，配了 key 的引擎一律直接使用 key。单个引擎可在「按引擎的访问策略」中覆盖这一选择。",
@@ -581,6 +583,8 @@ const I18N = {
     sidebarEntryHint: "When off, the sidebar entry is not registered; use /free-search or the plugin page instead. This setting persists across restarts.",
     slashCommandsLabel: "Register chat slash commands",
     slashCommandsHint: "When off, /free-search-engine and /free-search are not registered; settings stay on the plugin page. This setting persists across restarts.",
+    composerSwitcherLabel: "Show search engine switcher in the composer",
+    composerSwitcherHint: "On by default: shows the search-engine dropdown (including turn/session web-mute options) left of the model selector. Turning it off removes the button immediately and persists across updates and restarts.",
     description: "Free web search — keyless engines, optional API integrations, and smart routing",
     keylessFirstLabel: "Use keyless tiers first",
     keylessFirstHint: "On by default: an engine with a key tries its keyless tier first and switches to the key only when it is rate limited, out of quota, needs auth or fails to connect, which saves the key's quota. When off, an engine with a key always uses the key. Per-engine access policy can override this choice.",
@@ -1065,6 +1069,8 @@ const I18N = {
     sidebarEntryHint: "Когда выключено, запись в боковой панели не регистрируется; использовать /free-search или страницу плагина. Настройка сохраняется между перезапусками.",
     slashCommandsLabel: "Регистрировать слеш-команды чата",
     slashCommandsHint: "Когда выключено, /free-search-engine и /free-search не регистрируются; настройки остаются на странице плагина. Настройка сохраняется между перезапусками.",
+    composerSwitcherLabel: "Показывать переключатель поисковика в поле ввода",
+    composerSwitcherHint: "По умолчанию включено: показывает выпадающее меню поисковика (включая блокировку поиска на ход/сессию) слева от выбора модели. При выключении кнопка сразу убирается и настройка сохраняется после обновлений и перезапусков.",
     description: "Бесплатный веб-поиск — движки без ключа, необязательные интеграции API и умная маршрутизация",
     keylessFirstLabel: "Сначала движки без ключа",
     keylessFirstHint: "По умолчанию включено: движок с ключом сначала пробует безключевой уровень и переходит на ключ только при ограничении частоты, исчерпании квоты, требовании авторизации или сбое подключения — это экономит квоту ключа. Когда выключено, движок с ключом всегда использует ключ. Политика доступа для отдельного движка может переопределить этот выбор.",
@@ -1739,11 +1745,13 @@ let savedUiLang = "";
 let uiLangRevision = 0;
 let sidebarEntryController = null;
 let slashCommandsController = null;
+let composerSwitcherController = null;
 let activityPanelController = null;
 const getLocaleFace = () => localeFace;
 const setLocaleFace = (value) => { localeFace = value; };
 const setSidebarEntryController = (value) => { sidebarEntryController = value; };
 const setSlashCommandsController = (value) => { slashCommandsController = value; };
+const setComposerSwitcherController = (value) => { composerSwitcherController = value; };
 const getActivityPanelController = () => activityPanelController;
 const setActivityPanelController = (value) => { activityPanelController = value; };
 const uiLocaleListeners = new Set();
@@ -1774,4 +1782,4 @@ function panelLabel(active = getUiLocale()) {
   return PANEL_LABELS[localeId(active)] || PANEL_LABELS.en;
 }
 
-export { I18N, tt, PANEL_LABELS, ACTIVITY_LABELS, activityText, COMPOSER_SWITCH_LABELS, composerSwitchText, pluralRu, countText, localeFace, savedUiLang, uiLangRevision, sidebarEntryController, slashCommandsController, activityPanelController, getLocaleFace, setLocaleFace, setSidebarEntryController, setSlashCommandsController, getActivityPanelController, setActivityPanelController, uiLocaleListeners, subscribeUiLocale, notifyUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel };
+export { I18N, tt, PANEL_LABELS, ACTIVITY_LABELS, activityText, COMPOSER_SWITCH_LABELS, composerSwitchText, pluralRu, countText, localeFace, savedUiLang, uiLangRevision, sidebarEntryController, slashCommandsController, composerSwitcherController, activityPanelController, getLocaleFace, setLocaleFace, setSidebarEntryController, setSlashCommandsController, setComposerSwitcherController, getActivityPanelController, setActivityPanelController, uiLocaleListeners, subscribeUiLocale, notifyUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel };
