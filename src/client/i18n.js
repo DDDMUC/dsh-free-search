@@ -494,6 +494,8 @@ const I18N = {
     runtimeShellHint: "每个工具输出的第一行（Search (...)、Multi-Search (...)、Research brief: 等）。固定文字，不跟语言切换。",
     runtimePlaceholder: "空结果占位与边界标记",
     runtimePlaceholderHint: "没有结果时正文就是这一句；正文外面包着 <untrusted-web-content> 这一对标签。固定文字。",
+    runtimeWebAccessDenied: "禁搜拒绝提示",
+    runtimeWebAccessDeniedHint: "在输入栏开启「仅本轮禁搜」或「本会话禁搜」时，工具执行前（tools/pre-execute）统一返回的提示文案，随 promptLanguage 切换，暂不支持编辑。",
     promptHint: "内置语言页无法编辑和删除，其余页可自由编辑。",
     promptPlaceholder: "想固定发什么就加一页",
 
@@ -1001,6 +1003,8 @@ const I18N = {
     runtimeShellHint: "The first line of each tool's output (Search (...), Multi-Search (...), Research brief: ...). Fixed text, independent of the language switch.",
     runtimePlaceholder: "Empty-result placeholder and boundary",
     runtimePlaceholderHint: "With no results the body is exactly this line, and the body itself is wrapped in the <untrusted-web-content> pair. Fixed text.",
+    runtimeWebAccessDenied: "Web-mute denial prompt",
+    runtimeWebAccessDeniedHint: "Returned by tools/pre-execute when 'Block this turn' or 'Block this session' is active. Follows promptLanguage and is not editable.",
     promptHint: "The built-in language pages cannot be edited or deleted; the rest are yours to edit.",
     promptPlaceholder: "Add a page for anything you always want to send",
 
@@ -1437,6 +1441,8 @@ const I18N = {
     runtimeShellHint: "Первая строка вывода каждого инструмента (Search (…), Multi-Search (…), Research brief: …). Фиксированный текст, не зависит от переключения языка.",
     runtimePlaceholder: "Заглушка при пустых результатах и граница",
     runtimePlaceholderHint: "Без результатов тело — ровно эта строка, и само тело обёрнуто парой <untrusted-web-content>. Фиксированный текст.",
+    runtimeWebAccessDenied: "Сообщение при запрете поиска",
+    runtimeWebAccessDeniedHint: "Возвращается tools/pre-execute при активной блокировке поиска на ход или сессию. Следует promptLanguage и недоступен для редактирования.",
     promptHint: "Встроенные страницы языков нельзя изменить или удалить; остальные можно править.",
     promptPlaceholder: "Добавить страницу для того, что всегда нужно отправлять",
     marketZhCN: "zh-CN — Китай (по умолчанию)",

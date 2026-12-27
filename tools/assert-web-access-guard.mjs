@@ -117,6 +117,13 @@ try {
     assert.deepEqual(g3.get("persist-s"), { sessionId: "persist-s", mode: "off", prevMode: "off" });
   });
 
+  check("settings client displays read-only tri-lingual webAccessDenied preview", () => {
+    const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+    assert.match(client, /const renderWebAccessDeniedSegment = \(\) =>/);
+    assert.match(client, /renderWebAccessDeniedSegment\(\),/);
+    assert.match(client, /用户已禁用网页搜索和 web_fetch，勿再次尝试；仅使用现有对话上下文和本地文件作答。/);
+  });
+
   check("rejects empty sessionId and invalid modes", () => {
     const guard = createWebAccessGuard();
     assert.equal(guard.set("", "session"), null);

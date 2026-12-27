@@ -1821,6 +1821,17 @@ function FreeSearchCard(props) {
       ],
     }, "placeholder");
 
+  const renderWebAccessDeniedSegment = () =>
+    react_jsx_runtime.jsxs("div", {
+      className: "dshfs-segment",
+      children: [
+        runtimeHead(t.runtimeWebAccessDeniedHint, t.runtimeWebAccessDenied),
+        ["zh", "en", "ru"].map((lang) =>
+          runtimeRow(lang, systemCopy(lang).webAccessDenied, "wad-" + lang)
+        ),
+      ],
+    }, "webAccessDenied");
+
   const renderToolsSegment = () =>
     react_jsx_runtime.jsxs("div", {
       className: "dshfs-segment",
@@ -4096,6 +4107,7 @@ react_jsx_runtime.jsxs("div", {
                   renderFallbackSegment(),
                   renderShellSegment(),
                   renderPlaceholderSegment(),
+                  renderWebAccessDeniedSegment(),
                 ],
               }),
               }),
