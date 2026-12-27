@@ -278,6 +278,9 @@ function FreeSearchCard(props) {
   const [updateInfo, setUpdateInfo] = react.useState(null);
   const [restoreRunning, setRestoreRunning] = react.useState(false);
   const [restoreMessage, setRestoreMessage] = react.useState("");
+  const [cleanLocalOnRestore, setCleanLocalOnRestore] = react.useState(false);
+  const [cleanKeysOnRestore, setCleanKeysOnRestore] = react.useState(false);
+  const [cleanReportsOnRestore, setCleanReportsOnRestore] = react.useState(false);
   const [doctorText, setDoctorText] = react.useState("");
   const [doctorRunning, setDoctorRunning] = react.useState(false);
   const [exportingDiagnostics, setExportingDiagnostics] = react.useState(false);
@@ -1290,16 +1293,47 @@ function FreeSearchCard(props) {
   };
 
   const runRestoreProvider = async () => {
+    if (typeof window !== "undefined" && typeof window.confirm === "function") {
+      const confirmed = window.confirm(
+        t.restoreConfirm({
+          cleanLocal: cleanLocalOnRestore,
+          cleanKeys: cleanKeysOnRestore,
+          cleanReports: cleanReportsOnRestore,
+        })
+      );
+      if (!confirmed) return;
+    }
     setRestoreRunning(true);
     setRestoreMessage("");
     try {
-      const result = await bridgeRestoreProvider();
+      const result = await bridgeRestoreProvider({
+        cleanLocalData: cleanLocalOnRestore,
+        cleanApiKeys: cleanKeysOnRestore,
+        cleanReports: cleanReportsOnRestore,
+      });
       if (result.ok) {
-        setRestoreMessage(result.value?.changed ? t.restoreOfficialDone : t.restoreOfficialNone);
-        if (result.value?.changed) {
-        invalidateSettingsCache();
-        load();
-      }
+        const parts = [result.value?.changed ? t.restoreOfficialDone : t.restoreOfficialNone];
+        const pushSummary = (entry, done, partial, none) => {
+          if (!entry) return;
+          const removedCount = Array.isArray(entry.removed) ? entry.removed.length : 0;
+          const failedList = Array.isArray(entry.failed) ? entry.failed : [];
+          if (failedList.length > 0) {
+            parts.push(partial(removedCount, failedList.map((item) => item.target).join(", ")));
+          } else if (removedCount > 0) {
+            parts.push(done(removedCount));
+          } else {
+            parts.push(none);
+          }
+        };
+        pushSummary(result.value?.localData, t.restoreLocalDone, t.restoreLocalPartial, t.restoreLocalNone);
+        pushSummary(result.value?.apiKeys, t.restoreKeysDone, t.restoreKeysPartial, t.restoreKeysNone);
+        pushSummary(result.value?.reports, t.restoreReportsDone, t.restoreReportsPartial, t.restoreReportsNone);
+        setRestoreMessage(parts.join(" "));
+        const keysChanged = Array.isArray(result.value?.apiKeys?.removed) && result.value.apiKeys.removed.length > 0;
+        if (result.value?.changed || keysChanged) {
+          invalidateSettingsCache();
+          load();
+        }
       } else {
         setRestoreMessage(t.restoreOfficialFailed(result.message ?? "unknown"));
       }
@@ -3760,22 +3794,6 @@ react_jsx_runtime.jsxs("div", {
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
                 children: [
-                  react_jsx_runtime.jsx("button", {
-                    className: "dshfs-btn",
-                    type: "button",
-                    onClick: runRestoreProvider,
-                    disabled: restoreRunning || saving || !ready,
-                    children: restoreRunning ? t.restoringOfficial : t.restoreOfficial,
-                  }),
-                  react_jsx_runtime.jsx("p", {
-                    className: "dshfs-hint",
-                    children: restoreMessage || t.restoreOfficialHint,
-                  }),
-                ],
-              }),
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
-                children: [
                   react_jsx_runtime.jsx("p", {
                     className: "dshfs-hint",
                     children: t.keysHint,
@@ -4385,6 +4403,66 @@ react_jsx_runtime.jsxs("div", {
                     ],
                   }),
                   react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.diagnosticsActionsHint }),
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-diagRestore",
+                    children: [
+                      react_jsx_runtime.jsxs("label", {
+                        className: "dshfs-diagRestoreCheck",
+                        title: t.restoreCleanLocalHint,
+                        children: [
+                          react_jsx_runtime.jsx("input", {
+                            type: "checkbox",
+                            checked: cleanLocalOnRestore,
+                            disabled: restoreRunning || saving || !ready,
+                            onChange: (event) => setCleanLocalOnRestore(event.target.checked),
+                          }),
+                          react_jsx_runtime.jsx("span", { children: t.restoreCleanLocalLabel }),
+                        ],
+                      }),
+                      react_jsx_runtime.jsxs("label", {
+                        className: "dshfs-diagRestoreCheck",
+                        title: t.restoreCleanKeysHint,
+                        children: [
+                          react_jsx_runtime.jsx("input", {
+                            type: "checkbox",
+                            checked: cleanKeysOnRestore,
+                            disabled: restoreRunning || saving || !ready,
+                            onChange: (event) => setCleanKeysOnRestore(event.target.checked),
+                          }),
+                          react_jsx_runtime.jsx("span", { children: t.restoreCleanKeysLabel }),
+                        ],
+                      }),
+                      react_jsx_runtime.jsxs("label", {
+                        className: "dshfs-diagRestoreCheck",
+                        title: t.restoreCleanReportsHint,
+                        children: [
+                          react_jsx_runtime.jsx("input", {
+                            type: "checkbox",
+                            checked: cleanReportsOnRestore,
+                            disabled: restoreRunning || saving || !ready,
+                            onChange: (event) => setCleanReportsOnRestore(event.target.checked),
+                          }),
+                          react_jsx_runtime.jsx("span", { children: t.restoreCleanReportsLabel }),
+                        ],
+                      }),
+                      react_jsx_runtime.jsxs("div", {
+                        className: "dshfs-diagActions",
+                        children: [
+                          react_jsx_runtime.jsx("button", {
+                            className: "dshfs-btn",
+                            type: "button",
+                            onClick: runRestoreProvider,
+                            disabled: restoreRunning || saving || !ready,
+                            children: restoreRunning ? t.restoringOfficial : t.restoreOfficial,
+                          }),
+                        ],
+                      }),
+                      react_jsx_runtime.jsx("p", {
+                        className: "dshfs-hint",
+                        children: restoreMessage || t.restoreOfficialHint,
+                      }),
+                    ],
+                  }),
                   updateInfo && updateInfo.ok
                     ? updateInfo.upgraded
                       ? react_jsx_runtime.jsxs("div", {

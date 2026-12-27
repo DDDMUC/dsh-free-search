@@ -80,6 +80,8 @@ const css = [
   ".dshfs-imgPillSlate{background:rgba(100,116,139,.12);color:#475569}",
   ".dshfs-imageDesc{margin:0;font-size:12px;line-height:1.5;opacity:.78}",
   ".dshfs-diagActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}",
+  ".dshfs-diagRestore{margin-top:10px;padding-top:10px;border-top:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;gap:8px}",
+  ".dshfs-diagRestoreCheck{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:inherit;cursor:pointer;user-select:none}",
   ".dshfs-diagStatus{display:flex;flex-wrap:wrap;gap:8px;align-items:center}",
   "@media (max-width:720px){.dshfs-imageKeyGrid,.dshfs-imageGrid{grid-template-columns:1fr}.dshfs-imageCardWide{flex-direction:column;align-items:flex-start}}",
   "@media (prefers-color-scheme: dark){.dshfs-tabs{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}.dshfs-tabItem:hover{background:rgba(106,168,255,.1)}.dshfs-tabItemActive,.dshfs-tabItemActive:hover{color:#0d1626;background:linear-gradient(135deg,#8bbcff,#61d4c9);box-shadow:0 4px 12px rgba(0,0,0,.22)}.dshfs-subtabs{border-bottom-color:rgba(255,255,255,.1)}.dshfs-subtabItemActive{color:#8bbcff;border-bottom-color:#8bbcff}.dshfs-imageFlow{border-color:rgba(139,188,255,.22);background:linear-gradient(135deg,rgba(139,188,255,.08),rgba(167,139,250,.06))}.dshfs-imageRoutingTitle{color:#8bbcff}.dshfs-flowTagViolet{background:rgba(167,139,250,.18);color:#c4b5fd}.dshfs-flowTagBlue{background:rgba(96,165,250,.18);color:#93c5fd}.dshfs-flowTagTeal{background:rgba(45,212,191,.18);color:#5eead4}.dshfs-flowChip{border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.08);color:#f5f5f7}.dshfs-imageKeyCard{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.03)}.dshfs-imageKeyCardReuse{background:rgba(255,255,255,.02);border-color:rgba(255,255,255,.16)}.dshfs-imageJumpBtn{border-color:rgba(139,188,255,.35);background:rgba(139,188,255,.12);color:#93c5fd}.dshfs-imageCard{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.04)}.dshfs-imageCardName:hover{color:#93c5fd}.dshfs-imageCardId{background:rgba(255,255,255,.08)}.dshfs-imgPillGreen{background:rgba(48,209,88,.18);color:#6ee7a0}.dshfs-imgPillAmber{background:rgba(251,191,36,.18);color:#fcd34d}.dshfs-imgPillRose{background:rgba(251,113,133,.18);color:#fda4af}.dshfs-imgPillViolet{background:rgba(167,139,250,.18);color:#c4b5fd}.dshfs-imgPillBlue{background:rgba(96,165,250,.18);color:#93c5fd}.dshfs-imgPillTeal{background:rgba(45,212,191,.18);color:#5eead4}.dshfs-imgPillSlate{background:rgba(148,163,184,.18);color:#cbd5e1}}",
@@ -790,6 +792,7 @@ const css = [
   ".dshfs-exChipOn{background:rgba(255,69,58,.14);border-color:rgba(255,69,58,.38);color:#ff8a80}",
   ".dshfs-exChipOn input{background:#ff453a;border-color:#ff453a}",
   ".dshfs-sessionRule{border-color:rgba(255,255,255,.11);background:rgba(255,255,255,.035)}",
+  ".dshfs-diagRestore{border-top-color:rgba(255,255,255,.1)}",
   "}"
 ].join("");
 const tagId = "dsh-free-search/card.css";

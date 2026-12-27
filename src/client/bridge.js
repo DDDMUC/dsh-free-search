@@ -28,11 +28,15 @@ async function bridgeRead(endpoint, body = "{}") {
   }
 }
 
-async function bridgeRestoreProvider() {
+async function bridgeRestoreProvider(options = {}) {
   const response = await fetch(bridgeUrl("restore-provider"), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: "{}",
+    body: JSON.stringify({
+      cleanLocalData: options?.cleanLocalData === true,
+      cleanApiKeys: options?.cleanApiKeys === true,
+      cleanReports: options?.cleanReports === true,
+    }),
   });
   return response.json();
 }

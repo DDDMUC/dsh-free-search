@@ -21,6 +21,8 @@ import { rememberSecret, redactSecrets, environmentSecrets } from "../../lib/red
 import { DDG_HTML_URL, DDG_LITE_URL, BING_URL, TAVILY_URL, FIRECRAWL_URL, FIRECRAWL_KEYLESS_COOLDOWN_MS, firecrawlKeylessBlock, proxyFingerprint, PARALLEL_URL, PARALLEL_MCP_URL, PARALLEL_USER_AGENT, KEENABLE_URL, KEENABLE_MCP_URL, SERPBASE_URL, SERPLY_URL, YOUCOM_URL, YOUCOM_FREE_URL, YOUCOM_KEYS_LINK, DOUBAO_SEARCH_URL, ZHIHU_MCP_URL, USER_AGENT, ACCEPT_LANG, activeAcceptLanguage, LANG_PROFILES, MARKET_TO_LANG, TIME_RANGES, DAYS_BY_RANGE, KEENABLE_REL, SEARXNG_TIME, isoDaysAgo, parseTimeRange, approximateTimeRange, decodeEntities, SNIPPET_NOISE, cleanSnippet, SNIPPET_MAX_BY_ENGINE, snippetCap, stripTags, extractDdgUrl, uniqueSources, fetchHtml, fetchHtmlWithRetry, SEARXNG_INSTANCES, ANYSEARCH_URL, EXA_MCP_URL, activeOutputLanguage, isFirecrawlKeylessRefusal, isFirecrawlKeylessBlocked, splitApiKeys, markFirecrawlKeylessBlocked, acceptLanguageFor, setActiveAcceptLanguage, searchLanguage, configLanguage, outputLanguage, setActiveOutputLanguage, getActiveOutputLanguage, stripZhihuTracking } from "../../lib/engines/shared.js";
 import { searchAnysearch, resetIgnoredAnysearchKey } from "../../lib/engines/anysearch.js";
 import { FREE_SEARCH_NS, BRIDGE_PREFIX, PACKAGE_VERSION, SEARCH_MODES, externalFailures, setExternalEngines, externalEngineStatus, externalDiscoveryFailures, PLUGIN_NPM_URL, PLUGIN_REPO_URL, fetchLatestVersion, installedVersion, compareVersions, detectInstallMode, KEY_REF_MAP, dshHomeDir } from "./config.js";
+import { removeLocalPluginData, removeDeepResearchReports } from "../../lib/restore.js";
+import { resolveReportDir } from "../../lib/deep_research.js";
 import { autoDefaultProvider } from "./uncertainty.js";
 
 function parseAuthority(authority) {
@@ -757,7 +759,56 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
       path: `${BRIDGE_PREFIX}/restore-provider`,
       handler: async (req, res) => {
         if (!guard(req, res)) return;
-        writeJson(res, 200, await handlers.restoreOfficialProvider());
+        const body = (await readJsonBody(req)) ?? {};
+        const result = await handlers.restoreOfficialProvider();
+        if (!result.ok) {
+          writeJson(res, 200, result);
+          return;
+        }
+        const value = { ...(result.value ?? {}) };
+        if (body?.cleanLocalData === true) {
+          value.localData = removeLocalPluginData();
+        }
+        if (body?.cleanReports === true) {
+          value.reports = removeDeepResearchReports({ reportDir: resolveReportDir(getConfig()) });
+        }
+        if (body?.cleanApiKeys === true) {
+          const removed = [];
+          const failed = [];
+          const credentialsSvc = getCredentials();
+          const refs = [...new Set([...Object.values(KEY_REF_MAP), ...Object.keys(LEGACY_EXTERNAL_KEY_FIELDS ?? {})])];
+          if (credentialsSvc) {
+            for (const ref of refs) {
+              try {
+                const existing = await credentialsSvc.resolve(ref);
+                if (typeof existing === "string" && existing.length > 0) {
+                  await credentialsSvc.unset(ref);
+                  removed.push(ref);
+                }
+              } catch (error) {
+                failed.push({ target: ref, error: String(error?.message ?? error) });
+              }
+            }
+          }
+          try {
+            const cfg = getConfig() ?? {};
+            const keyFields = [...new Set([...Object.keys(KEY_REF_MAP), ...Object.values(LEGACY_EXTERNAL_KEY_FIELDS ?? {})])];
+            const ops = [];
+            for (const field of keyFields) {
+              if (typeof cfg[field] === "string" && cfg[field].length > 0) {
+                ops.push({ op: "set", path: [field], value: "" });
+              }
+            }
+            if (ops.length > 0) {
+              await settings.mutate(FREE_SEARCH_NS, ops);
+              for (const op of ops) removed.push(String(op.path[0]));
+            }
+          } catch (error) {
+            failed.push({ target: "plugin-config", error: String(error?.message ?? error) });
+          }
+          value.apiKeys = { removed, failed };
+        }
+        writeJson(res, 200, { ...result, value });
       },
     },
     {

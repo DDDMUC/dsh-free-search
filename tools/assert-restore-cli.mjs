@@ -213,4 +213,51 @@ check("--profile narrows the cleanup to one profile", () => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
+check("removeLocalPluginData removes only ephemeral plugin files and cache, keeping credentials and reports", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-restore-local-"));
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-restore-cache-"));
+  for (const name of restore.LOCAL_PLUGIN_FILES) {
+    fs.writeFileSync(path.join(home, name), "{}");
+  }
+  fs.writeFileSync(path.join(home, ".credentials.yaml"), "secret: keep");
+  const reportsDir = path.join(home, "free-search-reports");
+  fs.mkdirSync(reportsDir, { recursive: true });
+  fs.writeFileSync(path.join(reportsDir, "r.md"), "keep");
+  fs.writeFileSync(path.join(cacheDir, "research.db"), "cache");
+
+  const result = restore.removeLocalPluginData({ home, cacheDir });
+  assert.equal(result.failed.length, 0);
+  for (const name of restore.LOCAL_PLUGIN_FILES) {
+    assert.equal(fs.existsSync(path.join(home, name)), false, `${name} should be removed`);
+  }
+  assert.equal(fs.existsSync(cacheDir), false, "cacheDir should be removed");
+  assert.equal(fs.existsSync(path.join(home, ".credentials.yaml")), true, ".credentials.yaml must be kept");
+  assert.equal(fs.existsSync(path.join(reportsDir, "r.md")), true, "reports must be kept");
+
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+check("removeDeepResearchReports removes report dir and refuses unsafe paths", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-restore-rep-"));
+  const reportsDir = path.join(home, "free-search-reports");
+  fs.mkdirSync(reportsDir, { recursive: true });
+  fs.writeFileSync(path.join(reportsDir, "a.md"), "report");
+
+  const unsafeHome = restore.removeDeepResearchReports({ reportDir: home, home });
+  assert.equal(unsafeHome.removed.length, 0);
+  assert.equal(unsafeHome.failed.length, 1);
+  assert.match(unsafeHome.failed[0].error, /unsafe/);
+  assert.equal(fs.existsSync(reportsDir), true, "reports must still exist after refused delete");
+
+  const unsafeUserHome = restore.removeDeepResearchReports({ reportDir: os.homedir(), home });
+  assert.equal(unsafeUserHome.failed.length, 1);
+
+  const ok = restore.removeDeepResearchReports({ reportDir: reportsDir, home });
+  assert.equal(ok.failed.length, 0);
+  assert.deepEqual(ok.removed, ["free-search-reports"]);
+  assert.equal(fs.existsSync(reportsDir), false, "report dir should be removed");
+
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
 console.log(`OK: ${checks} restore checks passed`);
