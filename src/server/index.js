@@ -39,6 +39,7 @@ import { autoInstallMigrations, isPackageInstalled, readMigrationManifest } from
 import { stripTrackingParams, normalizeUrlForDedupe } from "../../lib/url_norm.js";
 import { selectEngines, planCandidates, planTopUp, resolveMinSources, describeTarget, credentialRequirement, partitionByCredentials, rankMergedResults, domainOf, REQUIRED_CREDENTIALS , normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveMinSources, effectiveSearchBudgetMs } from "../../lib/multi_policy.js";
 import { assessResultQuality } from "../../lib/result_quality.js";
+import { summarizeEvidence, formatEvidenceSummary, appendEvidenceSummary, stripEvidenceSummary } from "../../lib/evidence_summary.js";
 import { attachSearchTrace, getSearchTrace, observabilityMeta } from "../../lib/search_trace.js";
 import { promptLanguageOf, toolLanguageOf, systemCopy, toolDescription, toolParam, localizedEffect, effectivePromptText, normalizePromptPages, PROMPT_SEGMENTS, PROMPT_BUILTIN_LANGS } from "../../lib/prompt_i18n.js";
 export { PROMPT_SEGMENTS } from "../../lib/prompt_i18n.js";
@@ -94,6 +95,7 @@ import { LEGACY_MIGRATABLE_KEYS, readLegacyFreeSearchSection, resolveConfig, cha
 import { bridgeTrust, rememberTrustedHosts, advertisedHostOf, isBridgeRequestAllowed, makeBridgeRoutes } from "./bridge.js";
 import { runWithSessionPolicy, getSessionPolicyContext, isPromptSourceKind, detectTurnSourceKind, evaluateSessionPolicy, normalizeSessionEnginePolicy, matchSessionRule, rememberSessionContext, getRememberedSessionContext, getSessionManualDisabled, setSessionManualDisabled } from "../../lib/session_policy.js";
 import { createWebAccessGuard, pickExecSessionId } from "../../lib/web_access_guard.js";
+import { createTurnBudgetGuard } from "../../lib/turn_budget_guard.js";
 
 // 兼容 guard（#55）：Node 会优先解析插件目录下的嵌套依赖，若那里残留旧的
 // @deepseek-ai/schemastery（如 node_modules/dsh-free-search/node_modules/... -> 3.18.1），
@@ -176,6 +178,10 @@ const Config = z.object({
   // 单引擎单次尝试超时（毫秒）：0 = 自动（总预算一半、上限 10 秒），正数夹在 1000..60000。
   // 预算内单源超时会换下一个候选并短冷却，不再把剩余总预算一次吃光。
   engineTimeoutMs: z.number().default(0).volatile(),
+  // #69 Phase 2.2: per-turn cumulative hard-stop budgets (0 = unlimited; resets on turn/end).
+  maxSearchesPerTurn: z.number().default(0).volatile(),
+  maxFetchesPerTurn: z.number().default(0).volatile(),
+  maxCharsPerTurn: z.number().default(0).volatile(),
   // #69：是否启用同优先级引擎轮换（默认关闭，保持用户配置的池内固定顺序）。
   engineRotation: z.boolean().default(false).volatile(),
   multiMaxEngines: z.number().default(0).volatile(),
@@ -1507,6 +1513,10 @@ function apply(ctx, config) {
           // #72：缓存命中同样过一遍黑名单——首版修复前写入的缓存里可能残留屏蔽域名
           const cachedResult = applyBlockedFilterToResult({ ...hit.value, sources: hit.value.sources?.slice() });
           const cachedQuality = assessResultQuality({ query: request.query, sources: cachedResult.sources ?? [] });
+          const cachedEvidence = formatEvidenceSummary(
+            summarizeEvidence({ query: request.query, sources: cachedResult.sources ?? [], quality: cachedQuality })
+          );
+          if (cachedEvidence) cachedResult.content = appendEvidenceSummary(cachedResult.content, cachedEvidence);
           attachSearchTrace(cachedResult, {
             engineUsed: hit.value?.provider ?? hit.value?.engine ?? "",
             latencyMs: 0,
@@ -1653,6 +1663,10 @@ function apply(ctx, config) {
           s.snippet ? { ...s, snippet: cleanSnippet(s.snippet, snippetCap(engine)) } : s
         );
         appendContentNote(result, "Note: low-confidence results (" + quality.reasons.join(", ") + ").");
+        const evidenceLine = formatEvidenceSummary(
+          summarizeEvidence({ query: request.query, sources: result.sources, quality })
+        );
+        if (evidenceLine) result.content = appendEvidenceSummary(result.content, evidenceLine);
         const cached = { ...result, provider: engine, engine };
         attachSearchTrace(cached, buildTrace(engine, cached, quality));
         return { ...cached, _cache: "miss" };
@@ -1763,6 +1777,10 @@ function apply(ctx, config) {
             if (quality.lowConfidence) {
               appendContentNote(result, "Note: low-confidence results (" + quality.reasons.join(", ") + ").");
             }
+            const evidenceLine = formatEvidenceSummary(
+              summarizeEvidence({ query: request.query, sources: result.sources, quality })
+            );
+            if (evidenceLine) result.content = appendEvidenceSummary(result.content, evidenceLine);
             // 写入缓存（只缓存成功且非低置信结果，失败走 throw 天然不缓存）
             const cached = { ...result, provider: engine, engine: engine };
             attachSearchTrace(cached, buildTrace(engine, cached, quality));
@@ -1996,6 +2014,7 @@ function apply(ctx, config) {
   const webAccessGuard = createWebAccessGuard({
     filePath: path.join(dshHomeDir(), "free-search-web-mute.json"),
   });
+  const turnBudgetGuard = createTurnBudgetGuard();
   const webAccessBridge = {
     query: (body) => {
       const sid = typeof body?.sessionId === "string" ? body.sessionId.trim() : "";
@@ -2956,10 +2975,13 @@ function apply(ctx, config) {
     const finalSourceList = dedupeNearDuplicates(sanitizeSources(finalSources));
     const quality = assessResultQuality({ query: q, sources: finalSourceList });
     if (quality.lowConfidence) notes.push(`lowConfidence: [${quality.reasons.join(", ")}]`);
+    const multiEvidence = formatEvidenceSummary(
+      summarizeEvidence({ query: q, sources: finalSourceList, quality })
+    );
     const result = {
       provider: "multi_search",
       // #108: the multi tool bypasses provider.search, so sanitize here as well
-      content: stripLoneSurrogates(`Note: ${notes.join("; ")}`),
+      content: stripLoneSurrogates(appendEvidenceSummary(`Note: ${notes.join("; ")}`, multiEvidence) ?? ""),
       sources: dedupeNearDuplicates(sanitizeSources(finalSources)),
       truncated: false,
     };
@@ -3088,6 +3110,7 @@ function apply(ctx, config) {
           const sid = String(session?.id ?? session?.header?.id ?? "");
           if (sid !== "" && event?.type === "turn/end") {
             webAccessGuard.onTurnEnd(sid);
+            turnBudgetGuard.onTurnEnd(sid);
             return;
           }
           const kind = event?.type === "user/message" ? String(event?.data?.source?.kind ?? "") : "";
@@ -3109,14 +3132,19 @@ function apply(ctx, config) {
   }, "free-search: session source tracking");
 
   ctx.inject(["tools"], (sctx) => {
-    // 输入栏「仅本轮禁搜 / 本会话禁搜」硬拦截：在工具分发前拒绝联网搜索与 web_fetch，
-    // 不删除工具 Schema，也不降低提示词 Token 消耗；纯本地 cache_search / file_search 放行。
+    // 输入栏「仅本轮禁搜 / 本会话禁搜」与每轮硬停预算守卫：
+    // 在工具分发前拦截超限或禁搜调用，纯本地 cache_search / file_search 放行。
     sctx.effect(
       () =>
         sctx.on("tools/pre-execute", (exec, next) => {
           const sid = pickExecSessionId(exec);
-          const denial = sid !== "" ? webAccessGuard.checkTool(sid, exec?.name, exec?.arguments, promptLanguageOf(current())) : null;
-          if (denial !== null) return denial;
+          if (sid !== "") {
+            const lang = promptLanguageOf(current());
+            const denial = webAccessGuard.checkTool(sid, exec?.name, exec?.arguments, lang);
+            if (denial !== null) return denial;
+            const budgetDenial = turnBudgetGuard.check(sid, exec?.name, exec?.arguments, current(), lang);
+            if (budgetDenial !== null) return budgetDenial;
+          }
           return next();
         }),
       "free-search: web access guard"
@@ -3154,6 +3182,8 @@ function apply(ctx, config) {
           if (sessionId === "") {
             // 只在第一次取不到时记一条，避免每个工具调用都刷日志。
             activityNoteMiss(exec);
+          } else {
+            turnBudgetGuard.recordStart(sessionId, exec?.name, exec?.arguments);
           }
           // 即使取不到会话，也要把 callId 带下去：面板靠它把记录和
           // 「这次调用交给模型的文本」对上（#197 后续）。
@@ -3187,6 +3217,11 @@ function apply(ctx, config) {
               .filter((item) => item.text.trim() !== "");
             if (text.trim() !== "" || contexts.length > 0) {
               activityAttachResult(exec?.callId, text, contexts.length > 0 ? { contexts } : undefined);
+            }
+            const sid = pickExecSessionId(exec);
+            if (sid !== "") {
+              const totalChars = text.length + contexts.reduce((sum, item) => sum + item.text.length, 0);
+              turnBudgetGuard.recordResultChars(sid, exec?.name, exec?.arguments, totalChars);
             }
           } catch {
             // 观测面：拿不到正文不影响工具本身。
@@ -3707,7 +3742,7 @@ function apply(ctx, config) {
             },
             render(args, value) {
               const lines = value.sources.map((s, i) => `- [${s.title ?? s.url}](${s.url})${qualitySuffix(s)}${s.snippet ? ` - ${s.snippet}` : ""}${s.publishedAt ? ` (${s.publishedAt})` : ""}`);
-              const note = value.content ? String(value.content).trim() : "";
+              const note = stripEvidenceSummary(value.content);
               // 空结果时区分「真的没搜到」与「引擎出错」：有 note（失败原因等）就展示，而不是谎报 No results
               const body = lines.length > 0 ? `${lines.join("\n")}${note ? `\n\n${note}` : ""}` : note || "No results found.";
               const uncertainty = value.meta?.uncertainty;
@@ -3720,7 +3755,11 @@ function apply(ctx, config) {
                 quality && quality.level === "low"
                   ? `\n\nResult quality: low${Array.isArray(quality.reasons) && quality.reasons.length > 0 ? ` — ${quality.reasons.join("; ")}` : ""}`
                   : "";
-              return [{ type: "text", text: `Search (${value.provider}${args.timeRange ? `, timeRange=${args.timeRange}` : ""}):\n${wrapUntrustedBlock(body)}${confidence}${qualityNote}` }];
+              const evidenceSummary = formatEvidenceSummary(
+                summarizeEvidence({ query: args.query, sources: value.sources, quality: value.meta?.quality })
+              );
+              const evidenceNote = evidenceSummary ? `\n\n${evidenceSummary}` : "";
+              return [{ type: "text", text: `Search (${value.provider}${args.timeRange ? `, timeRange=${args.timeRange}` : ""}):\n${wrapUntrustedBlock(body)}${confidence}${qualityNote}${evidenceNote}` }];
             },
           },
           async execute(args, exec) {
@@ -3836,7 +3875,7 @@ function apply(ctx, config) {
                 const seenStr = Array.isArray(s.seenIn) && s.seenIn.length > 0 ? ` [seen in: ${s.seenIn.join(", ")}]` : "";
                 return `- [${s.title ?? s.url}](${s.url})${seenStr}${qualitySuffix(s)}${s.snippet ? ` - ${s.snippet}` : ""}${s.publishedAt ? ` (${s.publishedAt})` : ""}`;
               });
-              const note = value.content ? String(value.content).trim() : "";
+              const note = stripEvidenceSummary(value.content);
               // 空结果时区分「真的没搜到」与「引擎出错」：有 note（失败原因等）就展示，而不是谎报 No results
               const body = lines.length > 0 ? `${lines.join("\n")}${note ? `\n\n${note}` : ""}` : note || "No results found.";
               const uncertainty = value.meta?.uncertainty;
@@ -3849,7 +3888,11 @@ function apply(ctx, config) {
                 quality && quality.level === "low"
                   ? `\n\nResult quality: low${Array.isArray(quality.reasons) && quality.reasons.length > 0 ? ` — ${quality.reasons.join("; ")}` : ""}`
                   : "";
-              return [{ type: "text", text: `Multi-Search (${value.provider}):\n${wrapUntrustedBlock(body)}${confidence}${qualityNote}` }];
+              const evidenceSummary = formatEvidenceSummary(
+                summarizeEvidence({ query: args.query, sources: value.sources, quality: value.meta?.quality })
+              );
+              const evidenceNote = evidenceSummary ? `\n\n${evidenceSummary}` : "";
+              return [{ type: "text", text: `Multi-Search (${value.provider}):\n${wrapUntrustedBlock(body)}${confidence}${qualityNote}${evidenceNote}` }];
             },
           },
           async execute(args, exec) {

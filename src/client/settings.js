@@ -9,6 +9,7 @@ import { recentPositionEdits, ENGINES, engineLabel, engineShortName, serverEngin
 import { Dropdown, HintCard } from "./components.js";
 import { notifyProviderChange } from "./state.js";
 import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSearchBudgetMs, normalizeEngineTimeoutMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
+import { TURN_BUDGET_LIMITS, formatTurnBudgetDenial } from "../../lib/turn_budget_meta.js";
 
 // 配置里超时仍以秒存储（deepResearchTimeoutSec，兼容旧设置），界面统一按分钟展示。
 const timeoutSecToMinutes = (value) => {
@@ -215,6 +216,9 @@ function FreeSearchCard(props) {
   const [searchProfile, setSearchProfile] = react.useState("off");
   const [searchBudgetSec, setSearchBudgetSec] = react.useState("0");
   const [engineTimeoutSec, setEngineTimeoutSec] = react.useState("0");
+  const [maxSearchesPerTurn, setMaxSearchesPerTurn] = react.useState(0);
+  const [maxFetchesPerTurn, setMaxFetchesPerTurn] = react.useState(0);
+  const [maxCharsPerTurn, setMaxCharsPerTurn] = react.useState(0);
   const [quotaKeyFailover, setQuotaKeyFailover] = react.useState(true);
   const [failoverSaved, setFailoverSaved] = react.useState(true);
   const [multiMaxEngines, setMultiMaxEngines] = react.useState(0);
@@ -748,6 +752,9 @@ function FreeSearchCard(props) {
           setFailoverSaved(v.quotaKeyFailover !== false);
           setSearchBudgetSec(budgetMsToSeconds(v.searchBudgetMs));
           setEngineTimeoutSec(budgetMsToSeconds(normalizeEngineTimeoutMs(v.engineTimeoutMs)));
+          setMaxSearchesPerTurn(v.maxSearchesPerTurn === undefined ? 0 : Math.min(Math.max(Math.floor(Number(v.maxSearchesPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_SEARCHES));
+          setMaxFetchesPerTurn(v.maxFetchesPerTurn === undefined ? 0 : Math.min(Math.max(Math.floor(Number(v.maxFetchesPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_FETCHES));
+          setMaxCharsPerTurn(v.maxCharsPerTurn === undefined ? 0 : Math.min(Math.max(Math.floor(Number(v.maxCharsPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_CHARS));
           setMultiMaxEngines(v.multiMaxEngines === undefined ? 0 : Math.max(Number(v.multiMaxEngines) ?? 0, 0));
           setMultiMinSources(v.multiMinSources === undefined ? 0 : Math.max(Number(v.multiMinSources) ?? 0, 0));
           setMultiMaxResults(normalizeMultiMaxResults(v.multiMaxResults));
@@ -1178,6 +1185,9 @@ function FreeSearchCard(props) {
         return normalizeEngineTimeoutMs(Math.round(sec * 1000));
       })(),
     });
+    ops.push({ op: "set", path: ["maxSearchesPerTurn"], value: Math.min(Math.max(Math.floor(Number(maxSearchesPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_SEARCHES) });
+    ops.push({ op: "set", path: ["maxFetchesPerTurn"], value: Math.min(Math.max(Math.floor(Number(maxFetchesPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_FETCHES) });
+    ops.push({ op: "set", path: ["maxCharsPerTurn"], value: Math.min(Math.max(Math.floor(Number(maxCharsPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_CHARS) });
     ops.push({ op: "set", path: ["multiMaxEngines"], value: Math.max(Number(multiMaxEngines) ?? 0, 0) });
     ops.push({ op: "set", path: ["multiMinSources"], value: Math.max(Number(multiMinSources) ?? 0, 0) });
     ops.push({ op: "set", path: ["multiMaxResults"], value: normalizeMultiMaxResults(multiMaxResults) });
@@ -1836,6 +1846,17 @@ function FreeSearchCard(props) {
         ),
       ],
     }, "webAccessDenied");
+
+  const renderTurnBudgetDeniedSegment = () =>
+    react_jsx_runtime.jsxs("div", {
+      className: "dshfs-segment",
+      children: [
+        runtimeHead(t.runtimeTurnBudgetDeniedHint, t.runtimeTurnBudgetDenied),
+        ["zh", "en", "ru"].map((lang) =>
+          runtimeRow(lang, formatTurnBudgetDenial(lang, "searches", "N", "M"), "tbd-" + lang)
+        ),
+      ],
+    }, "turnBudgetDenied");
 
   const renderToolsSegment = () =>
     react_jsx_runtime.jsxs("div", {
@@ -4041,6 +4062,77 @@ react_jsx_runtime.jsxs("div", {
                 ],
               }),
               react_jsx_runtime.jsx("div", {
+                className: "dshfs-budgetGrid",
+                children: [
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-budgetCell",
+                    children: [
+                      react_jsx_runtime.jsx("div", { className: "dshfs-label", children: react_jsx_runtime.jsx(HintCard, { text: t.maxSearchesPerTurnHint, children: t.maxSearchesPerTurn }) }),
+                      react_jsx_runtime.jsx("input", {
+                        className: "dshfs-input dshfs-ttl",
+                        type: "number",
+                        min: 0,
+                        max: TURN_BUDGET_LIMITS.MAX_SEARCHES,
+                        step: 1,
+                        "aria-label": t.maxSearchesPerTurn,
+                        value: maxSearchesPerTurn,
+                        disabled: !ready || saving,
+                        onChange: (e) => {
+                          setMaxSearchesPerTurn(Math.min(Math.max(Math.floor(Number(e.target.value) || 0), 0), TURN_BUDGET_LIMITS.MAX_SEARCHES));
+                          setDirty(true);
+                          setFailed(false);
+                          setSaveError("");
+                        },
+                      }),
+                    ],
+                  }, "maxSearchesPerTurn"),
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-budgetCell",
+                    children: [
+                      react_jsx_runtime.jsx("div", { className: "dshfs-label", children: react_jsx_runtime.jsx(HintCard, { text: t.maxFetchesPerTurnHint, children: t.maxFetchesPerTurn }) }),
+                      react_jsx_runtime.jsx("input", {
+                        className: "dshfs-input dshfs-ttl",
+                        type: "number",
+                        min: 0,
+                        max: TURN_BUDGET_LIMITS.MAX_FETCHES,
+                        step: 1,
+                        "aria-label": t.maxFetchesPerTurn,
+                        value: maxFetchesPerTurn,
+                        disabled: !ready || saving,
+                        onChange: (e) => {
+                          setMaxFetchesPerTurn(Math.min(Math.max(Math.floor(Number(e.target.value) || 0), 0), TURN_BUDGET_LIMITS.MAX_FETCHES));
+                          setDirty(true);
+                          setFailed(false);
+                          setSaveError("");
+                        },
+                      }),
+                    ],
+                  }, "maxFetchesPerTurn"),
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-budgetCell",
+                    children: [
+                      react_jsx_runtime.jsx("div", { className: "dshfs-label", children: react_jsx_runtime.jsx(HintCard, { text: t.maxCharsPerTurnHint, children: t.maxCharsPerTurn }) }),
+                      react_jsx_runtime.jsx("input", {
+                        className: "dshfs-input dshfs-ttl",
+                        type: "number",
+                        min: 0,
+                        max: TURN_BUDGET_LIMITS.MAX_CHARS,
+                        step: 1000,
+                        "aria-label": t.maxCharsPerTurn,
+                        value: maxCharsPerTurn,
+                        disabled: !ready || saving,
+                        onChange: (e) => {
+                          setMaxCharsPerTurn(Math.min(Math.max(Math.floor(Number(e.target.value) || 0), 0), TURN_BUDGET_LIMITS.MAX_CHARS));
+                          setDirty(true);
+                          setFailed(false);
+                          setSaveError("");
+                        },
+                      }),
+                    ],
+                  }, "maxCharsPerTurn"),
+                ],
+              }),
+              react_jsx_runtime.jsx("div", {
                 className: "dshfs-multiGrid",
                 children: [
                   react_jsx_runtime.jsxs("div", {
@@ -4130,6 +4222,7 @@ react_jsx_runtime.jsxs("div", {
                   renderShellSegment(),
                   renderPlaceholderSegment(),
                   renderWebAccessDeniedSegment(),
+                  renderTurnBudgetDeniedSegment(),
                 ],
               }),
               }),
