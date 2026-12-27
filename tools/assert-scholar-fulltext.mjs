@@ -190,7 +190,41 @@ const noLinks = await runScholarFulltext({ doi: "10.1000/x" }, {
   getJsonFn: async () => ({ display_name: "No OA", best_oa_location: null, primary_location: null }),
   fetchText: async () => ({ text: "unused" }),
 });
-assert(noLinks.kind === "none" && /No open-access/.test(noLinks.note), "a paper without OA links says so");
+assert(noLinks.kind === "none" && noLinks.fulltextKind === "abstract-only" && /No open-access/.test(noLinks.note), "a paper without OA links says so and marks abstract-only");
+
+section("E2. CS Phase 1: arXiv HTML/ar5iv priority, fulltextKind, bibtex");
+const arxivTargets = [];
+const arxivFull = await runScholarFulltext({ url: "https://arxiv.org/pdf/2501.00001v2" }, {
+  fetchText: async (url) => {
+    arxivTargets.push(url);
+    if (url.startsWith("https://arxiv.org/html/")) throw new Error("404 no html");
+    return { text: `<html><body><article><p>${"ar5iv body text. ".repeat(25)}</p></article></body></html>`, statusCode: 200 };
+  },
+  fetchPdfText: async (url) => {
+    arxivTargets.push(url);
+    return { text: "pdf fallback", statusCode: 200 };
+  },
+});
+assert(arxivTargets[0] === "https://arxiv.org/html/2501.00001", "official arXiv HTML is tried before PDF");
+assert(arxivTargets[1] === "https://ar5iv.labs.arxiv.org/html/2501.00001", "ar5iv is tried after official arXiv HTML");
+assert(arxivFull.fulltextKind === "html" && arxivFull.text.includes("ar5iv body text"), "ar5iv success returns fulltextKind=html");
+assert(!arxivTargets.some((u) => u.includes("/pdf/")), "PDF is skipped when HTML succeeds");
+
+const bibResolved = await resolveDoiFullText("10.1145/12345", {
+  getJsonFn: async (url) => {
+    if (url.includes("api.openalex.org")) {
+      return {
+        display_name: "ACM Paper",
+        primary_location: { source: { display_name: "SIGCOMM" } },
+        best_oa_location: { pdf_url: "https://example.com/acm.pdf" },
+      };
+    }
+    return { resultList: { result: [] } };
+  },
+  includeBibtex: true,
+  fetchBibtexFn: async () => "@inproceedings{acm2026,title={ACM Paper}}",
+});
+assert(bibResolved.bibtex === "@inproceedings{acm2026,title={ACM Paper}}" && bibResolved.status === "published", "resolveDoiFullText surfaces native BibTeX and published status");
 
 section("F. tool registration");
 let registered = null;

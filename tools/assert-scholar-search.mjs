@@ -351,6 +351,102 @@ const timedOut = await errorOf(() => runScholarSearch("q", {
 }));
 assert(/timed out/.test(timedOut?.message ?? ""), "a hanging source hits the soft timeout");
 
+section("F. Phase 1 CS merge, S2 keyless demotion, and DBLP cooldown");
+const preAndPub = mergeScholarRows([
+  {
+    source: "arxiv",
+    rows: [row({
+      url: "https://arxiv.org/abs/2601.99999v2",
+      title: "Cool Transformer Method",
+      venue: "arXiv",
+      authors: ["Alice Smith"],
+      publishedAt: "2026-01",
+      pdfUrl: "https://arxiv.org/pdf/2601.99999v2",
+      snippet: "Code at https://github.com/alice/cool-tf.",
+    })],
+  },
+  {
+    source: "crossref",
+    rows: [row({
+      url: "https://doi.org/10.1145/999",
+      doi: "10.1145/999",
+      title: "Cool Transformer Method",
+      venue: "ICLR 2026",
+      authors: ["Alice Smith"],
+      publishedAt: "2026-05",
+      bibtex: "@inproceedings{smith2026cool,title={Cool}}",
+    })],
+  },
+  {
+    source: "dblp",
+    rows: [row({
+      url: "https://dblp.org/rec/conf/iclr/Smith26",
+      doi: "10.1145/999",
+      title: "Cool Transformer Method",
+      venue: "ICLR 2026 Proceedings",
+      authors: ["Alice Smith"],
+      publishedAt: "2026",
+      bibtex: "@inproceedings{dblp2026cool,title={Cool}}",
+    })],
+  },
+]);
+assert(preAndPub.length === 1, "arXiv preprint, Crossref, and DBLP collapse into one row");
+assert(preAndPub[0].venue === "ICLR 2026 Proceedings", "DBLP venue overrides arXiv and Crossref");
+assert(preAndPub[0].bibtex === "@inproceedings{dblp2026cool,title={Cool}}", "DBLP BibTeX wins over Crossref");
+assert(preAndPub[0].status === "published", "published status overrides preprint");
+assert(preAndPub[0].arxivId === "2601.99999" && preAndPub[0].arxivUrl === "https://arxiv.org/abs/2601.99999", "bare arXiv id and URL are preserved");
+assert(preAndPub[0].publishedUrl === "https://doi.org/10.1145/999", "published URL is preserved alongside arXiv URL");
+assert(preAndPub[0].codeUrl === "https://github.com/alice/cool-tf", "codeUrl is merged across sources");
+
+const retractedSticky = mergeScholarRows([
+  { source: "crossref", rows: [row({ doi: "10.1/ret", status: "retracted", venue: "CVPR" })] },
+  { source: "openalex", rows: [row({ doi: "10.1/ret", status: "published", venue: "CVPR" })] },
+]);
+assert(retractedSticky[0].status === "retracted", "retracted status is sticky across merge");
+
+const diffAuthors = mergeScholarRows([
+  { source: "openalex", rows: [row({ title: "Survey", doi: undefined, publishedAt: "2025", authors: ["Alice Zhang"] })] },
+  { source: "crossref", rows: [row({ title: "Survey", doi: undefined, publishedAt: "2025", authors: ["Bob Miller"] })] },
+]);
+assert(diffAuthors.length === 2, "same short title with different first-author surnames stays separate");
+
+const htmlArxivMerge = mergeScholarRows([
+  { source: "openalex", rows: [row({ title: "HTML A", doi: "10.1/h1", url: "https://arxiv.org/html/2502.54321v1" })] },
+  { source: "arxiv", rows: [row({ title: "HTML B", doi: "10.1/h2", url: "https://arxiv.org/abs/2502.54321v3" })] },
+]);
+assert(htmlArxivMerge.length === 1 && htmlArxivMerge[0].arxivId === "2502.54321", "arxiv.org/html/ URL strips vN and merges with abs");
+
+const s2Demoted = rankScholarRows(
+  mergeScholarRows([
+    { source: "s2", weight: 0.45, rows: [row({ title: "Keyless S2", doi: "10.1/s2k", citations: 10 })] },
+    { source: "arxiv", rows: [row({ title: "arXiv Hit", doi: "10.1/ax", citations: 10 })] },
+  ]),
+  "relevance",
+);
+assert(s2Demoted[0].title === "arXiv Hit", "keyless S2 weight (0.45) ranks below arXiv (0.85) on tie");
+
+clearScholarCache();
+clearScholarCooldowns();
+let emptyPoolCalls = 0;
+await runScholarSearchDetailed("transformer", {
+  sources: ["openalex", "crossref"],
+  runSource: async (id) => {
+    if (id === "openalex") {
+      emptyPoolCalls += 1;
+      throw new Error("dblp is temporarily unavailable: backend returned HTTP 503 (empty pool)");
+    }
+    return [row({ doi: "10.1/ok", title: "Crossref OK" })];
+  },
+});
+await runScholarSearchDetailed("diffusion", {
+  sources: ["openalex", "crossref"],
+  runSource: async (id) => {
+    if (id === "openalex") emptyPoolCalls += 1;
+    return [row({ doi: "10.1/ok2", title: "Crossref OK 2" })];
+  },
+});
+assert(emptyPoolCalls === 1, "HTTP 503 empty pool triggers cooldown and is skipped on the next query");
+
 console.log("");
 if (failures.length === 0) {
   console.log(`OK: ${pass} scholar search checks passed`);

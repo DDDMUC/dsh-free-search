@@ -8,10 +8,16 @@ import {
   cleanDoi,
   cleanOaUrl,
   cleanVenue,
+  cleanStatus,
+  cleanBibtex,
+  extractCodeUrl,
+  isPreprintVenue,
   openAlexAbstract,
   scholarTag,
 } from "../lib/scholar_meta.js";
 import {
+  DBLP_TIMEOUT_MS,
+  isDblpEmptyPool,
   mapCrossrefWork,
   mapDoajResult,
   mapDblpHit,
@@ -286,6 +292,30 @@ assert(all.every((row) => typeof row.url === "string" && row.url.length > 0), "e
 assert(all.every((row) => typeof row.title === "string" && row.title.length > 0), "every result has a title");
 assert(all.every((row) => row.snippet.length <= 280), "every snippet stays within 280 chars");
 assert(all.every((row) => !Object.values(row).includes(undefined)), "absent optional fields are omitted, not undefined");
+
+section("M. CS scholar Phase 1 guards (status, codeUrl, bibtex, DBLP 503)");
+assert(isPreprintVenue("arXiv") && isPreprintVenue("CoRR") && !isPreprintVenue("ICLR 2026"), "preprint venues are distinguished from published venues");
+assert(cleanStatus("RETRACTED") === "retracted" && cleanStatus("unknown") === "", "status sanitizer accepts only published/preprint/retracted");
+assert(cleanBibtex("@inproceedings{a2026,title={X}}").startsWith("@inproceedings") && cleanBibtex("not bibtex") === "", "bibtex sanitizer keeps only native entries");
+assert(extractCodeUrl("See code at https://github.com/org/repo.") === "https://github.com/org/repo", "code URL extracted without trailing punctuation");
+assert(extractCodeUrl("Model on https://huggingface.co/org/model-v1, weights included") === "https://huggingface.co/org/model-v1", "Hugging Face repo URL extracted");
+assert(extractCodeUrl("Visit https://example.com/blog") === "", "non-code URLs are ignored");
+const retractedCrossref = mapCrossrefWork({
+  DOI: "10.1145/123",
+  title: ["Retracted Work"],
+  "container-title": ["SIGMOD"],
+  "update-to": [{ type: "retraction" }],
+});
+assert(retractedCrossref.status === "retracted", "Crossref retraction update marks status=retracted");
+const retractedOa = mapOpenAlexWork({ id: "https://openalex.org/W2", display_name: "R", is_retracted: true, primary_location: { source: { display_name: "NeurIPS" } } });
+assert(retractedOa.status === "retracted", "OpenAlex is_retracted marks status=retracted");
+const arxivComment = parseArxivEntries(`<feed><entry><id>https://arxiv.org/abs/2601.12345v2</id><title>T</title><summary>S</summary><arxiv:comment>Accepted at ICLR 2026. Code: https://github.com/demo/cool.</arxiv:comment></entry></feed>`)[0];
+const arxivMapped = mapArxivEntry(arxivComment);
+assert(arxivMapped.status === "preprint" && arxivMapped.arxivId === "2601.12345" && arxivMapped.codeUrl === "https://github.com/demo/cool", "arXiv comment yields codeUrl, bare arxivId and preprint status");
+assert(scholarTag({ status: "retracted", venue: "NeurIPS", codeUrl: "https://github.com/a/b" }).includes("RETRACTED"), "scholarTag highlights retracted papers");
+assert(scholarTag({ status: "published", venue: "ICLR 2026" }).includes("Published: ICLR 2026"), "scholarTag labels published venue");
+assert(scholarTag({ status: "preprint", arxivId: "2601.12345" }).includes("Preprint: arXiv 2601.12345"), "scholarTag labels preprint arXiv id");
+assert(DBLP_TIMEOUT_MS <= 8000 && isDblpEmptyPool(503) && !isDblpEmptyPool(200), "DBLP uses short timeout and detects 503 empty pool");
 
 console.log("");
 if (failures.length === 0) {
