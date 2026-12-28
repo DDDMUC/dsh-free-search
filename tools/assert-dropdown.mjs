@@ -27,8 +27,9 @@ check("every dropdown goes through the custom component", () => {
   // Parallel 抓取兜底的三档选择；
   // 搜索档位合并后从下拉改成档位按钮，少一个（13 -> 12）；
   // #250 新增「抓取时提取正文」off/simple/cli 三档；
-  // Discussion #226 新增「浏览器类型」自动 / Chromium / Moli 下拉（13 -> 14）。
-  assert.equal(uses, 14, `expected 14 Dropdown usages, found ${uses}`);
+  // Discussion #226 新增「浏览器类型」自动 / Chromium / Moli 下拉（13 -> 14）；
+  // #257 新增「元宝网页解析（FetchPro）档位」下拉（14 -> 15）。
+  assert.equal(uses, 15, `expected 15 Dropdown usages, found ${uses}`);
   assert.match(client, /jsx[s]?\(Dropdown, \{\s*value: parallelFetch,/);
 });
 

@@ -155,6 +155,7 @@ function FreeSearchCard(props) {
   const [githubPrefix, setGithubPrefix] = react.useState("");
   const [allowFakeIpCidrs, setAllowFakeIpCidrs] = react.useState("");
   const [fetchPrefer, setFetchPrefer] = react.useState("exa");
+  const [fetchProTier, setFetchProTier] = react.useState("off");
   const [parallelFetch, setParallelFetch] = react.useState("ask");
   const [toolbox, setToolbox] = react.useState(false);
   const [deepseekFetchUrl, setDeepseekFetchUrl] = react.useState("");
@@ -672,6 +673,7 @@ function FreeSearchCard(props) {
           setGithubPrefix(String(v.githubPrefix ?? ""));
           setAllowFakeIpCidrs((Array.isArray(v.allowFakeIpCidrs) ? v.allowFakeIpCidrs : []).join("\n"));
           setFetchPrefer(v.fetchPrefer === "firecrawl" ? "firecrawl" : "exa");
+          setFetchProTier(v.fetchProTier === "afterBrowser" || v.fetchProTier === "beforeExa" ? v.fetchProTier : "off");
           const fetchMode = v.parallelFetch ?? "ask";
           setParallelFetch(["off", "ask", "keyless", "keyed"].includes(fetchMode) ? fetchMode : "ask");
           setToolbox(v.toolbox === true);
@@ -1157,6 +1159,7 @@ function FreeSearchCard(props) {
       value: [...new Set(String(allowFakeIpCidrs ?? "").split(/[\s,]+/).map((s) => s.trim()).filter(Boolean))],
     });
     ops.push({ op: "set", path: ["fetchPrefer"], value: fetchPrefer === "firecrawl" ? "firecrawl" : "exa" });
+    ops.push({ op: "set", path: ["fetchProTier"], value: fetchProTier === "afterBrowser" || fetchProTier === "beforeExa" ? fetchProTier : "off" });
     ops.push({ op: "set", path: ["parallelFetch"], value: parallelFetch });
     if (keyStorage !== "credentials") {
       // settings 模式：key 写入当前 profile 的插件条目 config（cordis.patch.yml）
@@ -3844,6 +3847,34 @@ react_jsx_runtime.jsxs("div", {
                     children: [
                       react_jsx_runtime.jsx("option", { value: "exa", children: t.fetchPreferExa }),
                       react_jsx_runtime.jsx("option", { value: "firecrawl", children: t.fetchPreferFirecrawl }),
+                    ],
+                  }),
+                ],
+              }),
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-field",
+                children: [
+                  react_jsx_runtime.jsx("div", {
+                    className: "dshfs-label",
+                    children: react_jsx_runtime.jsx(HintCard, {
+                      text: t.fetchProTierHint,
+                      children: t.fetchProTierLabel,
+                    }),
+                  }),
+                  react_jsx_runtime.jsxs(Dropdown, {
+                    value: fetchProTier,
+                    disabled: !ready || saving,
+                    onChange: (e) => {
+                      const next = e.target.value;
+                      setFetchProTier(next === "afterBrowser" || next === "beforeExa" ? next : "off");
+                      setDirty(true);
+                      setFailed(false);
+                      setSaveError("");
+                    },
+                    children: [
+                      react_jsx_runtime.jsx("option", { value: "off", children: t.fetchProTierOff }),
+                      react_jsx_runtime.jsx("option", { value: "afterBrowser", children: t.fetchProTierAfterBrowser }),
+                      react_jsx_runtime.jsx("option", { value: "beforeExa", children: t.fetchProTierBeforeExa }),
                     ],
                   }),
                 ],

@@ -281,6 +281,9 @@ const Config = z.object({
   allowFakeIpCidrs: z.array(z.string()).default([]).volatile(),
   // Which keyed tier runs first after direct/browser: "exa" (default) or "firecrawl".
   fetchPrefer: z.string().default("exa").volatile(),
+  // Optional Tencent Yuanbao FetchPro tier in web_fetch quality chain (reuses TENCENTCLOUD_WSA_APIKEY):
+  // "off" (default) | "afterBrowser" | "beforeExa".
+  fetchProTier: z.string().default("off").volatile(),
   // Parallel fallback: "ask" by default (prompts per failed URL via ask_user_question,
   // never auto-sends); "off" disables it; "keyless"/"keyed" auto-fallback only after
   // earlier fetch tiers fail. (MCP/stdio still defaults to "off".)
@@ -2189,6 +2192,10 @@ function apply(ctx, config) {
     extractArgs: () => current().extractArgs ?? [],
     githubPrefix: () => current().githubPrefix ?? "",
     prefer: () => (current().fetchPrefer === "firecrawl" ? "firecrawl" : "exa"),
+    fetchProTier: () => {
+      const mode = String(current().fetchProTier ?? "off").trim();
+      return mode === "afterBrowser" || mode === "beforeExa" ? mode : "off";
+    },
     parallelFetch: (url) => {
       const cfg = current();
       const mode = cfg.parallelFetch ?? "ask";
@@ -3441,7 +3448,7 @@ function apply(ctx, config) {
                 );
               }
               const limit = Math.min(args.maxResults ?? 5, 10);
-              const fallbackSearch = platform === "x"
+              const fallbackSearch = platform === "x" || platform === "reddit"
                 ? async (siteQuery, maxResults, signal) => provider.search({ query: siteQuery, maxResults }, signal)
                 : undefined;
               let result = await searchPlatform(platform, args.query, limit, undefined, configLanguage(current()), {

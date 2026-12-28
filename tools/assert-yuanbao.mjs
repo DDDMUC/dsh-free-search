@@ -5,6 +5,7 @@ import {
   searchYuanbao,
   parseYuanbaoPages,
   normalizeYuanbaoMode,
+  yuanbaoCnt,
   yuanbaoTimeRange,
 } from "../lib/engines/yuanbao.js";
 
@@ -49,12 +50,42 @@ await check("the request carries bearer auth, mode, site and time range", async 
     assert.equal(headers.authorization, "Bearer wsa-key");
     assert.equal(body.Query, "q");
     assert.equal(body.Mode, 2);
+    assert.equal(body.Cnt, 10);
     assert.equal(body.Site, "qq.com");
-    assert.equal(typeof body.FromTime, "number");
-    assert.equal(typeof body.ToTime, "number");
+    assert.equal(body.Freshness, "d7");
+    assert.equal(body.FromTime, undefined);
+    assert.equal(body.ToTime, undefined);
     assert.equal(result.sources[0].url, "https://a.test/1");
     assert.equal(result.sources[0].snippet, "摘要内容");
     assert.equal(result.sources[0].publishedAt, "2026-11-01");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+await check("Cnt rounds up to official 10/20/30/40/50 tiers and locally trims to maxResults", async () => {
+  assert.equal(yuanbaoCnt(1), 10);
+  assert.equal(yuanbaoCnt(3), 10);
+  assert.equal(yuanbaoCnt(10), 10);
+  assert.equal(yuanbaoCnt(11), 20);
+  assert.equal(yuanbaoCnt(20), 20);
+  assert.equal(yuanbaoCnt(21), 30);
+  assert.equal(yuanbaoCnt(35), 40);
+  assert.equal(yuanbaoCnt(45), 50);
+  assert.equal(yuanbaoCnt(80), 50);
+
+  let sentCnt = null;
+  const pages = Array.from({ length: 10 }, (_, i) =>
+    JSON.stringify({ title: `Item ${i}`, url: `https://a.test/${i}`, passage: "ok" })
+  );
+  globalThis.fetch = async (_url, init) => {
+    sentCnt = JSON.parse(init.body).Cnt;
+    return { ok: true, json: async () => ({ Response: { Pages: pages } }) };
+  };
+  try {
+    const res = await searchYuanbao("q", 3, "wsa-key");
+    assert.equal(sentCnt, 10);
+    assert.equal(res.sources.length, 3);
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -69,15 +100,27 @@ await check("natural and VR pages are both parsed", () => {
   assert.equal(sources[1].publishedAt, "2026-11-02");
 });
 
-await check("mode and time mapping are normalized", () => {
+await check("mode and Freshness time mapping are normalized", () => {
   assert.equal(normalizeYuanbaoMode(1), 1);
   assert.equal(normalizeYuanbaoMode("2"), 2);
   assert.equal(normalizeYuanbaoMode(9), 0);
   assert.equal(normalizeYuanbaoMode(undefined), 0);
-  assert.equal(yuanbaoTimeRange(undefined).FromTime, undefined);
-  const range = yuanbaoTimeRange({ days: 30 });
-  assert.equal(range.ToTime > range.FromTime, true);
-  assert.equal(yuanbaoTimeRange({ after: "2026-01-01" }).FromTime, 1767225600);
+  assert.deepEqual(yuanbaoTimeRange(undefined), {});
+  assert.deepEqual(yuanbaoTimeRange({ days: 1 }), { Freshness: "d1" });
+  assert.deepEqual(yuanbaoTimeRange({ days: 7 }), { Freshness: "d7" });
+  assert.deepEqual(yuanbaoTimeRange({ days: 30 }), { Freshness: "d30" });
+  assert.deepEqual(yuanbaoTimeRange({ days: 31 }), { Freshness: "m2" });
+  assert.deepEqual(yuanbaoTimeRange({ days: 360 }), { Freshness: "m12" });
+  assert.deepEqual(yuanbaoTimeRange({ days: 365 }), { Freshness: "y1" });
+  assert.deepEqual(yuanbaoTimeRange({ days: 1825 }), { Freshness: "y5" });
+  assert.deepEqual(yuanbaoTimeRange({ days: 2000 }), {});
+  const nowMs = Date.parse("2026-12-28T00:00:00Z");
+  assert.deepEqual(yuanbaoTimeRange({ after: "2026-01-01" }, nowMs), { Freshness: "2026-01-01,2026-12-28" });
+  assert.deepEqual(yuanbaoTimeRange({ after: "2026-12-28" }, nowMs), { Freshness: "2026-12-28" });
+  assert.deepEqual(yuanbaoTimeRange({ after: "2026-01-01", before: "2026-02-01" }, nowMs), { Freshness: "2026-01-01,2026-02-01" });
+  assert.deepEqual(yuanbaoTimeRange({ after: "2027-01-01" }, nowMs), {});
+  assert.deepEqual(yuanbaoTimeRange({ after: "2026-02-31" }, nowMs), {});
+  assert.deepEqual(yuanbaoTimeRange({ after: "2026-05-01", before: "2026-04-01" }, nowMs), {});
 });
 
 await check("upstream and Response.Error failures are reported", async () => {
