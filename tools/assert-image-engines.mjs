@@ -533,6 +533,96 @@ const SAUCENAO_PAYLOAD = (headerOverrides = {}) => ({
   ],
 });
 
+await check("anime screenshot sub-intent calls trace.moe first with >=85% threshold and falls back otherwise", async () => {
+  assert.equal(search.isAnimeScreenshotQuery("请问这张是哪部番？"), true);
+  assert.equal(search.isAnimeScreenshotQuery("番剧截图 哪一集"), true);
+  assert.equal(search.isAnimeScreenshotQuery("what anime is this screenshot from"), true);
+  assert.equal(search.isAnimeScreenshotQuery("anime scene episode 3"), true);
+  assert.equal(search.isAnimeScreenshotQuery("二次元插画找画师"), false);
+  assert.equal(search.isAnimeScreenshotQuery("pixiv fanart"), false);
+  assert.equal(search.isAnimeScreenshotQuery("app error screenshot"), false);
+
+  // High similarity (>=85%) returns trace.moe immediately.
+  const highPayload = {
+    result: [
+      {
+        anilist: { id: 146210, siteUrl: "https://anilist.co/anime/146210", title: { chinese: "金装的维尔梅" } },
+        episode: 6,
+        from: 425,
+        to: 428,
+        similarity: 0.94,
+        filename: "ep06.mp4",
+      },
+    ],
+  };
+  let calls = stubFetch([
+    { match: (u) => u.startsWith("https://api.trace.moe/search"), reply: { body: highPayload } },
+    ...withBoth(deepseekOk()),
+  ]);
+  try {
+    const hit = await search.runImageSearch({
+      engine: "auto",
+      image: pngFile,
+      query: "这张图是哪部番剧截图",
+      saucenaoApiKey: "sn-test",
+    });
+    assert.equal(hit.provider, "tracemoe");
+    assert.equal(calls.filter((c) => c.url.startsWith("https://api.trace.moe/")).length, 1);
+    assert.equal(calls.filter((c) => c.url.includes("saucenao.com")).length, 0);
+  } finally {
+    restoreFetch();
+  }
+
+  // Low similarity (<85%) falls through to SauceNAO -> IQDB -> ... with explanatory note.
+  const lowPayload = {
+    result: [
+      {
+        anilist: { id: 42, title: { romaji: "Test Anime" }, siteUrl: "https://anilist.co/anime/42" },
+        episode: 1,
+        from: 10,
+        to: 12,
+        similarity: 0.62,
+        filename: "low.mp4",
+      },
+    ],
+  };
+  calls = stubFetch([
+    { match: (u) => u.startsWith("https://api.trace.moe/search"), reply: { body: lowPayload } },
+    { match: (u) => u.startsWith("https://saucenao.com/search.php"), reply: { body: SAUCENAO_PAYLOAD() } },
+  ]);
+  try {
+    const fb = await search.runImageSearch({
+      engine: "auto",
+      image: pngFile,
+      query: "这是什么番的截图",
+      saucenaoApiKey: "sn-test",
+    });
+    assert.equal(fb.provider, "saucenao");
+    assert.equal(calls.filter((c) => c.url.startsWith("https://api.trace.moe/")).length, 1);
+    assert.match(fb.content, /trace\.moe top similarity 62\.0% < 85%/);
+  } finally {
+    restoreFetch();
+  }
+
+  // Regular anime/illustration query does NOT touch trace.moe.
+  calls = stubFetch([
+    { match: (u) => u.startsWith("https://api.trace.moe/search"), reply: { body: TRACEMOE_PAYLOAD } },
+    { match: (u) => u.startsWith("https://saucenao.com/search.php"), reply: { body: SAUCENAO_PAYLOAD() } },
+  ]);
+  try {
+    const art = await search.runImageSearch({
+      engine: "auto",
+      image: pngFile,
+      query: "二次元插画找画师",
+      saucenaoApiKey: "sn-test",
+    });
+    assert.equal(art.provider, "saucenao");
+    assert.equal(calls.filter((c) => c.url.startsWith("https://api.trace.moe/")).length, 0);
+  } finally {
+    restoreFetch();
+  }
+});
+
 const IQDB_HTML = `
 <html><body>
 <div id="pages">

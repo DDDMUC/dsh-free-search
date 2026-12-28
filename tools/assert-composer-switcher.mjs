@@ -359,6 +359,11 @@ await check("web access mute options (turn / session) sync across same session a
 
   await act(async () => { r1.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
   await flush();
+  assert.equal(r1.root.findAllByProps({ className: "dshfs-csAccess" }).length, 0, "mute items are unified into the main option list");
+  const allOpts = r1.root.findAll((n) => n.props?.role === "option");
+  assert.equal(allOpts[0].props["data-access-mode"], "turn");
+  assert.equal(allOpts[1].props["data-access-mode"], "session");
+  assert.equal(allOpts[2].props["data-engine-id"], "auto");
   await act(async () => { r1.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
   await flush();
   assert.equal(host.webAccessState.get("s-main")?.mode, "session");

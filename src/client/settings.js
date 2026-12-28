@@ -71,6 +71,7 @@ function FreeSearchCard(props) {
   const pageMode = !!(props && props.page);
   const [open, setOpen] = react.useState(pageMode);
   const [railActive, setRailActive] = react.useState(TAB_ITEMS[0].id);
+  const [showScrollTop, setShowScrollTop] = react.useState(false);
   const [enginesSubTab, setEnginesSubTab] = react.useState("web");
   const bodyRef = react.useRef(null);
   const footerRef = react.useRef(null);
@@ -1541,6 +1542,49 @@ function FreeSearchCard(props) {
     };
   }, [open, pageMode, state.status]);
 
+  // 一键回到顶部：动态定位当前实际滚动的容器（宿主面板或窗口）。
+  const scrollToTop = () => {
+    if (typeof window === "undefined") return;
+    const scroller = findScrollParent(bodyRef.current);
+    if (scroller) {
+      if (typeof scroller.scrollTo === "function") scroller.scrollTo({ top: 0, behavior: "smooth" });
+      else scroller.scrollTop = 0;
+    } else if (typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (typeof document !== "undefined" && document.documentElement) {
+      document.documentElement.scrollTop = 0;
+    }
+  };
+
+  react.useEffect(() => {
+    if (!open || typeof window === "undefined" || typeof document === "undefined") {
+      setShowScrollTop(false);
+      return undefined;
+    }
+    const sync = () => {
+      const scroller = findScrollParent(bodyRef.current);
+      const top = scroller
+        ? scroller.scrollTop
+        : (window.scrollY || document.documentElement?.scrollTop || 0);
+      setShowScrollTop(top > 180);
+    };
+    sync();
+    if (typeof document.addEventListener === "function") {
+      document.addEventListener("scroll", sync, { capture: true, passive: true });
+    }
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("resize", sync);
+    }
+    return () => {
+      if (typeof document.removeEventListener === "function") {
+        document.removeEventListener("scroll", sync, { capture: true });
+      }
+      if (typeof window.removeEventListener === "function") {
+        window.removeEventListener("resize", sync);
+      }
+    };
+  }, [open, pageMode, railActive, state.status]);
+
   // 分区跳转：切换 Tab 后按需把目标锚点滚入视野并聚焦。
   const scrollToSection = (section, _id = "", align = "start") => {
     if (!section || typeof window === "undefined") return;
@@ -1839,28 +1883,6 @@ function FreeSearchCard(props) {
       ],
     }, "placeholder");
 
-  const renderWebAccessDeniedSegment = () =>
-    react_jsx_runtime.jsxs("div", {
-      className: "dshfs-segment",
-      children: [
-        runtimeHead(t.runtimeWebAccessDeniedHint, t.runtimeWebAccessDenied),
-        ["zh", "en", "ru"].map((lang) =>
-          runtimeRow(lang, systemCopy(lang).webAccessDenied, "wad-" + lang)
-        ),
-      ],
-    }, "webAccessDenied");
-
-  const renderTurnBudgetDeniedSegment = () =>
-    react_jsx_runtime.jsxs("div", {
-      className: "dshfs-segment",
-      children: [
-        runtimeHead(t.runtimeTurnBudgetDeniedHint, t.runtimeTurnBudgetDenied),
-        ["zh", "en", "ru"].map((lang) =>
-          runtimeRow(lang, formatTurnBudgetDenial(lang, "searches", "N", "M"), "tbd-" + lang)
-        ),
-      ],
-    }, "turnBudgetDenied");
-
   const renderToolsSegment = () =>
     react_jsx_runtime.jsxs("div", {
       className: "dshfs-segment",
@@ -1923,6 +1945,27 @@ function FreeSearchCard(props) {
         TOOL_IDS.map(renderToolRow),
       ],
     });
+
+  const renderWebAccessDeniedSegment = () =>
+    react_jsx_runtime.jsxs("div", {
+      className: "dshfs-segment",
+      children: [
+        runtimeHead(t.runtimeWebAccessDeniedHint, t.runtimeWebAccessDenied, runtimeLangButtons()),
+        runtimeRow("webAccessDenied", systemCopy(runtimeLang).webAccessDenied, "wad"),
+      ],
+    }, "webAccessDenied");
+
+  const renderTurnBudgetDeniedSegment = () =>
+    react_jsx_runtime.jsxs("div", {
+      className: "dshfs-segment",
+      children: [
+        runtimeHead(t.runtimeTurnBudgetDeniedHint, t.runtimeTurnBudgetDenied, runtimeLangButtons()),
+        ["searches", "fetches", "chars"].map((kind) =>
+          runtimeRow(kind, formatTurnBudgetDenial(runtimeLang, kind, "N", "M"), "tbd-" + kind)
+        ),
+      ],
+    }, "turnBudgetDenied");
+
   const renderPromptSegment = (segment) => {
     const total = PROMPT_PAGE_COUNT + segment.pages.length;
     const kind = segment.index < PROMPT_PAGE_COUNT ? "builtin-" + PROMPT_PAGE_LANGS[segment.index] : "user";
@@ -4770,6 +4813,32 @@ react_jsx_runtime.jsxs("div", {
               }),
           ],
         })
+      : null,
+    open && typeof document !== "undefined" && typeof react_dom?.createPortal === "function"
+      ? react_dom.createPortal(
+          react_jsx_runtime.jsx("button", {
+            type: "button",
+            className: "dshfs-scrollTop" + (showScrollTop ? " is-visible" : ""),
+            "aria-label": t.scrollToTop,
+            "aria-hidden": showScrollTop ? undefined : true,
+            tabIndex: showScrollTop ? 0 : -1,
+            title: t.scrollToTop,
+            onClick: scrollToTop,
+            children: react_jsx_runtime.jsx("svg", {
+              viewBox: "0 0 24 24",
+              width: 16,
+              height: 16,
+              fill: "none",
+              stroke: "currentColor",
+              strokeWidth: 1.8,
+              strokeLinecap: "round",
+              strokeLinejoin: "round",
+              "aria-hidden": true,
+              children: react_jsx_runtime.jsx("path", { d: "m6 15 6-6 6 6" }),
+            }),
+          }),
+          document.body,
+        )
       : null,
     ],
   });

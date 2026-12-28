@@ -117,6 +117,8 @@ check("client bundle stays free of node builtins and wires 3 controls + tri-ling
     assert.equal((client.match(new RegExp(`${field}Hint:`, "g")) ?? []).length, 3, `${field} has zh/en/ru hints`);
   }
   assert.match(client, /const renderTurnBudgetDeniedSegment = \(\) =>/);
+  assert.match(client, /runtimeHead\(t\.runtimeTurnBudgetDeniedHint, t\.runtimeTurnBudgetDenied, runtimeLangButtons\(\)\)/);
+  assert.match(client, /\["searches", "fetches", "chars"\]\.map/);
   assert.match(client, /renderTurnBudgetDeniedSegment\(\),/);
   assert.match(formatTurnBudgetDenial("en", "searches", 2, 2), /2\/2/);
   assert.match(formatTurnBudgetDenial("zh", "fetches", 1, 1), /1\/1/);

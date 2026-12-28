@@ -31,6 +31,7 @@ function badgeToneClass(badge) {
   if (badge === "MULTI") return " dshfs-csBadgeMulti";
   if (badge === "FREE") return " dshfs-csBadgeFree";
   if (badge === "KEY" || badge === "API KEY") return " dshfs-csBadgeKey";
+  if (badge === "TURN" || badge === "SESSION") return " dshfs-csBadgeMute";
   return "";
 }
 
@@ -208,23 +209,53 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
     return () => clearInterval(timer);
   }, [sid, webAccess.mode, refreshAccess]);
 
-  const filtered = react.useMemo(() => {
+  const listItems = react.useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter((engine) => {
-      const zh = String(engine.label ?? "").toLowerCase();
-      const en = String(engine.labelEn ?? "").toLowerCase();
-      const id = String(engine.id ?? "").toLowerCase();
-      const badge = badgeLabel(engine).toLowerCase();
-      return zh.includes(q) || en.includes(q) || id.includes(q) || badge.includes(q);
-    });
-  }, [options, query]);
+    const accessItems = sid
+      ? [
+          {
+            kind: "access",
+            id: "access:turn",
+            mode: "turn",
+            label: labels.muteTurn,
+            hint: labels.muteTurnHint,
+            badge: "TURN",
+            searchText: `${labels.muteTurn} ${labels.muteTurnHint} turn mute off block`.toLowerCase(),
+          },
+          {
+            kind: "access",
+            id: "access:session",
+            mode: "session",
+            label: labels.muteSession,
+            hint: labels.muteSessionHint,
+            badge: "SESSION",
+            searchText: `${labels.muteSession} ${labels.muteSessionHint} session mute off block`.toLowerCase(),
+          },
+        ]
+      : [];
+    const engineItems = options.map((engine) => ({
+      kind: "engine",
+      id: engine.id,
+      engine,
+      label: engineLabel(engine, uiLocale),
+      badge: badgeLabel(engine),
+      searchText: `${String(engine.label ?? "")} ${String(engine.labelEn ?? "")} ${String(engine.id ?? "")} ${badgeLabel(engine)}`.toLowerCase(),
+    }));
+    const all = [...accessItems, ...engineItems];
+    if (!q) return all;
+    return all.filter((item) => item.searchText.includes(q));
+  }, [sid, options, query, uiLocale, labels.muteTurn, labels.muteTurnHint, labels.muteSession, labels.muteSessionHint]);
 
   react.useEffect(() => {
     if (!open) return;
-    const idx = filtered.findIndex((e) => e.id === current);
+    const targetId = webAccess.mode === "turn"
+      ? "access:turn"
+      : webAccess.mode === "session"
+        ? "access:session"
+        : current;
+    const idx = listItems.findIndex((item) => item.id === targetId);
     setActiveIndex(idx >= 0 ? idx : 0);
-  }, [open, query, current, filtered]);
+  }, [open, query, current, webAccess.mode, listItems]);
 
   // Portaled menu positioning: opens upward right-aligned to trigger, flipping below if tight.
   react.useLayoutEffect(() => {
@@ -284,7 +315,7 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
     if (!open || !listRef.current) return;
     const el = listRef.current.querySelector('[data-active="true"]');
     if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
-  }, [open, activeIndex, filtered.length]);
+  }, [open, activeIndex, listItems.length]);
 
   react.useEffect(() => {
     if (!open) return;
@@ -414,20 +445,23 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
       closeAndFocusTrigger();
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
-      if (filtered.length > 0) setActiveIndex((i) => (i + 1) % filtered.length);
+      if (listItems.length > 0) setActiveIndex((i) => (i + 1) % listItems.length);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      if (filtered.length > 0) setActiveIndex((i) => (i - 1 + filtered.length) % filtered.length);
+      if (listItems.length > 0) setActiveIndex((i) => (i - 1 + listItems.length) % listItems.length);
     } else if (event.key === "Home") {
       event.preventDefault();
       setActiveIndex(0);
     } else if (event.key === "End") {
       event.preventDefault();
-      if (filtered.length > 0) setActiveIndex(filtered.length - 1);
+      if (listItems.length > 0) setActiveIndex(listItems.length - 1);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const target = filtered[activeIndex];
-      if (target) selectEngine(target.id);
+      const target = listItems[activeIndex];
+      if (target) {
+        if (target.kind === "access") selectAccessMode(target.mode);
+        else selectEngine(target.engine.id);
+      }
     } else if (event.key === "Tab") {
       setOpen(false);
     }
@@ -456,55 +490,6 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
   const triggerTooltip = isMuted
     ? `${labels.title}: ${triggerText}${labels.mutedTooltipSuffix}`
     : `${labels.title}: ${fullCurrentLabel}`;
-
-  const accessSection = sid
-    ? react_jsx_runtime.jsxs("div", {
-        className: "dshfs-csAccess",
-        children: [
-          react_jsx_runtime.jsx("div", { className: "dshfs-csSectionLabel", children: labels.sectionAccess }),
-          react_jsx_runtime.jsxs("button", {
-            type: "button",
-            "data-access-mode": "turn",
-            "aria-pressed": webAccess.mode === "turn",
-            disabled: saving,
-            className: "dshfs-csAccessBtn" + (webAccess.mode === "turn" ? " dshfs-csAccessBtnActive" : ""),
-            onClick: () => selectAccessMode("turn"),
-            children: [
-              react_jsx_runtime.jsxs("span", {
-                className: "dshfs-csAccessText",
-                children: [
-                  react_jsx_runtime.jsx("span", { className: "dshfs-csAccessTitle", children: labels.muteTurn }),
-                  react_jsx_runtime.jsx("span", { className: "dshfs-csAccessHint", children: labels.muteTurnHint }),
-                ],
-              }),
-              webAccess.mode === "turn"
-                ? react_jsx_runtime.jsx(CheckIcon, {})
-                : react_jsx_runtime.jsx("span", { className: "dshfs-csCheckSlot", "aria-hidden": "true" }),
-            ],
-          }),
-          react_jsx_runtime.jsxs("button", {
-            type: "button",
-            "data-access-mode": "session",
-            "aria-pressed": webAccess.mode === "session",
-            disabled: saving,
-            className: "dshfs-csAccessBtn" + (webAccess.mode === "session" ? " dshfs-csAccessBtnActive" : ""),
-            onClick: () => selectAccessMode("session"),
-            children: [
-              react_jsx_runtime.jsxs("span", {
-                className: "dshfs-csAccessText",
-                children: [
-                  react_jsx_runtime.jsx("span", { className: "dshfs-csAccessTitle", children: labels.muteSession }),
-                  react_jsx_runtime.jsx("span", { className: "dshfs-csAccessHint", children: labels.muteSessionHint }),
-                ],
-              }),
-              webAccess.mode === "session"
-                ? react_jsx_runtime.jsx(CheckIcon, {})
-                : react_jsx_runtime.jsx("span", { className: "dshfs-csCheckSlot", "aria-hidden": "true" }),
-            ],
-          }),
-        ],
-      })
-    : null;
 
   const menuContent = open
     ? react_jsx_runtime.jsxs("div", {
@@ -541,46 +526,44 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
                 children: errorMsg,
               })
             : null,
-          accessSection,
-          sid
-            ? react_jsx_runtime.jsx("div", { className: "dshfs-csSectionLabel dshfs-csSectionEngines", children: labels.sectionEngines })
-            : null,
           react_jsx_runtime.jsx("div", {
             ref: listRef,
             className: "dshfs-csList",
             role: "listbox",
             "aria-label": labels.title,
-            children: filtered.length > 0
-              ? filtered.map((engine, index) => {
-                  const selected = !isMuted && engine.id === current;
+            children: listItems.length > 0
+              ? listItems.map((item, index) => {
+                  const isAccess = item.kind === "access";
+                  const selected = isAccess
+                    ? webAccess.mode === item.mode
+                    : !isMuted && item.engine.id === current;
                   const active = index === activeIndex;
-                  const badge = badgeLabel(engine);
                   return react_jsx_runtime.jsxs("button", {
                     type: "button",
                     role: "option",
                     "aria-selected": selected,
                     "data-active": active,
-                    "data-engine-id": engine.id,
+                    ...(isAccess ? { "data-access-mode": item.mode, title: item.hint } : { "data-engine-id": item.engine.id }),
                     disabled: saving,
                     className: "dshfs-csOption"
                       + (selected ? " dshfs-csOptionSelected" : "")
                       + (active ? " dshfs-csOptionActive" : ""),
                     onMouseEnter: () => setActiveIndex(index),
-                    onClick: () => selectEngine(engine.id),
+                    onClick: () => (isAccess ? selectAccessMode(item.mode) : selectEngine(item.engine.id)),
                     children: [
                       react_jsx_runtime.jsx("span", {
                         className: "dshfs-csOptionLabel",
-                        children: engineLabel(engine, uiLocale),
+                        children: item.label,
                       }),
-                      badge
+                      item.badge
                         ? react_jsx_runtime.jsx("span", {
-                            className: "dshfs-csBadge" + badgeToneClass(badge),
-                            children: badge,
+                            className: "dshfs-csBadge" + badgeToneClass(item.badge),
+                            children: item.badge,
                           })
                         : null,
                       selected ? react_jsx_runtime.jsx(CheckIcon, {}) : react_jsx_runtime.jsx("span", { className: "dshfs-csCheckSlot", "aria-hidden": "true" }),
                     ],
-                  }, engine.id);
+                  }, item.id);
                 })
               : react_jsx_runtime.jsx("div", {
                   className: "dshfs-csEmpty",

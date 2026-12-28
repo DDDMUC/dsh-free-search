@@ -103,6 +103,7 @@ export function renderImageSearchSection({
   const visionConfigured = !!(credConfigured.googleVision || keysConfigured.googleVision);
 
   const flowRows = [
+    { id: "screenshot", label: t.imageFlowScreenshot, cls: "dshfs-flowTag dshfs-flowTagTeal", steps: ["trace.moe (≥85%)", "SauceNAO", "IQDB", "Vision", "DeepSeek", t.imageFlowBaiduShort, "Lens (0)"] },
     { id: "anime", label: t.imageFlowAnime, cls: "dshfs-flowTag dshfs-flowTagViolet", steps: ["SauceNAO", "IQDB", "Vision", "DeepSeek", t.imageFlowBaiduShort, "Lens (0)"] },
     { id: "general", label: t.imageFlowGeneral, cls: "dshfs-flowTag dshfs-flowTagBlue", steps: ["DeepSeek", "Vision", t.imageFlowBaiduShort, "Lens (0)"] },
     { id: "explicit", label: t.imageFlowExplicit, cls: "dshfs-flowTag dshfs-flowTagTeal", steps: ['engine="tracemoe"'] },
