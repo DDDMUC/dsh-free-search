@@ -20,8 +20,8 @@ node tools/assert-parallel-ask.mjs
 
 ## 覆盖范围
 
-- **引擎目录与路由**：内置 39 个引擎、21 个免 key 引擎、10 个扩展引擎（含 `openai` / `gemini` / `claude` 模型内置搜索）的边界；语言池、Auto 路由、意图重排、回退顺序、冷却与失败分类。
-- **各引擎实现**：`assert-engines.mjs`、`assert-brave.mjs`、`assert-baidu.mjs`、`assert-zhipu.mjs`、`assert-yandex.mjs`、`assert-yuanbao.mjs`、`assert-serp-engines.mjs`、`assert-searchapi.mjs`、`assert-serpapi.mjs`、`assert-tapline.mjs`、`assert-youcom.mjs` 等。
+- **引擎目录与路由**：内置 40 个引擎、21 个免 key 引擎、10 个扩展引擎（含 `openai` / `gemini` / `claude` 模型内置搜索）的边界；语言池、Auto 路由、意图重排、回退顺序、冷却与失败分类。
+- **各引擎实现**：`assert-engines.mjs`、`assert-brave.mjs`、`assert-baidu.mjs`、`assert-zhipu.mjs`、`assert-yandex.mjs`、`assert-yuanbao.mjs`、`assert-serp-engines.mjs`、`assert-searchapi.mjs`、`assert-serpapi.mjs`、`assert-aimlapi.mjs`、`assert-tapline.mjs`、`assert-youcom.mjs` 等。
 - **扩展引擎**：
   - `assert-external-engines.mjs`：发现规则、manifest 校验、入口越界保护、坏包隔离、结果归一化；
   - `assert-webz-engine.mjs`：Webz 扩展包契约与请求/解析；

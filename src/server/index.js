@@ -80,6 +80,7 @@ import { searchSpecStream } from "../../lib/engines/specstream.js";
 import { searchTapline } from "../../lib/engines/tapline.js";
 import { searchSearchApi } from "../../lib/engines/searchapi.js";
 import { searchSerpApi } from "../../lib/engines/serpapi.js";
+import { searchAimlapi } from "../../lib/engines/aimlapi.js";
 import { createEngineRuntime, runWithSignalAbort, ENGINE_CONCURRENCY_LIMIT, SERP_CONCURRENCY_LIMIT } from "../../lib/engine_runtime.js";
 import { effectiveAttemptTimeoutMs, ATTEMPT_TIMEOUT_COOLDOWN_MS } from "../../lib/search_tiers.js";
 import { classifyIntent, preferForIntent } from "../../lib/intent.js";
@@ -327,6 +328,7 @@ const Config = z.object({
   taplineApiKey: z.string().role("secret").volatile(),
   searchapiApiKey: z.string().role("secret").volatile(),
   serpapiApiKey: z.string().role("secret").volatile(),
+  aimlapiApiKey: z.string().role("secret").volatile(),
   openalexApiKey: z.string().role("secret").volatile(),
   semanticScholarApiKey: z.string().role("secret").volatile(),
   googleCseApiKey: z.string().role("secret").volatile(),
@@ -1146,6 +1148,8 @@ function apply(ctx, config) {
       searchSearchApi(query, maxResults, await requireEngineKey("SEARCHAPI_API_KEY", "searchapiApiKey", "SearchApi", " (get one at https://www.searchapi.io)"), cfg, timeRange, signal),
     serpapi: async ({ query, maxResults, cfg, timeRange, signal }) =>
       searchSerpApi(query, maxResults, await requireEngineKey("SERPAPI_API_KEY", "serpapiApiKey", "SerpApi", " (get one at https://serpapi.com)"), cfg, timeRange, signal),
+    aimlapi: async ({ query, maxResults, signal }) =>
+      searchAimlapi(query, maxResults, await requireEngineKey("AIMLAPI_API_KEY", "aimlapiApiKey", "AI/ML API", " (get one at https://aimlapi.com/app/keys)"), signal),
     you: async ({ query, maxResults, signal }) =>
       searchYoucom(query, maxResults, await resolveYoucomKey(), signal),
     doubao: async ({ query, maxResults, timeRange, signal }) => {
@@ -2489,6 +2493,11 @@ function apply(ctx, config) {
           const key = await resolveApiKey("SERPAPI_API_KEY", "serpapiApiKey");
           if (!key) return { ok: false, error: "SERPAPI_API_KEY not configured" };
           return await searchSerpApi(q, n, key, cfg, tr, signal);
+        }
+        case "aimlapi": {
+          const key = await resolveApiKey("AIMLAPI_API_KEY", "aimlapiApiKey");
+          if (!key) return { ok: false, error: "AIMLAPI_API_KEY not configured" };
+          return await searchAimlapi(q, n, key, signal);
         }
         case "agy": {
           if (!agyAvailable()) return { ok: false, error: "Antigravity CLI not installed (install Antigravity or set AGY_BIN)" };
@@ -4297,6 +4306,7 @@ export {
   searchSpecStream,
   searchTapline,
   searchSearchApi,
+  searchAimlapi,
   searchGoogle,
   searchYoucom,
   resolveYoucomApiKey,

@@ -23,7 +23,7 @@ const check = (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
-const BILLED = ["metaso", "yandex", "yuanbao", "specstream", "tapline", "searchapi", "serpapi"];
+const BILLED = ["metaso", "yandex", "yuanbao", "specstream", "tapline", "searchapi", "serpapi", "aimlapi"];
 
 check("all seven built-in billed engines are covered", () => {
   assert.deepEqual([...EXPLICIT_ONLY_ENGINES].sort(), [...BILLED].sort());

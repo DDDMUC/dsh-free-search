@@ -328,7 +328,7 @@ assert(
   assert(!clientFallback.includes('"specstream"'), "设置页 DEFAULT_FALLBACK_ORDER 不含 specstream");
   // 「仅手动选择」区块已删除：这些引擎现在都在回退优先级清单里，key 挂在行上。
   assert(/const isModelSearchEngine = \(id\) =>/.test(client), "设置页动态识别模型内置搜索扩展");
-  assert(EXPLICIT_ONLY_ENGINES.length === 7 && !EXPLICIT_ONLY_ENGINES.includes("openai"), "共享显式专用内置清单不含模型类扩展");
+  assert(EXPLICIT_ONLY_ENGINES.length === 8 && !EXPLICIT_ONLY_ENGINES.includes("openai"), "共享显式专用内置清单不含模型类扩展");
   assert(!/specstreamPh/.test(client), "设置页不恢复旧版全局 key 输入框");
 }
 {

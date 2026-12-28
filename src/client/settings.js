@@ -193,6 +193,7 @@ function FreeSearchCard(props) {
   const [taplineKey, setTaplineKey] = react.useState("");
   const [searchapiKey, setSearchapiKey] = react.useState("");
   const [serpapiKey, setSerpapiKey] = react.useState("");
+  const [aimlapiKey, setAimlapiKey] = react.useState("");
   const [openalexKey, setOpenalexKey] = react.useState("");
   const [semanticScholarKey, setSemanticScholarKey] = react.useState("");
   const [saucenaoKey, setSaucenaoKey] = react.useState("");
@@ -316,6 +317,7 @@ function FreeSearchCard(props) {
     tapline: [taplineKey, setTaplineKey],
     searchapi: [searchapiKey, setSearchapiKey],
     serpapi: [serpapiKey, setSerpapiKey],
+    aimlapi: [aimlapiKey, setAimlapiKey],
     you: [youcomKey, setYoucomKey],
     doubao: [doubaoKey, setDoubaoKey],
     searxng: [searxngToken, setSearxngToken],
@@ -725,6 +727,7 @@ function FreeSearchCard(props) {
           setTaplineKey(v.taplineApiKey ?? "");
           setSearchapiKey(v.searchapiApiKey ?? "");
           setSerpapiKey(v.serpapiApiKey ?? "");
+          setAimlapiKey(v.aimlapiApiKey ?? "");
           setOpenalexKey(v.openalexApiKey ?? "");
           setSemanticScholarKey(v.semanticScholarApiKey ?? "");
           setSaucenaoKey(v.saucenaoApiKey ?? "");
@@ -798,6 +801,7 @@ function FreeSearchCard(props) {
               if (path === "taplineApiKey") configured.tapline = true;
               if (path === "searchapiApiKey") configured.searchapi = true;
               if (path === "serpapiApiKey") configured.serpapi = true;
+              if (path === "aimlapiApiKey") configured.aimlapi = true;
               if (path === "openalexApiKey") configured.openalex = true;
               if (path === "semanticScholarApiKey") configured.semanticScholar = true;
               if (path === "saucenaoApiKey") configured.saucenao = true;
@@ -816,7 +820,7 @@ function FreeSearchCard(props) {
             const cred = await bridgeCredentialsStatus();
             if (cred.ok) {
               const cc = {};
-              const map = { anysearchApiKey: "anysearch", exaApiKey: "exa", tavilyApiKey: "tavily", keenableApiKey: "keenable", firecrawlApiKey: "firecrawl", parallelApiKey: "parallel", braveApiKey: "brave", zhipuApiKey: "zhipu", perplexityApiKey: "perplexity", deepseekApiKey: "deepseek", serpbaseApiKey: "serpbase", serperApiKey: "serper", serplyApiKey: "serply", outcrawlApiKey: "outcrawl", specstreamApiKey: "specstream", taplineApiKey: "tapline", searchapiApiKey: "searchapi", serpapiApiKey: "serpapi", openalexApiKey: "openalex", semanticScholarApiKey: "semanticScholar", saucenaoApiKey: "saucenao", googleVisionApiKey: "googleVision", youcomApiKey: "youcom", degoogApiKey: "degoog", googleCseApiKey: "google", metasoApiKey: "metaso", yandexApiKey: "yandex", yuanbaoApiKey: "yuanbao", deepseekToolsApiKey: "deepseek", deepseekFetchApiKey: "deepseekFetch", baiduApiKey: "baidu", kimiApiKey: "kimi", aliyunApiKey: "aliyun", doubaoApiKey: "doubao", zhihuApiKey: "zhihu", tinyfishApiKey: "tinyfish", jinaApiKey: "jina", searxngBearerToken: "searxng" };
+              const map = { anysearchApiKey: "anysearch", exaApiKey: "exa", tavilyApiKey: "tavily", keenableApiKey: "keenable", firecrawlApiKey: "firecrawl", parallelApiKey: "parallel", braveApiKey: "brave", zhipuApiKey: "zhipu", perplexityApiKey: "perplexity", deepseekApiKey: "deepseek", serpbaseApiKey: "serpbase", serperApiKey: "serper", serplyApiKey: "serply", outcrawlApiKey: "outcrawl", specstreamApiKey: "specstream", taplineApiKey: "tapline", searchapiApiKey: "searchapi", serpapiApiKey: "serpapi", aimlapiApiKey: "aimlapi", openalexApiKey: "openalex", semanticScholarApiKey: "semanticScholar", saucenaoApiKey: "saucenao", googleVisionApiKey: "googleVision", youcomApiKey: "youcom", degoogApiKey: "degoog", googleCseApiKey: "google", metasoApiKey: "metaso", yandexApiKey: "yandex", yuanbaoApiKey: "yuanbao", deepseekToolsApiKey: "deepseek", deepseekFetchApiKey: "deepseekFetch", baiduApiKey: "baidu", kimiApiKey: "kimi", aliyunApiKey: "aliyun", doubaoApiKey: "doubao", zhihuApiKey: "zhihu", tinyfishApiKey: "tinyfish", jinaApiKey: "jina", searxngBearerToken: "searxng" };
               for (const [k, v] of Object.entries(cred.value.configured ?? {})) {
                 if (map[k]) cc[map[k]] = v;
               }
@@ -1023,6 +1027,7 @@ function FreeSearchCard(props) {
     ["taplineApiKey", taplineKey],
     ["searchapiApiKey", searchapiKey],
     ["serpapiApiKey", serpapiKey],
+    ["aimlapiApiKey", aimlapiKey],
     ["openalexApiKey", openalexKey],
     ["semanticScholarApiKey", semanticScholarKey],
     ["saucenaoApiKey", saucenaoKey],

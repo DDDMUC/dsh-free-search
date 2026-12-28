@@ -47,6 +47,7 @@ const LEGACY_MIGRATABLE_KEYS = [
   "taplineApiKey",
   "searchapiApiKey",
   "serpapiApiKey",
+  "aimlapiApiKey",
   "openalexApiKey",
   "semanticScholarApiKey",
   "deepseekApiKey",
