@@ -63,6 +63,7 @@
     "tencent",
     "wsa"
   ],
+  "author": "暮迟 (DDDMUC)",
   "license": "SEE LICENSE IN LICENSE",
   "publishConfig": {
     "access": "public"
