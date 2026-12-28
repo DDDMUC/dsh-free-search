@@ -200,13 +200,25 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
     refreshAccess(sid);
   }, [sid, refreshAccess]);
 
-  // Poll only while "turn" mode is active so the trigger snaps back right after turn/end.
+  // Poll only while "turn" mode is active and the tab is visible so the trigger snaps back right after turn/end.
   react.useEffect(() => {
     if (!sid || webAccess.mode !== "turn") return undefined;
+    const isHidden = () => typeof document !== "undefined" && document.hidden === true;
     const timer = setInterval(() => {
-      refreshAccess(sid);
+      if (!isHidden()) refreshAccess(sid);
     }, 1500);
-    return () => clearInterval(timer);
+    const onVisibility = () => {
+      if (!isHidden()) refreshAccess(sid);
+    };
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
+    };
   }, [sid, webAccess.mode, refreshAccess]);
 
   const listItems = react.useMemo(() => {

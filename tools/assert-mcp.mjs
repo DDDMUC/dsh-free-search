@@ -333,7 +333,7 @@ await check("the MCP schema advertises keyed engines and time_range", async () =
 
 await check("the package exposes a stdio bin and ships it", async () => {
   const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(pkg.bin?.["dsh-free-search-mcp"], "./bin/mcp.js");
+  assert.equal(pkg.bin?.["dsh-free-search-mcp"], "bin/mcp.js");
   assert.equal(pkg.files.includes("bin/"), true);
   const bin = fs.readFileSync(new URL("../bin/mcp.js", import.meta.url), "utf8");
   assert.match(bin, /createMcpHandler/);

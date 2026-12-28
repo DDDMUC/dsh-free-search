@@ -136,7 +136,7 @@ check("an empty config block is not left behind", () => {
 
 check("the CLI exposes the restore command and the module is standalone", () => {
   const pkg = JSON.parse(fs.readFileSync(new URL("package.json", root), "utf8"));
-  assert.equal(pkg.bin["dsh-free-search"], "./bin/restore.js");
+  assert.equal(pkg.bin["dsh-free-search"], "bin/restore.js");
   const bin = fs.readFileSync(new URL("bin/restore.js", root), "utf8");
   assert.match(bin, /from "\.\.\/lib\/restore\.js"/);
   // It must not need the plugin runtime: no cordis, no tools, no settings.

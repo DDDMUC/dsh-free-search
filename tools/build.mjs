@@ -82,7 +82,10 @@ export async function buildClient({ version = readPackage().version } = {}) {
     input: clientEntry,
     external: ["react", "react-dom", "react/jsx-runtime"],
     treeshake: false,
-    onwarn: () => {},
+    onwarn: (warning) => {
+      if (warning.code === "UNUSED_EXTERNAL_IMPORT" && !process.env.DEBUG_BUILD) return;
+      console.warn(`[build:client] ${warning.code ?? "WARN"}: ${warning.message}`);
+    },
     plugins: [clientPlugin(version)],
   });
   try {
@@ -102,7 +105,10 @@ export async function buildServer() {
   const bundle = await rollup({
     input: serverEntry,
     treeshake: false,
-    onwarn: (warning) => { if (process.env.DEBUG_BUILD) console.error(warning.message); },
+    onwarn: (warning) => {
+      if (warning.code === "UNUSED_EXTERNAL_IMPORT" && !process.env.DEBUG_BUILD) return;
+      console.warn(`[build:server] ${warning.code ?? "WARN"}: ${warning.message}`);
+    },
     plugins: [serverPlugin()],
   });
   try {

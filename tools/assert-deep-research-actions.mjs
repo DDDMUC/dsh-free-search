@@ -67,6 +67,20 @@ try {
     assert.match(client, /在本地文件夹打开/);
     assert.match(client, /删除报告/);
   });
+
+  check("DeepResearchView guards stale polls, adapts poll cadence, and pauses when hidden", () => {
+    const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+    const start = client.indexOf("function DeepResearchView(");
+    const end = client.indexOf("function ActivityEngines(", start);
+    assert.ok(start > 0 && end > start, "DeepResearchView block found");
+    const block = client.slice(start, end);
+    assert.match(block, /mutationSeqRef/, "uses mutation sequence guard");
+    assert.match(block, /seq !== mutationSeqRef\.current/, "ignores stale poll responses");
+    assert.match(block, /DR_POLL_ACTIVE_MS : DR_POLL_IDLE_MS/, "backs off polling when idle");
+    assert.match(block, /isPageHidden\(\)/, "pauses polling while page is hidden");
+    assert.match(block, /onPageVisible\(/, "refreshes when page becomes visible");
+    assert.match(block, /providerRef\.current/, "auto-selects default provider without stale closure");
+  });
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
   fs.rmSync(outsideDir, { recursive: true, force: true });

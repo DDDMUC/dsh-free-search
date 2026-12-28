@@ -682,6 +682,23 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
     return true;
   };
 
+  const postJsonRoute = (subpath, rejectCode, handler) => ({
+    kind: "exact",
+    path: `${BRIDGE_PREFIX}/${subpath}`,
+    handler: async (req, res) => {
+      if (!guard(req, res)) return;
+      const body = await readJsonBody(req);
+      if (body === undefined) {
+        writeJson(res, 400, { ok: false, code: rejectCode, message: "malformed JSON body" });
+        return;
+      }
+      writeJson(res, 200, await handler(body));
+    },
+  });
+
+  const wiredCall = (target, method, code, message) => (body) =>
+    typeof target?.[method] === "function" ? target[method](body) : { ok: false, code, message };
+
   return [
     {
       kind: "exact",
@@ -691,19 +708,7 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
         writeJson(res, 200, await handlers.describe());
       },
     },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/mutate`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "settings-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, await handlers.mutate(body));
-      },
-    },
+    postJsonRoute("mutate", "settings-rejected", (body) => handlers.mutate(body)),
     {
       kind: "exact",
       path: `${BRIDGE_PREFIX}/credentials-status`,
@@ -712,32 +717,8 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
         writeJson(res, 200, await handlers.credentialsStatus());
       },
     },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/credentials-set`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "credentials-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, await handlers.credentialsSet(body));
-      },
-    },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/credentials-unset`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "credentials-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, await handlers.credentialsUnset(body));
-      },
-    },
+    postJsonRoute("credentials-set", "credentials-rejected", (body) => handlers.credentialsSet(body)),
+    postJsonRoute("credentials-unset", "credentials-rejected", (body) => handlers.credentialsUnset(body)),
     {
       kind: "exact",
       path: `${BRIDGE_PREFIX}/doctor`,
@@ -827,19 +808,7 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
         writeJson(res, 200, await handlers.updatePlugin());
       },
     },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/raw-search`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "search-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, await handlers.rawSearch(body));
-      },
-    },
+    postJsonRoute("raw-search", "search-rejected", (body) => handlers.rawSearch(body)),
     // #144：右侧栏「搜索动态」面板的数据面。
     {
       kind: "exact",
@@ -877,22 +846,10 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
       handler: async (req, res) => {
         if (!guard(req, res)) return;
         const body = (await readJsonBody(req)) ?? {};
-        writeJson(res, 200, typeof sessionPolicy.query === "function" ? sessionPolicy.query(body) : { ok: false, code: "session-policy-unavailable", message: "session policy is not wired" });
+        writeJson(res, 200, wiredCall(sessionPolicy, "query", "session-policy-unavailable", "session policy is not wired")(body));
       },
     },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/session-policy-set`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "session-policy-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, typeof sessionPolicy.set === "function" ? sessionPolicy.set(body) : { ok: false, code: "session-policy-unavailable", message: "session policy is not wired" });
-      },
-    },
+    postJsonRoute("session-policy-set", "session-policy-rejected", wiredCall(sessionPolicy, "set", "session-policy-unavailable", "session policy is not wired")),
     // 输入栏联网控制：读取/设置按会话生效的「仅本轮禁搜 / 本会话禁搜 / 恢复」。
     {
       kind: "exact",
@@ -900,96 +857,24 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
       handler: async (req, res) => {
         if (!guard(req, res)) return;
         const body = (await readJsonBody(req)) ?? {};
-        writeJson(res, 200, typeof webAccess.query === "function" ? webAccess.query(body) : { ok: false, code: "web-access-unavailable", message: "web access guard is not wired" });
+        writeJson(res, 200, wiredCall(webAccess, "query", "web-access-unavailable", "web access guard is not wired")(body));
       },
     },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/web-access-set`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "web-access-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, typeof webAccess.set === "function" ? webAccess.set(body) : { ok: false, code: "web-access-unavailable", message: "web access guard is not wired" });
-      },
-    },
-    // 右栏「深度研究」页：状态/报告列表、后台启动、取消、读取报告正文。
+    postJsonRoute("web-access-set", "web-access-rejected", wiredCall(webAccess, "set", "web-access-unavailable", "web access guard is not wired")),
+    // 右栏「深度研究」页：状态/报告列表、后台启动、取消、读取、删除、本地打开报告。
     {
       kind: "exact",
       path: `${BRIDGE_PREFIX}/deep-research-status`,
       handler: async (req, res) => {
         if (!guard(req, res)) return;
-        writeJson(res, 200, typeof deepResearch.status === "function" ? deepResearch.status() : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
+        writeJson(res, 200, wiredCall(deepResearch, "status", "deep-research-unavailable", "deep research is not wired")());
       },
     },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/deep-research-start`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "deep-research-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, typeof deepResearch.start === "function" ? deepResearch.start(body) : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
-      },
-    },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/deep-research-cancel`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "deep-research-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, typeof deepResearch.cancel === "function" ? deepResearch.cancel(body) : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
-      },
-    },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/deep-research-read`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "deep-research-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, typeof deepResearch.read === "function" ? deepResearch.read(body) : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
-      },
-    },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/deep-research-delete`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "deep-research-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, typeof deepResearch.delete === "function" ? deepResearch.delete(body) : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
-      },
-    },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/deep-research-reveal`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "deep-research-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, typeof deepResearch.reveal === "function" ? deepResearch.reveal(body) : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
-      },
-    },
+    postJsonRoute("deep-research-start", "deep-research-rejected", wiredCall(deepResearch, "start", "deep-research-unavailable", "deep research is not wired")),
+    postJsonRoute("deep-research-cancel", "deep-research-rejected", wiredCall(deepResearch, "cancel", "deep-research-unavailable", "deep research is not wired")),
+    postJsonRoute("deep-research-read", "deep-research-rejected", wiredCall(deepResearch, "read", "deep-research-unavailable", "deep research is not wired")),
+    postJsonRoute("deep-research-delete", "deep-research-rejected", wiredCall(deepResearch, "delete", "deep-research-unavailable", "deep research is not wired")),
+    postJsonRoute("deep-research-reveal", "deep-research-rejected", wiredCall(deepResearch, "reveal", "deep-research-unavailable", "deep research is not wired")),
     // 扩展包：列表 / 安装 / 进度。安装会执行 pnpm，所以包名只认服务端白名单。
     {
       kind: "exact",
@@ -999,32 +884,8 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
         writeJson(res, 200, await handlers.extensions());
       },
     },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/extensions-install`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "install-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, await handlers.extensionsInstall(body));
-      },
-    },
-    {
-      kind: "exact",
-      path: `${BRIDGE_PREFIX}/extensions-remove`,
-      handler: async (req, res) => {
-        if (!guard(req, res)) return;
-        const body = await readJsonBody(req);
-        if (body === undefined) {
-          writeJson(res, 400, { ok: false, code: "remove-rejected", message: "malformed JSON body" });
-          return;
-        }
-        writeJson(res, 200, await handlers.extensionsRemove(body));
-      },
-    },
+    postJsonRoute("extensions-install", "install-rejected", (body) => handlers.extensionsInstall(body)),
+    postJsonRoute("extensions-remove", "remove-rejected", (body) => handlers.extensionsRemove(body)),
     {
       kind: "exact",
       path: `${BRIDGE_PREFIX}/extensions-progress`,
