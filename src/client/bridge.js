@@ -200,6 +200,16 @@ async function bridgeDeepResearchRead(name = "") {
   return readBridgeJson(response, "deep-research-read");
 }
 
+async function bridgeDeepResearchDelete(name = "") {
+  const response = await bridgeRead("deep-research-delete", JSON.stringify({ name }));
+  return readBridgeJson(response, "deep-research-delete");
+}
+
+async function bridgeDeepResearchReveal(name = "") {
+  const response = await bridgeRead("deep-research-reveal", JSON.stringify({ name }));
+  return readBridgeJson(response, "deep-research-reveal");
+}
+
 // 扩展包：列表 / 安装 / 进度。安装可能跑一两分钟，所以请求本身不带超时，
 // 由进度轮询告诉用户走到哪一步了。
 //
@@ -258,4 +268,4 @@ async function bridgeExtensionsProgress(packageName) {
 }
 
 
-export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeWebAccess, bridgeWebAccessSet, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };
+export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeWebAccess, bridgeWebAccessSet, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeDeepResearchDelete, bridgeDeepResearchReveal, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };

@@ -661,4 +661,18 @@ check("right sidebar uses Select all / Unselect all buttons and has no manual ta
   assert.ok(clientBundle.includes("provenance") && clientBundle.includes("manualSourceLabel"), "panel wires per-engine provenance tooltips");
 });
 
+check("SessionPolicyView updates optimistically, queues writes without locking chips, and ignores stale polls", () => {
+  const start = clientBundle.indexOf("function SessionPolicyView(");
+  const end = clientBundle.indexOf("function DeepResearchView(", start);
+  assert.ok(start > 0 && end > start, "SessionPolicyView block found");
+  const block = clientBundle.slice(start, end);
+  assert.equal(block.includes("setBusy"), false, "no global busy lock dims all chips");
+  assert.match(block, /const canEdit = sessionId !== "";/, "chips stay interactive during saves");
+  assert.match(block, /applyOptimisticManual/, "updates UI optimistically before POST completes");
+  assert.match(block, /pendingManualRef/, "coalesces and serializes queued writes");
+  assert.match(block, /manualRef\.current/, "rapid clicks accumulate against latest local manual list");
+  assert.match(block, /pollMutationSeq !== mutationSeqRef\.current/, "stale polls cannot overwrite newer clicks");
+  assert.match(block, /writingEpochRef\.current === epoch/, "polls pause applying while writes are in flight");
+});
+
 console.log(`\nOK: ${checks} session engine policy checks passed`);

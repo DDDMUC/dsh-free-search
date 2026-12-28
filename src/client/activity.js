@@ -1,5 +1,5 @@
 // Client module (activity); edit here and run `npm run build`.
-import { bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead } from "./bridge.js";
+import { bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeDeepResearchDelete, bridgeDeepResearchReveal } from "./bridge.js";
 import { activityText, countText, subscribeUiLocale, getUiLocale } from "./i18n.js";
 import { catalogEngine, engineLabel, engineShortName } from "./catalog.js";
 import { getOpenInSidebarBrowser } from "./state.js";
@@ -37,27 +37,27 @@ function ActivityEngines({ record, t }) {
               : engine.id,
       children: [
         react_jsx_runtime.jsx("span", { className: "dsfs-act-dot" }, "·"),
-        react_jsx_runtime.jsx("span", { children: engine.id }),
+        react_jsx_runtime.jsx("span", { className: "dsfs-act-chipName", children: engine.id }, "n"),
         engine.status === "ok" && engine.count > 0
-          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipN", children: " " + engine.count })
+          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipN", children: engine.count }, "c")
           : null,
         engine.accessMode === "anonymous"
-          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: t.accessAnon ?? "keyless" })
+          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: t.accessAnon ?? "keyless" }, "a")
           : null,
         engine.accessMode === "authenticated"
-          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: t.accessKey ?? "keyed" })
+          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: t.accessKey ?? "keyed" }, "k")
           : null,
         engine.status === "failed"
-          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: activityFailureLabel[engine.failureClass] ?? "失败" })
+          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: activityFailureLabel[engine.failureClass] ?? "失败" }, "f")
           : null,
         engine.status === "empty"
-          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: t.noResults })
+          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: t.noResults }, "e")
           : null,
         engine.status === "skipped"
-          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: activitySkipLabel[engine.skipReason] ?? t.skipped })
+          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: activitySkipLabel[engine.skipReason] ?? t.skipped }, "s")
           : null,
         engine.cached === true
-          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: t.cacheHit })
+          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-chipTag", children: t.cacheHit }, "h")
           : null,
       ],
     }, engine.id + "#" + engine.status)
@@ -70,8 +70,14 @@ function ActivitySources({ record, t }) {
   return react_jsx_runtime.jsxs("div", {
     className: "dsfs-act-sec",
     children: [
-      react_jsx_runtime.jsx("div", { className: "dsfs-act-secTitle", children: t.sources }),
-      react_jsx_runtime.jsx("div", { className: "dsfs-act-srcList", children: sources.map((source, index) =>
+      react_jsx_runtime.jsxs("div", {
+        className: "dsfs-act-secHead",
+        children: [
+          react_jsx_runtime.jsx("span", { className: "dsfs-act-secTitle", children: t.sources }),
+          react_jsx_runtime.jsx("span", { className: "dsfs-sp-count", children: String(sources.length) }),
+        ],
+      }),
+      react_jsx_runtime.jsx("div", { className: "dsfs-act-srcList dsfs-act-srcCard", children: sources.map((source, index) =>
         react_jsx_runtime.jsxs("a", {
           className: "dsfs-act-src",
           href: source.url || undefined,
@@ -117,21 +123,26 @@ function ActivitySources({ record, t }) {
 
 function ActivityCurrent({ run, t }) {
   return react_jsx_runtime.jsxs("div", {
-    className: "dsfs-act-card",
+    className: "dsfs-act-card dsfs-act-cardLive",
     children: [
       react_jsx_runtime.jsxs("div", {
         className: "dsfs-act-line",
         children: [
           react_jsx_runtime.jsx("span", { className: "dsfs-act-k", children: t.query }),
-          react_jsx_runtime.jsx("span", { className: "dsfs-act-q", children: run.query || "—" }),
+          react_jsx_runtime.jsx("span", { className: "dsfs-act-q", title: run.query || undefined, children: run.query || "—" }),
         ],
       }),
       react_jsx_runtime.jsxs("div", {
         className: "dsfs-act-line",
         children: [
           react_jsx_runtime.jsx("span", {
-            className: "dsfs-act-k",
-            children: t.engineN.replace("{i}", String(Math.min(run.enginesDone + 1, Math.max(run.enginesTotal, 1)))).replace("{n}", String(Math.max(run.enginesTotal, 1))),
+            className: "dsfs-act-livePill",
+            children: [
+              react_jsx_runtime.jsx("span", { className: "dsfs-act-dot dsfs-act-dot-run" }, "d"),
+              react_jsx_runtime.jsx("span", {
+                children: t.engineN.replace("{i}", String(Math.min(run.enginesDone + 1, Math.max(run.enginesTotal, 1)))).replace("{n}", String(Math.max(run.enginesTotal, 1))),
+              }, "t"),
+            ],
           }),
           react_jsx_runtime.jsxs("span", {
             className: "dsfs-act-back",
@@ -234,10 +245,54 @@ const sessionPolicyEl = (type, props = {}, key) => {
   return Array.isArray(rest.children) ? react_jsx_runtime.jsxs(type, rest, k) : react_jsx_runtime.jsx(type, rest, k);
 };
 
+function ActivityTabIcon({ kind }) {
+  const h = sessionPolicyEl;
+  const props = {
+    className: "dsfs-act-segIcon",
+    width: 13,
+    height: 13,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.85,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": true,
+  };
+  if (kind === "activity") {
+    return h("svg", { ...props, children: h("path", { d: "M3 12h4l2.5-6 4.5 12 2.5-6H21" }) });
+  }
+  if (kind === "session") {
+    return h("svg", {
+      ...props,
+      children: [
+        h("path", { d: "M4 7h10" }, "l1"),
+        h("path", { d: "M18 7h2" }, "l2"),
+        h("circle", { cx: 16, cy: 7, r: 2 }, "c1"),
+        h("path", { d: "M4 17h2" }, "l3"),
+        h("path", { d: "M10 17h10" }, "l4"),
+        h("circle", { cx: 8, cy: 17, r: 2 }, "c2"),
+      ],
+    });
+  }
+  return h("svg", {
+    ...props,
+    children: [
+      h("path", { d: "M12 3l1.7 5.1L18.8 10l-5.1 1.7L12 16.8l-1.7-5.1L5.2 10l5.1-1.9Z" }, "s1"),
+      h("path", { d: "M19 16l.7 2.1L21.8 19l-2.1.7L19 21.8l-.7-2.1-2.1-.7 2.1-.9Z" }, "s2"),
+    ],
+  });
+}
+
 // #248：右栏顶部切换栏。默认落在「动态」，老用户直达；「本会话」看当前会话的排除。
 function ActivitySwitchBar({ tab, onSelectTab, t, onOpenSettings }) {
   const h = sessionPolicyEl;
   const hs = sessionPolicyEl;
+  const items = [
+    { id: "activity", label: t.tabActivity },
+    { id: "session", label: t.tabSession },
+    { id: "research", label: t.tabResearch },
+  ];
   return hs("div", {
     className: "dsfs-act-topbar",
     children: [
@@ -245,34 +300,43 @@ function ActivitySwitchBar({ tab, onSelectTab, t, onOpenSettings }) {
         className: "dsfs-act-seg",
         role: "group",
         "aria-label": t.title,
-        children: [
+        children: items.map((item) =>
           h("button", {
             type: "button",
-            "aria-pressed": tab === "activity" ? "true" : "false",
-            onClick: () => onSelectTab("activity"),
-            children: t.tabActivity,
-          }),
-          h("button", {
-            type: "button",
-            "aria-pressed": tab === "session" ? "true" : "false",
-            onClick: () => onSelectTab("session"),
-            children: t.tabSession,
-          }),
-          h("button", {
-            type: "button",
-            "aria-pressed": tab === "research" ? "true" : "false",
-            onClick: () => onSelectTab("research"),
-            children: t.tabResearch,
-          }),
-        ],
-      }),
+            "aria-pressed": tab === item.id ? "true" : "false",
+            onClick: () => onSelectTab(item.id),
+            children: [
+              h(ActivityTabIcon, { kind: item.id }, "icon"),
+              h("span", { children: item.label }, "label"),
+            ],
+          }, item.id),
+        ),
+      }, "seg"),
       h("a", {
         className: "dsfs-act-settingsLink",
         href: "#/panel/dsh-free-search/behavior",
         title: t.globalSettings,
         onClick: () => { if (typeof onOpenSettings === "function") onOpenSettings(); },
-        children: t.globalSettings,
-      }),
+        children: [
+          h("svg", {
+            className: "dsfs-act-settingsIcon",
+            width: 13,
+            height: 13,
+            viewBox: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            strokeWidth: 1.8,
+            strokeLinecap: "round",
+            strokeLinejoin: "round",
+            "aria-hidden": true,
+            children: [
+              h("circle", { cx: 12, cy: 12, r: 3 }, "g1"),
+              h("path", { d: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" }, "g2"),
+            ],
+          }, "gear"),
+          h("span", { children: t.globalSettings }, "text"),
+        ],
+      }, "settings"),
     ],
   });
 }
@@ -281,22 +345,72 @@ function ActivitySwitchBar({ tab, onSelectTab, t, onOpenSettings }) {
 function SessionPolicyView({ sessionId, t }) {
   const el = sessionPolicyEl;
   const [info, setInfo] = react.useState(null);
-  const [busy, setBusy] = react.useState(false);
   const [copied, setCopied] = react.useState(false);
   const copyTimerRef = react.useRef(null);
+  const aliveRef = react.useRef(true);
+  const sessionEpochRef = react.useRef(0);
+  const mutationSeqRef = react.useRef(0);
+  const pendingManualRef = react.useRef(null);
+  const writingEpochRef = react.useRef(0);
+  const writeChainRef = react.useRef(Promise.resolve());
+  const lastConfirmedRef = react.useRef(null);
+  const manualRef = react.useRef([]);
+  const policySetRef = react.useRef(new Set());
+
+  const applyOptimisticManual = (prev, rawNextList) => {
+    if (!prev || typeof prev !== "object") return prev;
+    const prevPolicy = Array.isArray(prev.policyDisabled) ? prev.policyDisabled : [];
+    const pSet = new Set(prevPolicy);
+    const manualOnly = [...new Set(rawNextList.filter((id) => typeof id === "string" && id !== "" && !pSet.has(id)))].sort();
+    const disabledEngines = [...new Set([...prevPolicy, ...manualOnly])].sort();
+    const prevProv = prev.provenance && typeof prev.provenance === "object" ? prev.provenance : {};
+    return {
+      ...prev,
+      manualDisabled: manualOnly,
+      disabledEngines,
+      provenance: { ...prevProv, manual: manualOnly },
+    };
+  };
+
+  const syncRefsFromSnapshot = (value) => {
+    const pList = Array.isArray(value?.policyDisabled) ? value.policyDisabled : [];
+    const mList = Array.isArray(value?.manualDisabled) ? value.manualDisabled : [];
+    policySetRef.current = new Set(pList);
+    manualRef.current = mList.slice();
+    lastConfirmedRef.current = value ?? null;
+  };
+
+  react.useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
 
   react.useEffect(() => {
     let alive = true;
     let timer = null;
+    sessionEpochRef.current += 1;
+    const epoch = sessionEpochRef.current;
+    pendingManualRef.current = null;
+    lastConfirmedRef.current = null;
+    manualRef.current = [];
+    policySetRef.current = new Set();
+    setInfo(null);
     const loop = () => {
-      if (!alive) return;
+      if (!alive || sessionEpochRef.current !== epoch) return;
+      const pollMutationSeq = mutationSeqRef.current;
       bridgeSessionPolicy(sessionId)
         .then((result) => {
-          if (alive && result?.ok) setInfo(result.value);
+          if (!alive || sessionEpochRef.current !== epoch || !result?.ok) return;
+          // 防旧轮询覆盖：有写入在飞/排队，或请求发出后发生过本地点击时，丢弃本次轮询结果
+          if (writingEpochRef.current === epoch || pendingManualRef.current !== null || pollMutationSeq !== mutationSeqRef.current) {
+            return;
+          }
+          syncRefsFromSnapshot(result.value);
+          setInfo(result.value);
         })
         .catch(() => {})
         .then(() => {
-          if (alive) timer = setTimeout(loop, 3000);
+          if (alive && sessionEpochRef.current === epoch) timer = setTimeout(loop, 3000);
         });
     };
     loop();
@@ -310,17 +424,51 @@ function SessionPolicyView({ sessionId, t }) {
     if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
   }, []);
 
-  const applyManual = async (nextList) => {
-    if (busy || sessionId === "") return;
-    setBusy(true);
+  const flushQueue = async (sid, epoch) => {
     try {
-      const result = await bridgeSessionPolicySet(sessionId, nextList);
-      if (result?.ok) setInfo(result.value);
-    } catch {
-      /* 网络抖动时保留当前显示，3 秒轮询会自动对齐 */
+      while (sessionEpochRef.current === epoch && pendingManualRef.current !== null) {
+        const sendList = pendingManualRef.current;
+        const sendSeq = mutationSeqRef.current;
+        pendingManualRef.current = null;
+        try {
+          const result = await bridgeSessionPolicySet(sid, sendList);
+          if (!aliveRef.current || sessionEpochRef.current !== epoch) continue;
+          if (result?.ok) {
+            lastConfirmedRef.current = result.value;
+            // 只有没有更新的本地点击/排队写入时才用服务端快照对齐，避免旧响应覆盖新点击
+            if (sendSeq === mutationSeqRef.current && pendingManualRef.current === null) {
+              syncRefsFromSnapshot(result.value);
+              setInfo(result.value);
+            }
+          } else if (sendSeq === mutationSeqRef.current && pendingManualRef.current === null && lastConfirmedRef.current) {
+            syncRefsFromSnapshot(lastConfirmedRef.current);
+            setInfo(lastConfirmedRef.current);
+          }
+        } catch {
+          // 网络失败且没有后续新操作时回滚到最后一次服务端已确认快照
+          if (aliveRef.current && sessionEpochRef.current === epoch && sendSeq === mutationSeqRef.current && pendingManualRef.current === null && lastConfirmedRef.current) {
+            syncRefsFromSnapshot(lastConfirmedRef.current);
+            setInfo(lastConfirmedRef.current);
+          }
+        }
+      }
     } finally {
-      setBusy(false);
+      if (writingEpochRef.current === epoch) writingEpochRef.current = 0;
     }
+  };
+
+  const applyManual = (nextList) => {
+    if (sessionId === "") return;
+    const sid = sessionId;
+    const epoch = sessionEpochRef.current;
+    const target = [...new Set(nextList.filter((id) => typeof id === "string" && id !== ""))];
+    mutationSeqRef.current += 1;
+    pendingManualRef.current = target;
+    manualRef.current = target.filter((id) => !policySetRef.current.has(id)).sort();
+    setInfo((prev) => applyOptimisticManual(prev, target));
+    if (writingEpochRef.current === epoch) return;
+    writingEpochRef.current = epoch;
+    writeChainRef.current = writeChainRef.current.then(() => flushQueue(sid, epoch));
   };
 
   const engineFullName = (id) => {
@@ -335,7 +483,7 @@ function SessionPolicyView({ sessionId, t }) {
   const candidates = Array.isArray(info?.candidateEngines) ? info.candidateEngines : [];
   const policySet = new Set(policyList);
   const manualSet = new Set(manualList);
-  const canEdit = sessionId !== "" && !busy;
+  const canEdit = sessionId !== "";
 
   const sourceLabel = info?.sourceKind === "schedule"
     ? t.sourceSchedule
@@ -463,7 +611,7 @@ function SessionPolicyView({ sessionId, t }) {
               el("code", { className: "dsfs-sp-id", title: sessionId || undefined, children: sessionId ? shortSessionId(sessionId) : t.noData }),
               el("button", {
                 type: "button",
-                className: "dsfs-sp-copyBtn",
+                className: "dsfs-sp-copyBtn" + (copied ? " is-copied" : ""),
                 title: t.copyIdTip,
                 disabled: !sessionId,
                 onClick: copySessionId,
@@ -535,10 +683,11 @@ ${srcLabels.join(" · ")}` : engineFullName(id),
                     disabled: itemDisabled,
                     onClick: () => {
                       if (itemDisabled) return;
-                      const next = checked
-                        ? manualList.filter((item) => item !== id)
-                        : [...new Set([...manualList, id])];
-                      void applyManual(next);
+                      const currentManual = manualRef.current;
+                      const next = currentManual.includes(id)
+                        ? currentManual.filter((item) => item !== id)
+                        : [...new Set([...currentManual, id])];
+                      applyManual(next);
                     },
                     children: [
                       el("span", { className: "dsfs-sp-box", "aria-hidden": "true", children: checked ? "✓" : "" }),
@@ -576,7 +725,7 @@ ${src.join(" · ")}` : engineFullName(id);
                   children: engineShort(id),
                 }, id)),
               })
-            : el("p", { className: "dsfs-sp-hint", children: t.noFinalDisabled }),
+            : el("div", { className: "dsfs-sp-emptyNote", children: t.noFinalDisabled }),
         ],
       }),
     ],
@@ -593,6 +742,30 @@ function DeepResearchView({ t }) {
   const [submitting, setSubmitting] = react.useState(false);
   const [error, setError] = react.useState("");
   const [openReport, setOpenReport] = react.useState(null); // { name, loading, error, body, meta }
+  const [menuName, setMenuName] = react.useState("");
+  const [reportActionError, setReportActionError] = react.useState("");
+  const [busyReport, setBusyReport] = react.useState("");
+
+  react.useEffect(() => {
+    if (!menuName || typeof document === "undefined") return undefined;
+    const onPointerDown = (event) => {
+      if (event?.target?.closest?.(".dsfs-dr-moreWrap")) return;
+      setMenuName("");
+    };
+    const onKeyDown = (event) => {
+      if (event?.key === "Escape") setMenuName("");
+    };
+    if (typeof document.addEventListener === "function") {
+      document.addEventListener("pointerdown", onPointerDown, true);
+      document.addEventListener("keydown", onKeyDown, true);
+    }
+    return () => {
+      if (typeof document.removeEventListener === "function") {
+        document.removeEventListener("pointerdown", onPointerDown, true);
+        document.removeEventListener("keydown", onKeyDown, true);
+      }
+    };
+  }, [menuName]);
 
   const refreshStatus = react.useCallback(async () => {
     try {
@@ -669,6 +842,8 @@ function DeepResearchView({ t }) {
   };
 
   const onOpenReport = async (name) => {
+    setMenuName("");
+    setReportActionError("");
     setOpenReport({ name, loading: true, error: "", body: "", meta: null });
     try {
       const res = await bridgeDeepResearchRead(name);
@@ -680,6 +855,95 @@ function DeepResearchView({ t }) {
     } catch (err) {
       setOpenReport({ name, loading: false, error: String(err?.message ?? t.drReportError), body: "", meta: null });
     }
+  };
+
+  const onRevealReport = async (name) => {
+    setMenuName("");
+    setReportActionError("");
+    setBusyReport(name);
+    try {
+      const res = await bridgeDeepResearchReveal(name);
+      if (!res?.ok) setReportActionError(res?.message || t.drActionError);
+    } catch (err) {
+      setReportActionError(String(err?.message ?? t.drActionError));
+    } finally {
+      setBusyReport("");
+    }
+  };
+
+  const onDeleteReport = async (name, label) => {
+    setMenuName("");
+    setReportActionError("");
+    const promptText = String(t.drDeleteConfirm ?? "Delete report?").replace("{q}", String(label || name));
+    if (typeof window !== "undefined" && typeof window.confirm === "function" && !window.confirm(promptText)) {
+      return;
+    }
+    setBusyReport(name);
+    try {
+      const res = await bridgeDeepResearchDelete(name);
+      if (!res?.ok) {
+        setReportActionError(res?.message || t.drActionError);
+        return;
+      }
+      if (openReport?.name === name) setOpenReport(null);
+      setStatus((prev) => prev
+        ? { ...prev, reports: (Array.isArray(prev.reports) ? prev.reports : []).filter((item) => item.name !== name) }
+        : prev);
+      void refreshStatus();
+    } catch (err) {
+      setReportActionError(String(err?.message ?? t.drActionError));
+    } finally {
+      setBusyReport("");
+    }
+  };
+
+  const renderReportMoreMenu = (name, label, keyPrefix = "rep") => {
+    const isOpen = menuName === name;
+    const isBusy = busyReport === name;
+    return el("div", {
+      className: "dsfs-dr-moreWrap",
+      children: [
+        el("button", {
+          type: "button",
+          className: "dsfs-dr-moreBtn" + (isOpen ? " is-open" : ""),
+          title: t.drMoreActions,
+          "aria-label": t.drMoreActions,
+          "aria-haspopup": "menu",
+          "aria-expanded": isOpen,
+          disabled: isBusy,
+          onClick: (event) => {
+            event.stopPropagation();
+            setMenuName(isOpen ? "" : name);
+          },
+          children: "⋯",
+        }, `${keyPrefix}-btn`),
+        isOpen
+          ? el("div", {
+              className: "dsfs-dr-menu",
+              role: "menu",
+              onClick: (event) => event.stopPropagation(),
+              children: [
+                el("button", {
+                  type: "button",
+                  role: "menuitem",
+                  className: "dsfs-dr-menuItem",
+                  disabled: isBusy,
+                  onClick: () => { void onRevealReport(name); },
+                  children: t.drOpenFolder,
+                }, `${keyPrefix}-open`),
+                el("button", {
+                  type: "button",
+                  role: "menuitem",
+                  className: "dsfs-dr-menuItem dsfs-dr-menuItemDanger",
+                  disabled: isBusy,
+                  onClick: () => { void onDeleteReport(name, label); },
+                  children: t.drDeleteReport,
+                }, `${keyPrefix}-del`),
+              ],
+            }, `${keyPrefix}-menu`)
+          : null,
+      ],
+    }, `${keyPrefix}-wrap`);
   };
 
   if (openReport) {
@@ -697,15 +961,19 @@ function DeepResearchView({ t }) {
               type: "button",
               className: "dsfs-act-icon",
               title: t.back,
-              onClick: () => setOpenReport(null),
+              onClick: () => { setMenuName(""); setReportActionError(""); setOpenReport(null); },
               children: "←",
             }),
             el("span", { className: "dsfs-act-subTitle", title, children: title }),
             passRate !== null
               ? el("span", { className: "dsfs-dr-badge" + (passRate < 80 ? " is-warn" : ""), children: t.drVerified.replace("{p}", String(passRate)) })
               : null,
+            renderReportMoreMenu(openReport.name, title, "detail"),
           ],
         }),
+        reportActionError
+          ? el("p", { className: "dsfs-act-errorText", children: reportActionError })
+          : null,
         openReport.loading
           ? el("p", { className: "dsfs-sp-hint", children: t.drReportLoading })
           : openReport.error
@@ -772,12 +1040,35 @@ function DeepResearchView({ t }) {
                 error ? el("p", { className: "dsfs-act-errorText", children: error }, "err") : null,
               ]
             : [
-                el("p", { className: "dsfs-sp-hint", children: t.drInstallHint }, "hint"),
-                el("a", {
-                  className: "dsfs-dr-linkBtn",
-                  href: "#/panel/dsh-free-search/extensions",
-                  children: t.drGoExtensions,
-                }, "goext"),
+                el("div", {
+                  className: "dsfs-dr-installBox",
+                  children: [
+                    el("span", {
+                      className: "dsfs-dr-installIcon",
+                      "aria-hidden": true,
+                      children: el("svg", {
+                        width: 18,
+                        height: 18,
+                        viewBox: "0 0 24 24",
+                        fill: "none",
+                        stroke: "currentColor",
+                        strokeWidth: 1.75,
+                        strokeLinecap: "round",
+                        strokeLinejoin: "round",
+                        children: [
+                          el("path", { d: "M12 3l1.7 5.1L18.8 10l-5.1 1.7L12 16.8l-1.7-5.1L5.2 10l5.1-1.9Z" }, "s1"),
+                          el("path", { d: "M19 16l.7 2.1L21.8 19l-2.1.7L19 21.8l-.7-2.1-2.1-.7 2.1-.9Z" }, "s2"),
+                        ],
+                      }),
+                    }, "ic"),
+                    el("p", { className: "dsfs-sp-hint", children: t.drInstallHint }, "hint"),
+                    el("a", {
+                      className: "dsfs-dr-linkBtn",
+                      href: "#/panel/dsh-free-search/extensions",
+                      children: [el("span", { children: t.drGoExtensions }, "lbl"), el("span", { "aria-hidden": true, children: "→" }, "arr")],
+                    }, "goext"),
+                  ],
+                }, "install"),
               ],
         ],
       }),
@@ -850,32 +1141,66 @@ function DeepResearchView({ t }) {
               el("span", { className: "dsfs-sp-count", children: String(reports.length) }),
             ],
           }),
+          reportActionError
+            ? el("p", { className: "dsfs-act-errorText", children: reportActionError })
+            : null,
           reports.length === 0
-            ? el("p", { className: "dsfs-sp-hint", children: t.drNoReports })
+            ? el("div", {
+                className: "dsfs-dr-empty",
+                children: [
+                  el("span", {
+                    className: "dsfs-dr-emptyIcon",
+                    "aria-hidden": true,
+                    children: el("svg", {
+                      width: 16,
+                      height: 16,
+                      viewBox: "0 0 24 24",
+                      fill: "none",
+                      stroke: "currentColor",
+                      strokeWidth: 1.7,
+                      strokeLinecap: "round",
+                      strokeLinejoin: "round",
+                      children: [
+                        el("path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" }, "p1"),
+                        el("path", { d: "M14 2v6h6" }, "p2"),
+                        el("path", { d: "M8 13h8" }, "p3"),
+                        el("path", { d: "M8 17h5" }, "p4"),
+                      ],
+                    }),
+                  }, "ic"),
+                  el("span", { className: "dsfs-sp-hint", children: t.drNoReports }, "txt"),
+                ],
+              })
             : reports.map((rep) => {
                 const passRate = typeof rep.citationPassRate === "number" ? Math.round(rep.citationPassRate * 100) : null;
-                return el("button", {
-                  type: "button",
-                  className: "dsfs-dr-row",
-                  onClick: () => { void onOpenReport(rep.name); },
+                return el("div", {
+                  className: "dsfs-dr-row dsfs-dr-rowInteractive",
                   children: [
                     el("div", {
                       className: "dsfs-dr-rowTop",
                       children: [
-                        el("span", { className: "dsfs-dr-rowTitle", title: rep.query, children: rep.query }),
+                        el("button", {
+                          type: "button",
+                          className: "dsfs-dr-rowMain",
+                          onClick: () => { void onOpenReport(rep.name); },
+                          children: el("span", { className: "dsfs-dr-rowTitle", title: rep.query, children: rep.query }),
+                        }, "main"),
                         passRate !== null
-                          ? el("span", { className: "dsfs-dr-badge" + (passRate < 80 ? " is-warn" : ""), children: t.drVerified.replace("{p}", String(passRate)) })
+                          ? el("span", { className: "dsfs-dr-badge" + (passRate < 80 ? " is-warn" : ""), children: t.drVerified.replace("{p}", String(passRate)) }, "badge")
                           : null,
+                        renderReportMoreMenu(rep.name, rep.query, rep.name),
                       ],
-                    }),
-                    el("div", {
-                      className: "dsfs-dr-rowMeta",
+                    }, "top"),
+                    el("button", {
+                      type: "button",
+                      className: "dsfs-dr-rowMeta dsfs-dr-rowMetaBtn",
+                      onClick: () => { void onOpenReport(rep.name); },
                       children: [
-                        el("span", { children: countText(t.drSourcesN, rep.sources) }),
-                        rep.timedOut ? el("span", { className: "dsfs-dr-badge is-warn", children: t.drTimedOut }) : null,
-                        el("span", { children: String(rep.generated ?? "").slice(0, 16).replace("T", " ") }),
+                        el("span", { children: countText(t.drSourcesN, rep.sources) }, "src"),
+                        rep.timedOut ? el("span", { className: "dsfs-dr-badge is-warn", children: t.drTimedOut }, "to") : null,
+                        el("span", { children: String(rep.generated ?? "").slice(0, 16).replace("T", " ") }, "dt"),
                       ],
-                    }),
+                    }, "meta"),
                   ],
                 }, rep.name);
               }),
@@ -1281,9 +1606,32 @@ function ActivityBody(props) {      const active = getUiLocale();
           ],
         }),
         react_jsx_runtime.jsx("div", {
-          className: "dsfs-act-scroll",
+          className: "dsfs-act-scroll dsfs-act-scrollList",
           children: history.length === 0
-            ? react_jsx_runtime.jsx("p", { className: "dsfs-act-emptyLine", children: t.empty })
+            ? react_jsx_runtime.jsxs("div", {
+                className: "dsfs-act-emptyCard dsfs-act-emptyCompact",
+                children: [
+                  react_jsx_runtime.jsx("span", {
+                    className: "dsfs-act-emptyBadge",
+                    "aria-hidden": true,
+                    children: react_jsx_runtime.jsxs("svg", {
+                      width: 18,
+                      height: 18,
+                      viewBox: "0 0 24 24",
+                      fill: "none",
+                      stroke: "currentColor",
+                      strokeWidth: 1.7,
+                      strokeLinecap: "round",
+                      strokeLinejoin: "round",
+                      children: [
+                        react_jsx_runtime.jsx("circle", { cx: 12, cy: 12, r: 9 }),
+                        react_jsx_runtime.jsx("path", { d: "M12 7v5l3 2" }),
+                      ],
+                    }),
+                  }),
+                  react_jsx_runtime.jsx("div", { className: "dsfs-act-emptyTitle", children: t.empty }),
+                ],
+              })
             : groups.map((group, groupIndex) =>
                 react_jsx_runtime.jsxs(
                   "div",
@@ -1341,53 +1689,80 @@ function ActivityBody(props) {      const active = getUiLocale();
             ? current.map((run) => react_jsx_runtime.jsx(ActivityCurrent, { run, t }, run.id))
             : null,
 
-          current.length === 0
+          current.length === 0 && !record
             ? react_jsx_runtime.jsxs("div", {
-                className: "dsfs-act-card",
+                className: "dsfs-act-emptyCard",
                 children: [
-                  react_jsx_runtime.jsxs("div", {
-                    className: "dsfs-act-line",
-                    children: [
-                      react_jsx_runtime.jsx("span", { className: "dsfs-act-k", children: t.query }),
-                      react_jsx_runtime.jsx("span", { className: "dsfs-act-q", children: record?.query || "—" }),
-                      record
-                        ? react_jsx_runtime.jsx("span", {
-                            className: "dsfs-act-back",
-                            children: (record.turn > 0 ? t.turnN.replace("{n}", String(record.turn)) + " · " : "") + activityAgo(record.ms, t),
-                          })
-                        : null,
-                    ],
+                  react_jsx_runtime.jsx("span", {
+                    className: "dsfs-act-emptyBadge",
+                    "aria-hidden": true,
+                    children: react_jsx_runtime.jsxs("svg", {
+                      width: 20,
+                      height: 20,
+                      viewBox: "0 0 24 24",
+                      fill: "none",
+                      stroke: "currentColor",
+                      strokeWidth: 1.75,
+                      strokeLinecap: "round",
+                      strokeLinejoin: "round",
+                      children: [
+                        react_jsx_runtime.jsx("circle", { cx: 11, cy: 11, r: 7 }),
+                        react_jsx_runtime.jsx("path", { d: "m20 20-3.5-3.5" }),
+                      ],
+                    }),
                   }),
-                  record
-                    ? react_jsx_runtime.jsxs("div", {
-                        className: "dsfs-act-metrics",
-                        children: [
-                          react_jsx_runtime.jsx("b", { children: record.totalResults }),
-                          react_jsx_runtime.jsx("span", { children: countText(t.results, record.totalResults) }),
-                          record.sources.length !== record.totalResults
-                            ? react_jsx_runtime.jsxs(react_jsx_runtime.Fragment, { children: [
-                                react_jsx_runtime.jsx("span", { className: "dsfs-act-sep", children: "·" }),
-                                react_jsx_runtime.jsx("span", { children: countText(t.savedFrom, record.sources.length) }),
-                              ] })
-                            : null,
-                          record.cache === "hit"
-                            ? react_jsx_runtime.jsxs(react_jsx_runtime.Fragment, { children: [
-                                react_jsx_runtime.jsx("span", { className: "dsfs-act-sep", children: "·" }),
-                                react_jsx_runtime.jsx("span", { children: t.cacheHit }),
-                              ] })
-                            : null,
-                        ],
-                      })
-                    : react_jsx_runtime.jsx("p", { className: "dsfs-act-emptyLine", children: t.emptyHint }),
+                  react_jsx_runtime.jsx("div", { className: "dsfs-act-emptyTitle", children: t.empty }),
+                  react_jsx_runtime.jsx("p", { className: "dsfs-act-emptyDesc", children: t.emptyHint }),
                 ],
               })
-            : null,
+            : current.length === 0
+              ? react_jsx_runtime.jsxs("div", {
+                  className: "dsfs-act-card",
+                  children: [
+                    react_jsx_runtime.jsxs("div", {
+                      className: "dsfs-act-line",
+                      children: [
+                        react_jsx_runtime.jsx("span", { className: "dsfs-act-k", children: t.query }),
+                        react_jsx_runtime.jsx("span", { className: "dsfs-act-q", title: record.query || undefined, children: record.query || "—" }),
+                        react_jsx_runtime.jsx("span", {
+                          className: "dsfs-act-back",
+                          children: (record.turn > 0 ? t.turnN.replace("{n}", String(record.turn)) + " · " : "") + activityAgo(record.ms, t),
+                        }),
+                      ],
+                    }),
+                    react_jsx_runtime.jsxs("div", {
+                      className: "dsfs-act-metrics",
+                      children: [
+                        react_jsx_runtime.jsx("b", { children: record.totalResults }),
+                        react_jsx_runtime.jsx("span", { children: countText(t.results, record.totalResults) }),
+                        record.sources.length !== record.totalResults
+                          ? react_jsx_runtime.jsxs(react_jsx_runtime.Fragment, { children: [
+                              react_jsx_runtime.jsx("span", { className: "dsfs-act-sep", children: "·" }),
+                              react_jsx_runtime.jsx("span", { children: countText(t.savedFrom, record.sources.length) }),
+                            ] })
+                          : null,
+                        record.cache === "hit"
+                          ? react_jsx_runtime.jsx("span", { className: "dsfs-act-cacheBadge", children: t.cacheHit })
+                          : null,
+                      ],
+                    }),
+                  ],
+                })
+              : null,
 
           record
             ? react_jsx_runtime.jsxs("div", {
                 className: "dsfs-act-sec",
                 children: [
-                  react_jsx_runtime.jsx("div", { className: "dsfs-act-secTitle", children: t.engines }),
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dsfs-act-secHead",
+                    children: [
+                      react_jsx_runtime.jsx("span", { className: "dsfs-act-secTitle", children: t.engines }),
+                      Array.isArray(record.engines) && record.engines.length > 0
+                        ? react_jsx_runtime.jsx("span", { className: "dsfs-sp-count", children: String(record.engines.length) })
+                        : null,
+                    ],
+                  }),
                   react_jsx_runtime.jsx(ActivityEngines, { record, t }),
                 ],
               })

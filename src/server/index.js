@@ -32,7 +32,7 @@ import {
   LEGACY_EXTERNAL_KEY_FIELDS,
 } from "../../lib/external_engines.js";
 import { INSTALLABLE_RESEARCH, discoverResearchProviders, installableResearch } from "../../lib/external_research.js";
-import { clampSubagents, clampTimeoutSec, listReports, readReportFile, registerDeepResearchTool, resolveReportDir, runDeepResearch } from "../../lib/deep_research.js";
+import { clampSubagents, clampTimeoutSec, listReports, readReportFile, deleteReportFile, revealReportFile, registerDeepResearchTool, resolveReportDir, runDeepResearch } from "../../lib/deep_research.js";
 import { createResearchHost } from "../../lib/research_host.js";
 import { installStatus, isValidPackageName, startInstall, startRemove, resolvePnpm, pnpmInvocation } from "../../lib/external_install.js";
 import { autoInstallMigrations, isPackageInstalled, readMigrationManifest } from "../../lib/engine_migrations.js";
@@ -655,6 +655,24 @@ function apply(ctx, config) {
         return { ok: true, value };
       } catch (err) {
         return { ok: false, code: "read-failed", message: String(err?.message ?? err) };
+      }
+    },
+    delete(body = {}) {
+      const name = String(body?.name ?? "").trim();
+      try {
+        const value = deleteReportFile(resolveReportDir(current()), name);
+        return { ok: true, value };
+      } catch (err) {
+        return { ok: false, code: "delete-failed", message: String(err?.message ?? err) };
+      }
+    },
+    reveal(body = {}) {
+      const name = String(body?.name ?? "").trim();
+      try {
+        const value = revealReportFile(resolveReportDir(current()), name);
+        return { ok: true, value };
+      } catch (err) {
+        return { ok: false, code: "reveal-failed", message: String(err?.message ?? err) };
       }
     },
   };

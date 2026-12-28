@@ -964,6 +964,32 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
         writeJson(res, 200, typeof deepResearch.read === "function" ? deepResearch.read(body) : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
       },
     },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/deep-research-delete`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        const body = await readJsonBody(req);
+        if (body === undefined) {
+          writeJson(res, 400, { ok: false, code: "deep-research-rejected", message: "malformed JSON body" });
+          return;
+        }
+        writeJson(res, 200, typeof deepResearch.delete === "function" ? deepResearch.delete(body) : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
+      },
+    },
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/deep-research-reveal`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        const body = await readJsonBody(req);
+        if (body === undefined) {
+          writeJson(res, 400, { ok: false, code: "deep-research-rejected", message: "malformed JSON body" });
+          return;
+        }
+        writeJson(res, 200, typeof deepResearch.reveal === "function" ? deepResearch.reveal(body) : { ok: false, code: "deep-research-unavailable", message: "deep research is not wired" });
+      },
+    },
     // 扩展包：列表 / 安装 / 进度。安装会执行 pnpm，所以包名只认服务端白名单。
     {
       kind: "exact",
