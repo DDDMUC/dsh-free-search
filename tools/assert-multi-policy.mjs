@@ -194,7 +194,7 @@ check("目标源数：没配时 deep = 2，其余 = 1",
   const clientSrc = readFileSync(path.join(here, "..", "lib", "client.js"), "utf8");
 
   check("路由：balanced/deep → multi，fast → auto", src.includes('profileWantsMulti(searchProfile) ? "multi" : "auto"'));
-  check("路由：显式引擎优先于档位", src.includes('const profileDrives = explicitEngine === "" && profileAppliesTo('));
+  check("路由：显式引擎与会话覆盖优先于档位", src.includes('const profileDrives = sessionEngine === "" && explicitEngine === "" && profileAppliesTo('));
   check("缓存 key 用生效上限而不是原始配置", src.includes("effectiveMaxEngines(cfg.multiMaxEngines, searchProfile)"));
   check("缓存 key 用生效目标源数", src.includes("effectiveMinSources(cfg.multiMinSources, searchProfile)"));
   check("multi 选择引擎用同一份生效上限", src.includes("effectiveMaxEngines(cfgMulti.multiMaxEngines, cfgMulti.searchProfile)"));

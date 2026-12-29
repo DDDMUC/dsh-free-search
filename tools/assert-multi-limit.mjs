@@ -46,10 +46,12 @@ check("the model-facing parameter copy names the effective ceiling", () => {
   assert.match(toolParam("en", "multi_search", "maxResults", { limit: 35 }), /hard max 100/);
 });
 
-check("the built-in prompt states the configured ceiling", () => {
-  const blocks = buildBuiltinPromptBlocks({ provider: "multi", multiMaxResults: 35 });
-  assert.match(blocks.state.en, /result ceiling is 35/);
-  assert.match(blocks.state.zh, /上限为 35/);
+check("the built-in prompt stays stable across provider and multiMaxResults", () => {
+  const a = buildBuiltinPromptBlocks({ provider: "multi", multiMaxResults: 35 });
+  const b = buildBuiltinPromptBlocks({ provider: "bing", multiMaxResults: 20 });
+  assert.equal(a.state.en, b.state.en);
+  assert.equal(a.state.zh, b.state.zh);
+  assert.equal(a.state.en.includes("result ceiling is 35"), false);
 });
 
 check("the server uses the helper and exposes the setting", () => {
@@ -67,9 +69,6 @@ check("the server uses the helper and exposes the setting", () => {
 check("the settings UI edits and saves the ceiling", () => {
   assert.match(client, /path: \["multiMaxResults"\]/);
   assert.match(client, /children: t\.multiMaxResults/);
-  // The preview now goes through the shared prompt builder, so the limit comes from
-  // the same normalizeMultiMaxResults() used by the server.
-  assert.match(client, /limit: normalizeMultiMaxResults\(cfg\.multiMaxResults\)/);
 });
 
 console.log(`OK: ${checks} multi-limit checks passed`);

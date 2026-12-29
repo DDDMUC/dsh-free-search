@@ -92,21 +92,29 @@ await check("an explicit override wins over the probe", async () => {
   );
 });
 
-await check("the generated prompt follows whatever the auto default is", async () => {
+await check("the generated prompt stays stable regardless of auto default", async () => {
+  let cnText = "";
+  let usText = "";
   await withEnv(undefined, () =>
     resolveAutoDefaultProvider({ fetchImpl: only(TRACE, "loc=CN"), force: true }).then(() => {
-      assert.match(buildBuiltinPromptBlocks({}).state.en, /Current mode: bing/);
+      cnText = buildBuiltinPromptBlocks({}).state.en;
+      assert.match(cnText, /^Enabled engines:/);
+      assert.equal(cnText.includes("Current mode:"), false);
     })
   );
   await withEnv(undefined, () =>
     resolveAutoDefaultProvider({ fetchImpl: only(TRACE, "loc=US"), force: true }).then(() => {
-      assert.match(buildBuiltinPromptBlocks({}).state.en, /Current mode: parallel/);
+      usText = buildBuiltinPromptBlocks({}).state.en;
+      assert.equal(usText, cnText);
     })
   );
 });
 
-await check("a saved choice still wins in the prompt", () => {
-  assert.match(buildBuiltinPromptBlocks({ provider: "ddg" }).state.en, /Current mode: ddg/);
+await check("a saved provider choice does not mutate the system prompt", () => {
+  assert.equal(
+    buildBuiltinPromptBlocks({ provider: "ddg" }).state.en,
+    buildBuiltinPromptBlocks({ provider: "exa" }).state.en,
+  );
 });
 
 await check("the panel gets the effective default and the bundle stops pinning one", () => {

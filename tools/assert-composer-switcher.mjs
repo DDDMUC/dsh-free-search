@@ -124,7 +124,7 @@ function createHost({
     }
     if (endpoint === "web-access") {
       const payload = JSON.parse(options.body || "{}");
-      const cur = webAccessState.get(payload.sessionId) || { sessionId: payload.sessionId || "", mode: "off", prevMode: "off", omitTools: false };
+      const cur = webAccessState.get(payload.sessionId) || { sessionId: payload.sessionId || "", mode: "off", prevMode: "off", omitTools: false, engine: "", engineScope: "off", prevEngine: "" };
       const started = Object.prototype.hasOwnProperty.call(hasStartedBySession, payload.sessionId)
         ? hasStartedBySession[payload.sessionId]
         : true;
@@ -134,22 +134,35 @@ function createHost({
       const payload = JSON.parse(options.body || "{}");
       webAccessCalls.push(clone(payload));
       const sid = payload.sessionId || "";
-      const mode = payload.mode || "off";
       if (!sid) return response({ ok: false, error: "missing sessionId" });
+      const prev = webAccessState.get(sid);
+      const started = Object.prototype.hasOwnProperty.call(hasStartedBySession, sid)
+        ? hasStartedBySession[sid]
+        : true;
+      if (payload.kind === "engine") {
+        const next = {
+          sessionId: sid,
+          mode: "off",
+          prevMode: payload.scope === "turn" && prev?.mode === "session" ? "session" : "off",
+          omitTools: false,
+          engine: payload.engine,
+          engineScope: payload.scope,
+          prevEngine: payload.scope === "turn" && prev?.engineScope === "session" ? prev.engine : "",
+        };
+        webAccessState.set(sid, next);
+        return response({ ok: true, value: { ...clone(next), hasStarted: started } });
+      }
+      const mode = payload.mode || "off";
       if (mode === "off") {
         webAccessState.delete(sid);
-        return response({ ok: true, value: { sessionId: sid, mode: "off", prevMode: "off", omitTools: false, hasStarted: true } });
+        return response({ ok: true, value: { sessionId: sid, mode: "off", prevMode: "off", omitTools: false, engine: "", engineScope: "off", prevEngine: "", hasStarted: true } });
       }
-      const prev = webAccessState.get(sid);
       const prevMode = mode === "turn" ? (prev ? (prev.mode === "turn" ? prev.prevMode : prev.mode) : "off") : "off";
       const omitTools = mode === "session"
         ? payload.omitTools === true
         : (prevMode === "session" ? prev?.omitTools === true : false);
-      const next = { sessionId: sid, mode, prevMode, omitTools };
+      const next = { sessionId: sid, mode, prevMode, omitTools, engine: "", engineScope: "off", prevEngine: "" };
       webAccessState.set(sid, next);
-      const started = Object.prototype.hasOwnProperty.call(hasStartedBySession, sid)
-        ? hasStartedBySession[sid]
-        : true;
       return response({ ok: true, value: { ...clone(next), hasStarted: started } });
     }
     return response({ ok: true, value: {} });
@@ -379,36 +392,59 @@ await check("web access mute options (turn / session) sync across same session a
 
   await act(async () => { r1.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
   await flush();
-  assert.equal(r1.root.findAllByProps({ className: "dshfs-csAccess" }).length, 0, "mute items are unified into the main option list");
+  assert.equal(r1.root.findAllByProps({ className: "dshfs-csAccess" }).length, 0, "mute item is unified into the main option list");
   const allOpts = r1.root.findAll((n) => n.props?.role === "option");
-  assert.equal(allOpts[0].props["data-access-mode"], "turn");
-  assert.equal(allOpts[1].props["data-access-mode"], "session");
-  assert.equal(allOpts[2].props["data-engine-id"], "auto");
+  assert.equal(allOpts[0].props["data-access-menu"], "mute");
+  assert.equal(textOf(allOpts[0]), "禁搜");
+  assert.equal(allOpts[1].props["data-engine-id"], "auto");
+  assert.equal(r1.root.findAllByProps({ className: "dshfs-csSubmenu" }).length, 0, "submenu hidden until hovered/clicked");
+  await act(async () => { allOpts[0].props.onMouseEnter(); });
+  await flush();
+  const subOpts = r1.root.findAll((n) => n.props?.role === "menuitemradio");
+  assert.deepEqual(subOpts.map((n) => [n.props["data-access-mode"], textOf(n)]), [["turn", "单轮"], ["session", "持久"]]);
   await act(async () => { r1.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
   await flush();
   assert.equal(host.webAccessState.get("s-main")?.mode, "session");
-  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "本会话禁搜");
-  assert.equal(textOf(r2.root.findByProps({ className: "dshfs-csLabel" })), "本会话禁搜");
+  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "持久禁搜");
+  assert.equal(textOf(r2.root.findByProps({ className: "dshfs-csLabel" })), "持久禁搜");
   assert.equal(textOf(rOther.root.findByProps({ className: "dshfs-csLabel" })), "Auto", "other session unaffected");
 
   // Switch from session mute to turn mute: prevMode must remember "session".
   await act(async () => { r1.root.find((n) => n.props?.["data-access-state"] === "session").props.onClick(); });
   await flush();
+  await act(async () => { r1.root.findByProps({ "data-access-menu": "mute" }).props.onMouseEnter(); });
+  await flush();
   await act(async () => { r1.root.findByProps({ "data-access-mode": "turn" }).props.onClick(); });
   await flush();
-  assert.deepEqual(host.webAccessState.get("s-main"), { sessionId: "s-main", mode: "turn", prevMode: "session", omitTools: false });
-  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "本轮禁搜");
+  assert.deepEqual(host.webAccessState.get("s-main"), { sessionId: "s-main", mode: "turn", prevMode: "session", omitTools: false, engine: "", engineScope: "off", prevEngine: "" });
+  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "单轮禁搜");
 
-  // Clicking the current engine (auto) clears mute without mutating global provider.
-  const prevMutations = host.mutations.length;
+  // Keyboard navigation into and out of submenu (ArrowRight + ArrowLeft + Escape).
   await act(async () => { r1.root.find((n) => n.props?.["data-access-state"] === "turn").props.onClick(); });
   await flush();
-  await act(async () => { r1.root.find((n) => n.props?.role === "option" && n.props?.["data-engine-id"] === "auto").props.onClick(); });
+  await act(async () => { r1.root.findByProps({ className: "dshfs-csMenu" }).props.onKeyDown({ key: "ArrowRight", preventDefault: () => {} }); });
   await flush();
-  assert.equal(host.webAccessState.has("s-main"), false);
-  assert.equal(host.mutations.length, prevMutations, "resuming same engine does not rewrite provider");
-  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "Auto");
-  assert.equal(textOf(r2.root.findByProps({ className: "dshfs-csLabel" })), "Auto");
+  assert.equal(r1.root.findAllByProps({ className: "dshfs-csSubmenu" }).length, 1);
+  await act(async () => { r1.root.findByProps({ className: "dshfs-csMenu" }).props.onKeyDown({ key: "Escape", preventDefault: () => {}, stopPropagation: () => {} }); });
+  await flush();
+  assert.equal(r1.root.findAllByProps({ className: "dshfs-csSubmenu" }).length, 0, "first Escape closes submenu only");
+  assert.equal(r1.root.findAllByProps({ className: "dshfs-csMenu" }).length, 1, "main menu stays open after closing submenu");
+
+  // Hovering an engine row opens the same 单轮 / 持久 submenu and sets a session-scoped override without mutating global provider.
+  const prevMutations = host.mutations.length;
+  await act(async () => { r1.root.find((n) => n.props?.role === "option" && n.props?.["data-engine-id"] === "exa").props.onMouseEnter(); });
+  await flush();
+  const engSub = r1.root.findAll((n) => n.props?.role === "menuitemradio");
+  assert.deepEqual(engSub.map((n) => [n.props["data-switch-engine"], n.props["data-access-mode"], textOf(n)]), [["exa", "turn", "单轮"], ["exa", "session", "持久"]]);
+  await act(async () => { r1.root.findByProps({ "data-switch-engine": "exa", "data-access-mode": "turn" }).props.onClick(); });
+  await flush();
+  assert.equal(host.webAccessState.get("s-main")?.engine, "exa");
+  assert.equal(host.webAccessState.get("s-main")?.engineScope, "turn");
+  assert.equal(host.mutations.length, prevMutations, "session engine switch does not mutate global provider");
+  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "Exa");
+  assert.equal(textOf(r2.root.findByProps({ className: "dshfs-csLabel" })), "Exa");
+  assert.equal(textOf(rOther.root.findByProps({ className: "dshfs-csLabel" })), "Auto", "other session unaffected");
+  assert.match(r1.root.findByProps({ className: "dshfs-csTrigger" }).props.title, /单轮/);
 
   await act(async () => { r1.unmount(); r2.unmount(); rOther.unmount(); });
   host.dispose();
@@ -421,6 +457,8 @@ await check("first-turn session mute confirms cache-break warning and sends omit
   await act(async () => { rc = TestRenderer.create(React.createElement(entryCancel.component, { sessionId: "s-fresh" })); });
   await flush();
   await act(async () => { rc.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await flush();
+  await act(async () => { rc.root.findByProps({ "data-access-menu": "mute" }).props.onMouseEnter(); });
   await flush();
   await act(async () => { rc.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
   await flush();
@@ -441,6 +479,8 @@ await check("first-turn session mute confirms cache-break warning and sends omit
   await flush();
   await act(async () => { rFresh.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
   await flush();
+  await act(async () => { rFresh.root.findByProps({ "data-access-menu": "mute" }).props.onMouseEnter(); });
+  await flush();
   await act(async () => { rFresh.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
   await flush();
   assert.equal(hostOk.confirms.length, 1);
@@ -450,9 +490,13 @@ await check("first-turn session mute confirms cache-break warning and sends omit
   // Returning from turn -> session after already confirming omit does not re-prompt.
   await act(async () => { rFresh.root.find((n) => n.props?.["data-access-state"] === "session").props.onClick(); });
   await flush();
+  await act(async () => { rFresh.root.findByProps({ "data-access-menu": "mute" }).props.onMouseEnter(); });
+  await flush();
   await act(async () => { rFresh.root.findByProps({ "data-access-mode": "turn" }).props.onClick(); });
   await flush();
   await act(async () => { rFresh.root.find((n) => n.props?.["data-access-state"] === "turn").props.onClick(); });
+  await flush();
+  await act(async () => { rFresh.root.findByProps({ "data-access-menu": "mute" }).props.onMouseEnter(); });
   await flush();
   await act(async () => { rFresh.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
   await flush();
@@ -461,6 +505,8 @@ await check("first-turn session mute confirms cache-break warning and sends omit
 
   // Already-started session never pops up and passes omitTools: false.
   await act(async () => { rStarted.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await flush();
+  await act(async () => { rStarted.root.findByProps({ "data-access-menu": "mute" }).props.onMouseEnter(); });
   await flush();
   await act(async () => { rStarted.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
   await flush();

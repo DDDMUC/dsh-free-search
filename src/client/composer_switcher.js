@@ -73,6 +73,24 @@ function ChevronIcon({ open }) {
   });
 }
 
+function SubChevronIcon() {
+  return react_jsx_runtime.jsx("svg", {
+    className: "dshfs-csSubChevron",
+    width: 12,
+    height: 12,
+    viewBox: "0 0 12 12",
+    fill: "none",
+    "aria-hidden": "true",
+    children: react_jsx_runtime.jsx("path", {
+      d: "M4.5 3L7.5 6L4.5 9",
+      stroke: "currentColor",
+      strokeWidth: "1.4",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+    }),
+  });
+}
+
 function CheckIcon() {
   return react_jsx_runtime.jsx("svg", {
     className: "dshfs-csCheck",
@@ -106,14 +124,17 @@ function SearchOffIcon({ size = 14 }) {
   });
 }
 
-const DEFAULT_ACCESS = { mode: "off", prevMode: "off", omitTools: false, hasStarted: true };
+const DEFAULT_ACCESS = { mode: "off", prevMode: "off", omitTools: false, engine: "", engineScope: "off", prevEngine: "", hasStarted: true };
 
 function normalizeAccessState(raw) {
   const mode = raw?.mode === "turn" || raw?.mode === "session" ? raw.mode : "off";
   const prevMode = raw?.prevMode === "session" ? "session" : "off";
   const omitTools = raw?.omitTools === true;
+  const engine = typeof raw?.engine === "string" ? raw.engine.trim().toLowerCase() : "";
+  const engineScope = raw?.engineScope === "turn" || raw?.engineScope === "session" ? raw.engineScope : "off";
+  const prevEngine = typeof raw?.prevEngine === "string" ? raw.prevEngine.trim().toLowerCase() : "";
   const hasStarted = typeof raw?.hasStarted === "boolean" ? raw.hasStarted : true;
-  return { mode, prevMode, omitTools, hasStarted };
+  return { mode, prevMode, omitTools, engine, engineScope, prevEngine, hasStarted };
 }
 
 function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
@@ -129,14 +150,58 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
   const [saving, setSaving] = react.useState(false);
   const [errorMsg, setErrorMsg] = react.useState("");
   const [menuPos, setMenuPos] = react.useState(null);
+  const [submenuTarget, setSubmenuTarget] = react.useState(null); // { id, kind: "mute"|"engine", engineId?, label? } | null
+  const [subActiveIndex, setSubActiveIndex] = react.useState(0);
+  const [submenuPos, setSubmenuPos] = react.useState(null);
 
   const triggerRef = react.useRef(null);
   const menuRef = react.useRef(null);
+  const rowRefs = react.useRef(new Map());
+  const submenuRef = react.useRef(null);
+  const subCloseTimerRef = react.useRef(null);
   const searchRef = react.useRef(null);
   const listRef = react.useRef(null);
   const mountedRef = react.useRef(true);
   const refreshSeqRef = react.useRef(0);
   const accessSeqRef = react.useRef(0);
+
+  const submenuOpen = submenuTarget !== null;
+
+  const clearSubmenuCloseTimer = react.useCallback(() => {
+    if (subCloseTimerRef.current !== null) {
+      clearTimeout(subCloseTimerRef.current);
+      subCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const closeSubmenuNow = react.useCallback(() => {
+    clearSubmenuCloseTimer();
+    setSubmenuTarget(null);
+  }, [clearSubmenuCloseTimer]);
+
+  const scheduleSubmenuClose = react.useCallback(() => {
+    clearSubmenuCloseTimer();
+    subCloseTimerRef.current = setTimeout(() => {
+      subCloseTimerRef.current = null;
+      if (mountedRef.current) setSubmenuTarget(null);
+    }, 140);
+  }, [clearSubmenuCloseTimer]);
+
+  const openSubmenuFor = react.useCallback((item) => {
+    clearSubmenuCloseTimer();
+    if (!item || !sid) return;
+    const isMute = item.kind === "accessMenu";
+    const initialIdx = isMute
+      ? (webAccess.mode === "session" ? 1 : 0)
+      : (webAccess.engine === item.engine?.id && webAccess.engineScope === "session" ? 1 : 0);
+    setSubActiveIndex(initialIdx);
+    setSubmenuTarget({
+      id: item.id,
+      kind: isMute ? "mute" : "engine",
+      engineId: isMute ? "" : item.engine.id,
+      label: item.label,
+    });
+  }, [clearSubmenuCloseTimer, sid, webAccess.mode, webAccess.engine, webAccess.engineScope]);
 
   const labels = composerSwitchText(uiLocale);
   const isMuted = webAccess.mode === "turn" || webAccess.mode === "session";
@@ -193,19 +258,20 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
     });
     return () => {
       mountedRef.current = false;
+      clearSubmenuCloseTimer();
       unsubLocale();
       unsubProvider();
       unsubAccess();
     };
-  }, [refresh, sid]);
+  }, [refresh, sid, clearSubmenuCloseTimer]);
 
   react.useEffect(() => {
     refreshAccess(sid);
   }, [sid, refreshAccess]);
 
-  // Poll only while "turn" mode is active and the tab is visible so the trigger snaps back right after turn/end.
+  // Poll while any single-turn override (mute or engine) is active and the tab is visible so the trigger snaps back right after turn/end.
   react.useEffect(() => {
-    if (!sid || webAccess.mode !== "turn") return undefined;
+    if (!sid || (webAccess.mode !== "turn" && webAccess.engineScope !== "turn")) return undefined;
     const isHidden = () => typeof document !== "undefined" && document.hidden === true;
     const timer = setInterval(() => {
       if (!isHidden()) refreshAccess(sid);
@@ -222,29 +288,22 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
         document.removeEventListener("visibilitychange", onVisibility);
       }
     };
-  }, [sid, webAccess.mode, refreshAccess]);
+  }, [sid, webAccess.mode, webAccess.engineScope, refreshAccess]);
+
+  const muteSubItems = react.useMemo(() => [
+    { mode: "turn", label: labels.muteTurn, hint: labels.muteTurnHint },
+    { mode: "session", label: labels.muteSession, hint: labels.muteSessionHint },
+  ], [labels.muteTurn, labels.muteTurnHint, labels.muteSession, labels.muteSessionHint]);
 
   const listItems = react.useMemo(() => {
     const q = query.trim().toLowerCase();
     const accessItems = sid
       ? [
           {
-            kind: "access",
-            id: "access:turn",
-            mode: "turn",
-            label: labels.muteTurn,
-            hint: labels.muteTurnHint,
-            badge: "TURN",
-            searchText: `${labels.muteTurn} ${labels.muteTurnHint} turn mute off block`.toLowerCase(),
-          },
-          {
-            kind: "access",
-            id: "access:session",
-            mode: "session",
-            label: labels.muteSession,
-            hint: labels.muteSessionHint,
-            badge: "SESSION",
-            searchText: `${labels.muteSession} ${labels.muteSessionHint} session mute off block`.toLowerCase(),
+            kind: "accessMenu",
+            id: "access:mute",
+            label: labels.muteMenu,
+            searchText: `${labels.muteMenu} ${labels.muteTurn} ${labels.muteTurnHint} ${labels.muteSession} ${labels.muteSessionHint} turn session mute off block`.toLowerCase(),
           },
         ]
       : [];
@@ -259,18 +318,19 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
     const all = [...accessItems, ...engineItems];
     if (!q) return all;
     return all.filter((item) => item.searchText.includes(q));
-  }, [sid, options, query, uiLocale, labels.muteTurn, labels.muteTurnHint, labels.muteSession, labels.muteSessionHint]);
+  }, [sid, options, query, uiLocale, labels.muteMenu, labels.muteTurn, labels.muteTurnHint, labels.muteSession, labels.muteSessionHint]);
+
+  const effectiveCurrent = !isMuted && webAccess.engine ? webAccess.engine : current;
 
   react.useEffect(() => {
-    if (!open) return;
-    const targetId = webAccess.mode === "turn"
-      ? "access:turn"
-      : webAccess.mode === "session"
-        ? "access:session"
-        : current;
+    if (!open) {
+      closeSubmenuNow();
+      return;
+    }
+    const targetId = isMuted ? "access:mute" : effectiveCurrent;
     const idx = listItems.findIndex((item) => item.id === targetId);
     setActiveIndex(idx >= 0 ? idx : 0);
-  }, [open, query, current, webAccess.mode, listItems]);
+  }, [open, query, effectiveCurrent, isMuted, listItems, closeSubmenuNow]);
 
   // Portaled menu positioning: opens upward right-aligned to trigger, flipping below if tight.
   react.useLayoutEffect(() => {
@@ -314,17 +374,56 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
     };
   }, [open]);
 
+  react.useLayoutEffect(() => {
+    if (!open || !submenuTarget || typeof window === "undefined") {
+      setSubmenuPos(null);
+      return undefined;
+    }
+    const placeSub = () => {
+      const row = rowRefs.current.get(submenuTarget.id);
+      const menu = menuRef.current;
+      if (!row || !menu) return;
+      const rowRect = row.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const margin = 12;
+      const gap = 4;
+      const subWidth = 148;
+      const spaceRight = window.innerWidth - menuRect.right - margin;
+      const left = spaceRight >= subWidth + gap
+        ? menuRect.right + gap
+        : Math.max(margin, menuRect.left - subWidth - gap);
+      const top = Math.min(
+        Math.max(margin, rowRect.top - 4),
+        Math.max(margin, window.innerHeight - 92 - margin),
+      );
+      setSubmenuPos({
+        width: subWidth,
+        left: Math.round(left),
+        top: Math.round(top),
+      });
+    };
+    placeSub();
+    window.addEventListener("resize", placeSub);
+    window.addEventListener("scroll", placeSub, true);
+    return () => {
+      window.removeEventListener("resize", placeSub);
+      window.removeEventListener("scroll", placeSub, true);
+    };
+  }, [open, submenuTarget, menuPos]);
+
   react.useEffect(() => {
     if (!open || typeof document === "undefined") return undefined;
     const onPointerDown = (event) => {
       const target = event.target;
       if (triggerRef.current?.contains(target)) return;
       if (menuRef.current?.contains(target)) return;
+      if (submenuRef.current?.contains(target)) return;
+      closeSubmenuNow();
       setOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [open]);
+  }, [open, closeSubmenuNow]);
 
   react.useEffect(() => {
     if (!open || !listRef.current) return;
@@ -343,10 +442,11 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
   }, [open]);
 
   const closeAndFocusTrigger = react.useCallback(() => {
+    closeSubmenuNow();
     setOpen(false);
     const el = triggerRef.current;
     if (el && typeof el.focus === "function") el.focus({ preventScroll: true });
-  }, []);
+  }, [closeSubmenuNow]);
 
   const toggleOpen = () => {
     if (open) {
@@ -406,7 +506,15 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
       const optimisticPrev = mode === "turn"
         ? (prev.mode === "turn" ? prev.prevMode : prev.mode)
         : "off";
-      setWebAccess({ mode, prevMode: optimisticPrev, omitTools: optimisticOmit, hasStarted: prev.hasStarted });
+      setWebAccess({
+        mode,
+        prevMode: optimisticPrev,
+        omitTools: optimisticOmit,
+        engine: "",
+        engineScope: "off",
+        prevEngine: mode === "turn" ? (prev.engineScope === "session" ? prev.engine : prev.prevEngine) : "",
+        hasStarted: prev.hasStarted,
+      });
       const res = await bridgeWebAccessSet(sid, mode, setOptions);
       if (!res || res.ok === false) {
         if (mountedRef.current) {
@@ -483,7 +591,80 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
     }
   };
 
+  const selectEngineScope = async (engineId, scope) => {
+    if (saving || !engineId) return;
+    if (!sid) {
+      await selectEngine(engineId);
+      return;
+    }
+    if (!isMuted && webAccess.engine === engineId && webAccess.engineScope === scope) {
+      closeAndFocusTrigger();
+      return;
+    }
+    const prev = webAccess;
+    setSaving(true);
+    setErrorMsg("");
+    setWebAccess({
+      mode: "off",
+      prevMode: scope === "turn" ? (prev.mode === "session" ? "session" : prev.prevMode) : "off",
+      omitTools: false,
+      engine: engineId,
+      engineScope: scope,
+      prevEngine: scope === "turn" ? (prev.engineScope === "session" ? prev.engine : prev.prevEngine) : "",
+      hasStarted: prev.hasStarted,
+    });
+    try {
+      const res = await bridgeWebAccessSet(sid, "off", { kind: "engine", engine: engineId, scope });
+      if (!res || res.ok === false) {
+        if (mountedRef.current) {
+          setWebAccess(prev);
+          setErrorMsg(`${labels.saveFailed}: ${res?.error || res?.message || "unknown error"}`);
+        }
+        return;
+      }
+      const nextState = normalizeAccessState(res.value);
+      if (mountedRef.current) setWebAccess(nextState);
+      notifyWebAccessChange(sid, nextState);
+      if (mountedRef.current) closeAndFocusTrigger();
+    } catch (error) {
+      if (mountedRef.current) {
+        setWebAccess(prev);
+        setErrorMsg(`${labels.saveFailed}: ${error?.message || String(error)}`);
+      }
+    } finally {
+      if (mountedRef.current) setSaving(false);
+    }
+  };
+
   const onMenuKeyDown = (event) => {
+    if (submenuTarget) {
+      if (event.key === "Escape" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSubmenuNow();
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        setSubActiveIndex((i) => (i + 1) % muteSubItems.length);
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        const sub = muteSubItems[subActiveIndex];
+        if (sub) {
+          if (submenuTarget.kind === "mute") selectAccessMode(sub.mode);
+          else selectEngineScope(submenuTarget.engineId, sub.mode);
+        }
+        return;
+      }
+      if (event.key === "Tab") {
+        closeSubmenuNow();
+        setOpen(false);
+        return;
+      }
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -500,14 +681,21 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
     } else if (event.key === "End") {
       event.preventDefault();
       if (listItems.length > 0) setActiveIndex(listItems.length - 1);
+    } else if (event.key === "ArrowRight") {
+      const target = listItems[activeIndex];
+      if (target && sid) {
+        event.preventDefault();
+        openSubmenuFor(target);
+      }
     } else if (event.key === "Enter") {
       event.preventDefault();
       const target = listItems[activeIndex];
       if (target) {
-        if (target.kind === "access") selectAccessMode(target.mode);
+        if (sid) openSubmenuFor(target);
         else selectEngine(target.engine.id);
       }
     } else if (event.key === "Tab") {
+      closeSubmenuNow();
       setOpen(false);
     }
   };
@@ -523,18 +711,21 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
     }
   };
 
-  const currentEngine = current ? catalogEngine(current) : null;
+  const currentEngine = effectiveCurrent ? catalogEngine(effectiveCurrent) : null;
   const triggerText = isMuted
     ? (webAccess.mode === "turn" ? labels.mutedTurnBadge : labels.mutedSessionBadge)
     : currentEngine
       ? engineShortName(currentEngine, uiLocale)
-      : (current || (loaded ? "Bing" : labels.title));
+      : (effectiveCurrent || (loaded ? "Bing" : labels.title));
   const fullCurrentLabel = currentEngine
     ? `${engineLabel(currentEngine, uiLocale)} (${badgeLabel(currentEngine) || currentEngine.id})`
-    : (current || labels.loading);
+    : (effectiveCurrent || labels.loading);
+  const engineScopeNote = !isMuted && webAccess.engine && webAccess.engineScope !== "off"
+    ? ` (${webAccess.engineScope === "turn" ? labels.muteTurn : labels.muteSession})`
+    : "";
   const triggerTooltip = isMuted
     ? `${labels.title}: ${triggerText}${labels.mutedTooltipSuffix}${webAccess.mode === "session" && webAccess.omitTools ? labels.mutedSessionOmitSuffix : ""}`
-    : `${labels.title}: ${fullCurrentLabel}`;
+    : `${labels.title}: ${fullCurrentLabel}${engineScopeNote}`;
 
   const menuContent = open
     ? react_jsx_runtime.jsxs("div", {
@@ -578,35 +769,64 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
             "aria-label": labels.title,
             children: listItems.length > 0
               ? listItems.map((item, index) => {
-                  const isAccess = item.kind === "access";
-                  const selected = isAccess
-                    ? webAccess.mode === item.mode
-                    : !isMuted && item.engine.id === current;
-                  const active = index === activeIndex;
+                  const isMuteMenu = item.kind === "accessMenu";
+                  const selected = isMuteMenu
+                    ? isMuted
+                    : !isMuted && item.engine.id === effectiveCurrent;
+                  const subOpenForRow = submenuTarget?.id === item.id;
+                  const active = index === activeIndex || subOpenForRow;
+                  const scopeBadge = isMuteMenu
+                    ? (webAccess.mode === "turn" ? labels.muteTurn : webAccess.mode === "session" ? labels.muteSession : "")
+                    : (!isMuted && webAccess.engine === item.engine.id && webAccess.engineScope !== "off"
+                        ? (webAccess.engineScope === "turn" ? labels.muteTurn : labels.muteSession)
+                        : "");
+                  const bindRowRef = (el) => {
+                    if (el) rowRefs.current.set(item.id, el);
+                    else rowRefs.current.delete(item.id);
+                  };
                   return react_jsx_runtime.jsxs("button", {
+                    ref: bindRowRef,
                     type: "button",
                     role: "option",
                     "aria-selected": selected,
+                    ...(sid ? { "aria-haspopup": "menu", "aria-expanded": subOpenForRow } : {}),
                     "data-active": active,
-                    ...(isAccess ? { "data-access-mode": item.mode, title: item.hint } : { "data-engine-id": item.engine.id }),
+                    ...(isMuteMenu ? { "data-access-menu": "mute" } : { "data-engine-id": item.engine.id }),
                     disabled: saving,
                     className: "dshfs-csOption"
                       + (selected ? " dshfs-csOptionSelected" : "")
                       + (active ? " dshfs-csOptionActive" : ""),
-                    onMouseEnter: () => setActiveIndex(index),
-                    onClick: () => (isAccess ? selectAccessMode(item.mode) : selectEngine(item.engine.id)),
+                    onMouseEnter: () => {
+                      setActiveIndex(index);
+                      if (sid) openSubmenuFor(item);
+                    },
+                    onMouseLeave: sid ? scheduleSubmenuClose : undefined,
+                    onClick: () => {
+                      if (sid) {
+                        if (subOpenForRow) closeSubmenuNow();
+                        else openSubmenuFor(item);
+                      } else {
+                        selectEngine(item.engine.id);
+                      }
+                    },
                     children: [
                       react_jsx_runtime.jsx("span", {
                         className: "dshfs-csOptionLabel",
                         children: item.label,
                       }),
-                      item.badge
+                      scopeBadge
                         ? react_jsx_runtime.jsx("span", {
-                            className: "dshfs-csBadge" + badgeToneClass(item.badge),
-                            children: item.badge,
+                            className: "dshfs-csBadge dshfs-csBadgeMute",
+                            children: scopeBadge,
                           })
-                        : null,
-                      selected ? react_jsx_runtime.jsx(CheckIcon, {}) : react_jsx_runtime.jsx("span", { className: "dshfs-csCheckSlot", "aria-hidden": "true" }),
+                        : (!isMuteMenu && item.badge
+                            ? react_jsx_runtime.jsx("span", {
+                                className: "dshfs-csBadge" + badgeToneClass(item.badge),
+                                children: item.badge,
+                              })
+                            : null),
+                      selected ? react_jsx_runtime.jsx(CheckIcon, {}) : (sid ? null : react_jsx_runtime.jsx("span", { className: "dshfs-csCheckSlot", "aria-hidden": "true" })),
+                      sid ? react_jsx_runtime.jsx(SubChevronIcon, {}) : null,
                     ],
                   }, item.id);
                 })
@@ -631,6 +851,55 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
               })
             : null,
         ],
+      })
+    : null;
+
+  const submenuContent = open && submenuTarget && sid
+    ? react_jsx_runtime.jsx("div", {
+        ref: submenuRef,
+        className: "dshfs-csSubmenu",
+        role: "menu",
+        "aria-label": submenuTarget.label || labels.muteMenu,
+        style: submenuPos
+          ? {
+              minWidth: `${submenuPos.width}px`,
+              left: `${submenuPos.left}px`,
+              top: `${submenuPos.top}px`,
+            }
+          : { visibility: "hidden" },
+        onMouseEnter: clearSubmenuCloseTimer,
+        onMouseLeave: scheduleSubmenuClose,
+        onKeyDown: onMenuKeyDown,
+        children: muteSubItems.map((sub, subIdx) => {
+          const selected = submenuTarget.kind === "mute"
+            ? webAccess.mode === sub.mode
+            : (!isMuted && webAccess.engine === submenuTarget.engineId && webAccess.engineScope === sub.mode);
+          const active = subIdx === subActiveIndex;
+          return react_jsx_runtime.jsxs("button", {
+            type: "button",
+            role: "menuitemradio",
+            "aria-checked": selected,
+            "data-access-mode": sub.mode,
+            ...(submenuTarget.kind === "engine" ? { "data-switch-engine": submenuTarget.engineId } : {}),
+            "data-active": active,
+            title: sub.hint,
+            disabled: saving,
+            className: "dshfs-csOption"
+              + (selected ? " dshfs-csOptionSelected" : "")
+              + (active ? " dshfs-csOptionActive" : ""),
+            onMouseEnter: () => setSubActiveIndex(subIdx),
+            onClick: () => (submenuTarget.kind === "mute"
+              ? selectAccessMode(sub.mode)
+              : selectEngineScope(submenuTarget.engineId, sub.mode)),
+            children: [
+              react_jsx_runtime.jsx("span", {
+                className: "dshfs-csOptionLabel",
+                children: sub.label,
+              }),
+              selected ? react_jsx_runtime.jsx(CheckIcon, {}) : react_jsx_runtime.jsx("span", { className: "dshfs-csCheckSlot", "aria-hidden": "true" }),
+            ],
+          }, sub.mode);
+        }),
       })
     : null;
 
@@ -670,6 +939,9 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
       menuContent && typeof document !== "undefined" && typeof react_dom?.createPortal === "function"
         ? react_dom.createPortal(menuContent, document.body)
         : menuContent,
+      submenuContent && typeof document !== "undefined" && typeof react_dom?.createPortal === "function"
+        ? react_dom.createPortal(submenuContent, document.body)
+        : submenuContent,
     ],
   });
 }

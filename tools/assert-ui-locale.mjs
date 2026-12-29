@@ -962,10 +962,9 @@ await check("prompt preview uses the shared builder for tier, pools, ceiling and
       .filter((n) => n.props.readOnly === true)
       .map((n) => String(n.props.value ?? ""));
     assert.ok(areas.length >= 3, "state / constraints / display previews should render");
-    assert.match(areas[0], /^Current mode: multi\./);
-    assert.match(areas[0], /Multi Search runs every enabled engine/);
-    assert.match(areas[0], /zh: bing, exa; en: bing/);
-    assert.match(areas[0], /result ceiling is 35/);
+    assert.match(areas[0], /^Enabled engines: /);
+    assert.equal(areas[0].includes("Current mode:"), false);
+    assert.equal(areas[0].includes("Multi Search runs"), false);
     assert.match(areas[1], /call extra_search mode research when/);
   } finally { await r.close(); }
 });

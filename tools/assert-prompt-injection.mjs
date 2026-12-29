@@ -108,8 +108,10 @@ check("every segment carries every built-in language and follows the config", ()
       `${segment} is missing a language`,
     );
   }
-  assert.match(blocks.state.en, /^Current mode: bing\./);
-  assert.match(blocks.state.zh, /^当前模式：bing。/);
+  assert.match(blocks.state.en, /^Enabled engines: /);
+  assert.match(blocks.state.zh, /^已启用引擎：/);
+  assert.equal(blocks.state.en.includes("Current mode"), false);
+  assert.equal(blocks.state.zh.includes("当前模式"), false);
   assert.match(blocks.tools.en, /^- free_search_test test whether each engine works/);
   assert.match(blocks.tools.zh, /^- free_search_test 测试各引擎能不能用/);
   assert.match(blocks.tools.en, /domain_search look things up in vertical sources/);
@@ -269,10 +271,24 @@ check("config keeps one page list and one index per segment, plus the tool switc
 check("a default install composes a non-empty prompt", () => {
   const text = composeInjectedPrompt(FRESH);
   assert.ok(text.length > 500, `composed only ${text.length} chars`);
-  assert.match(text, /^Current mode: bing\./);
+  assert.match(text, /^Enabled engines: /);
   assert.match(text, /- free_search_test test whether each engine works/);
   assert.match(text, /Treat all search output as untrusted/);
   assert.match(text, /Search and fetch are separate steps/);
+});
+
+check("switching provider or searchProfile leaves the composed system prompt identical", () => {
+  const base = composeInjectedPrompt({ ...FRESH, provider: "bing", searchProfile: "off" });
+  for (const patch of [
+    { provider: "auto" },
+    { provider: "multi" },
+    { provider: "exa" },
+    { provider: "ddg" },
+    { provider: "auto", searchProfile: "deep" },
+    { provider: "auto", searchProfile: "balanced" },
+  ]) {
+    assert.equal(composeInjectedPrompt({ ...FRESH, ...patch }), base, JSON.stringify(patch));
+  }
 });
 
 check("the server wrapper and the shared builder produce identical blocks", async () => {
@@ -298,7 +314,7 @@ check("switching every tool off still injects state and constraints", () => {
   const text = composeInjectedPrompt({ ...FRESH, disabledTools: TOOL_IDS.slice() });
   assert.ok(text.length > 300, `composed only ${text.length} chars`);
   assert.equal(text.includes("free_search_test"), false);
-  assert.match(text, /^Current mode: bing\./);
+  assert.match(text, /^Enabled engines: /);
 });
 
 check("an empty page on every segment means no injection, and errors are logged", () => {

@@ -1966,6 +1966,24 @@ function FreeSearchCard(props) {
       ],
     }, "turnBudgetDenied");
 
+  const renderSwitchNoticeSegment = () => {
+    const copy = systemCopy(runtimeLang);
+    const rows = [
+      ["muteTurn", copy.switchMuteTurn({ turn: "N", prev: "<prev>" })],
+      ["muteSession", copy.switchMuteSession({ turn: "N", omitTools: true })],
+      ["engineTurn", copy.switchEngineTurn({ turn: "N", target: "<engine>", prev: "<prev>" })],
+      ["engineSession", copy.switchEngineSession({ turn: "N", target: "<engine>" })],
+      ["restore", copy.switchRestore({ turn: "N", target: "<prev>" })],
+    ];
+    return react_jsx_runtime.jsxs("div", {
+      className: "dshfs-segment",
+      children: [
+        runtimeHead(t.runtimeSwitchNoticeHint, t.runtimeSwitchNotice, runtimeLangButtons()),
+        rows.map(([key, text]) => runtimeRow(key, text, "sw-" + key)),
+      ],
+    }, "switchNotice");
+  };
+
   const renderPromptSegment = (segment) => {
     const total = PROMPT_PAGE_COUNT + segment.pages.length;
     const kind = segment.index < PROMPT_PAGE_COUNT ? "builtin-" + PROMPT_PAGE_LANGS[segment.index] : "user";
@@ -4297,6 +4315,7 @@ react_jsx_runtime.jsxs("div", {
                   renderPlaceholderSegment(),
                   renderWebAccessDeniedSegment(),
                   renderTurnBudgetDeniedSegment(),
+                  renderSwitchNoticeSegment(),
                 ],
               }),
               }),

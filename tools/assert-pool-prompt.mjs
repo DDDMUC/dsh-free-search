@@ -49,24 +49,24 @@ check("multi widens the wording to concurrent charges", () => {
   assert.match(state, /one charge per engine per search/);
 });
 
-check("multi runs the billed engine only under the multi policy", () => {
+check("pool prompt stays stable across provider=multi vs bing while reflecting poolPolicy", () => {
   const withMulti = buildBuiltinPromptBlocks({
     provider: "multi",
     poolPolicy: "multi",
     allowedEngines: ["metaso", "bing"],
-    zhPool: ["metaso", "bing"],
-    enPool: ["bing"],
+    fallbackOrder: ["bing", "metaso"],
+    chainEnabled: ["bing", "metaso"],
   }).state.en;
-  assert.match(multiPoolLine(withMulti), /metaso/);
-
-  const withAuto = buildBuiltinPromptBlocks({
-    provider: "multi",
-    poolPolicy: "auto",
+  const withBing = buildBuiltinPromptBlocks({
+    provider: "bing",
+    poolPolicy: "multi",
     allowedEngines: ["metaso", "bing"],
-    zhPool: ["metaso", "bing"],
-    enPool: ["bing"],
+    fallbackOrder: ["bing", "metaso"],
+    chainEnabled: ["bing", "metaso"],
   }).state.en;
-  assert.equal(/metaso/.test(multiPoolLine(withAuto)), false, "auto policy must not leak into Multi's pool");
+  assert.equal(withMulti, withBing);
+  assert.match(withMulti, /one charge per engine per search/);
+  assert.equal(withMulti.includes("Multi Search runs"), false);
 });
 
 check("the Chinese copy describes the same rule", () => {
