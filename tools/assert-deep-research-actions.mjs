@@ -80,6 +80,9 @@ try {
     assert.match(block, /isPageHidden\(\)/, "pauses polling while page is hidden");
     assert.match(block, /onPageVisible\(/, "refreshes when page becomes visible");
     assert.match(block, /providerRef\.current/, "auto-selects default provider without stale closure");
+    assert.match(block, /const checking = status === null;/, "distinguishes initial loading from not-installed");
+    assert.match(block, /lastKnownDrStatus/, "caches last confirmed status across tab switches");
+    assert.match(block, /t\.drChecking/, "shows checking pill while loading");
   });
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
