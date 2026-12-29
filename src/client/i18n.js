@@ -1742,6 +1742,8 @@ const COMPOSER_SWITCH_LABELS = {
     mutedTurnBadge: "本轮禁搜",
     mutedSessionBadge: "本会话禁搜",
     mutedTooltipSuffix: "（含 web_fetch；点任意引擎恢复）",
+    mutedSessionOmitSuffix: "（已省略工具定义；重新开启会破坏前缀缓存）",
+    muteSessionOmitConfirm: "当前是本会话首次对话，启用「本会话禁搜」将跳过注入联网搜索工具定义（可节省 Token；工具箱模式下会一并省略 extra_search）。\n\n注意：若后续在本会话中重新开启搜索，工具定义会被重新注入，这会破坏前缀缓存（Prefix Cache）。\n\n确定继续吗？",
   },
   en: {
     title: "Search engine",
@@ -1760,6 +1762,8 @@ const COMPOSER_SWITCH_LABELS = {
     mutedTurnBadge: "No web (turn)",
     mutedSessionBadge: "No web (session)",
     mutedTooltipSuffix: " (includes web_fetch; pick any engine to resume)",
+    mutedSessionOmitSuffix: " (tool schemas omitted; re-enabling breaks prefix cache)",
+    muteSessionOmitConfirm: "This session has not started yet. Turning on \"Block this session\" will omit online search tool definitions to save tokens (also omits extra_search when toolbox mode is enabled).\n\nNote: re-enabling search later in this session will re-inject those tool definitions and break the prefix cache.\n\nContinue?",
   },
   ru: {
     title: "Поисковик",
@@ -1778,6 +1782,8 @@ const COMPOSER_SWITCH_LABELS = {
     mutedTurnBadge: "Без поиска",
     mutedSessionBadge: "Откл. (сессия)",
     mutedTooltipSuffix: " (включая web_fetch; выберите движок для возврата)",
+    mutedSessionOmitSuffix: " (схемы инструментов скрыты; повторное включение сбросит префиксный кэш)",
+    muteSessionOmitConfirm: "В этой сессии ещё нет сообщений. Включение «Без поиска (сессия)» пропустит инъекцию определений инструментов веб-поиска для экономии токенов (в режиме toolbox также скрывается extra_search).\n\nВнимание: повторное включение поиска позже в этой сессии снова добавит определения инструментов и сбросит префиксный кэш (Prefix Cache).\n\nПродолжить?",
   },
 };
 const composerSwitchText = (active) => COMPOSER_SWITCH_LABELS[localeId(active)] ?? COMPOSER_SWITCH_LABELS.en;

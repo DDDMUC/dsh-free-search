@@ -94,7 +94,7 @@ import { TOOL_IDS, composeInjectedPrompt } from "./prompt.js";
 import { LEGACY_MIGRATABLE_KEYS, readLegacyFreeSearchSection, resolveConfig, changedConfigPaths } from "./legacy-config.js";
 import { bridgeTrust, rememberTrustedHosts, advertisedHostOf, isBridgeRequestAllowed, makeBridgeRoutes } from "./bridge.js";
 import { runWithSessionPolicy, getSessionPolicyContext, isPromptSourceKind, detectTurnSourceKind, evaluateSessionPolicy, normalizeSessionEnginePolicy, matchSessionRule, rememberSessionContext, getRememberedSessionContext, getSessionManualDisabled, setSessionManualDisabled } from "../../lib/session_policy.js";
-import { createWebAccessGuard, pickExecSessionId } from "../../lib/web_access_guard.js";
+import { createWebAccessGuard, pickExecSessionId, normalizeWebAccessMode, shouldOmitTools, OMIT_TOOL_NAMES } from "../../lib/web_access_guard.js";
 import { createTurnBudgetGuard } from "../../lib/turn_budget_guard.js";
 
 // 兼容 guard（#55）：Node 会优先解析插件目录下的嵌套依赖，若那里残留旧的
@@ -2036,19 +2036,122 @@ function apply(ctx, config) {
     filePath: path.join(dshHomeDir(), "free-search-web-mute.json"),
   });
   const turnBudgetGuard = createTurnBudgetGuard();
+  let globalToolsSvc = null;
+  const toolRestrictions = new Map(); // sid -> { agent, denyKey, dispose }
+  const disposeToolRestriction = (sid) => {
+    const entry = toolRestrictions.get(sid);
+    if (!entry) return;
+    toolRestrictions.delete(sid);
+    try { entry.dispose(); } catch {}
+  };
+  const hasSessionStarted = (sid) => {
+    if (sid === "") return true;
+    if (getRememberedSessionContext(sid).sourceKind !== "") return true;
+    try {
+      const agentsSvc = typeof ctx.get === "function" ? ctx.get("agents") : null;
+      const sessionsSvc = typeof ctx.get === "function" ? ctx.get("sessions") : null;
+      if (!agentsSvc && !sessionsSvc) return true;
+      const agent = agentsSvc && typeof agentsSvc.get === "function" ? agentsSvc.get(sid) : null;
+      let session = agent?.session;
+      if (!session && sessionsSvc && typeof sessionsSvc.get === "function") {
+        try { session = sessionsSvc.get(sid); } catch {}
+      }
+      if (!session) return false;
+      let boundary = null;
+      try {
+        if (agentsSvc && typeof agentsSvc.turnBoundaryOf === "function") {
+          boundary = agentsSvc.turnBoundaryOf(session);
+        } else if (projectionsFace && typeof projectionsFace.stateOf === "function") {
+          boundary = projectionsFace.stateOf(session, "turnBoundary");
+        }
+      } catch {}
+      if ((Number(boundary?.lastTurn) || 0) > 0) return true;
+      if (boundary?.openTurnStartSeq !== null && boundary?.openTurnStartSeq !== undefined) return true;
+      const currentEnd = Number(session?.seq);
+      if (Number.isInteger(currentEnd) && currentEnd > 400) return true;
+      const scanEnd = Number.isInteger(currentEnd) && currentEnd > 0 ? currentEnd : 0;
+      let events = [];
+      if (scanEnd > 0 && typeof session.snapshotEvents === "function") {
+        try {
+          const list = session.snapshotEvents(0, scanEnd);
+          if (Array.isArray(list) || (list !== null && typeof list === "object" && typeof list[Symbol.iterator] === "function")) {
+            events = [...list];
+          }
+        } catch {}
+      } else if (scanEnd > 0 && typeof session.eventAt === "function") {
+        for (let seq = 0; seq < scanEnd; seq += 1) {
+          const ev = session.eventAt(seq);
+          if (ev !== undefined && ev !== null) events.push(ev);
+        }
+      }
+      for (const ev of events) {
+        if (ev?.type === "turn/start") return true;
+        if (ev?.type === "user/message" && isPromptSourceKind(ev?.data?.source?.kind)) return true;
+      }
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  const syncSessionToolRestriction = (sid, agentHint = null) => {
+    if (sid === "") return;
+    const state = webAccessGuard.get(sid);
+    if (!shouldOmitTools(state)) {
+      disposeToolRestriction(sid);
+      return;
+    }
+    if (!globalToolsSvc || typeof globalToolsSvc.get !== "function") return;
+    const agentsSvc = typeof ctx.get === "function" ? ctx.get("agents") : null;
+    const agent = agentHint ?? (agentsSvc && typeof agentsSvc.get === "function" ? agentsSvc.get(sid) : null);
+    const agentTools = agent?.ctx?.tools;
+    if (!agentTools || typeof agentTools.restrict !== "function") return;
+    const deny = OMIT_TOOL_NAMES.filter((name) => globalToolsSvc.get(name) !== undefined);
+    if (deny.length === 0) {
+      disposeToolRestriction(sid);
+      return;
+    }
+    const denyKey = deny.join(",");
+    const existing = toolRestrictions.get(sid);
+    if (existing && existing.agent === agent && existing.denyKey === denyKey) return;
+    disposeToolRestriction(sid);
+    try {
+      const dispose = agentTools.restrict({ deny });
+      if (typeof dispose === "function") {
+        toolRestrictions.set(sid, { agent, denyKey, dispose });
+      }
+    } catch (error) {
+      logger.warn(`free-search: could not restrict tools for muted session (${error instanceof Error ? error.message : String(error)})`);
+    }
+  };
   const webAccessBridge = {
     query: (body) => {
       const sid = typeof body?.sessionId === "string" ? body.sessionId.trim() : "";
-      if (sid === "") return { ok: true, value: { sessionId: "", mode: "off", prevMode: "off" } };
-      return { ok: true, value: webAccessGuard.get(sid) };
+      if (sid === "") return { ok: true, value: { sessionId: "", mode: "off", prevMode: "off", omitTools: false, hasStarted: true } };
+      syncSessionToolRestriction(sid);
+      return { ok: true, value: { ...webAccessGuard.get(sid), hasStarted: hasSessionStarted(sid) } };
     },
     set: (body) => {
       const sid = typeof body?.sessionId === "string" ? body.sessionId.trim() : "";
-      const next = webAccessGuard.set(sid, body?.mode);
+      const mode = normalizeWebAccessMode(body?.mode);
+      const prev = sid ? webAccessGuard.get(sid) : null;
+      const started = sid ? hasSessionStarted(sid) : true;
+      let next;
+      if (mode === "session") {
+        const keepOmit = prev?.mode === "session" || (prev?.mode === "turn" && prev?.prevMode === "session")
+          ? prev.omitTools === true
+          : false;
+        const requestedOmit = typeof body?.omitTools === "boolean" ? body.omitTools : keepOmit;
+        // Server-side guard: only pre-first-turn sessions may newly enable tool omission so mid-session prefix caches stay intact.
+        const allowOmit = requestedOmit === true && (keepOmit || !started);
+        next = webAccessGuard.set(sid, mode, { omitTools: allowOmit });
+      } else {
+        next = webAccessGuard.set(sid, body?.mode);
+      }
       if (next === null) {
         return { ok: false, code: "web-access-rejected", message: "sessionId and valid mode (off|turn|session) are required" };
       }
-      return { ok: true, value: next };
+      syncSessionToolRestriction(sid);
+      return { ok: true, value: { ...next, hasStarted: started } };
     },
   };
   ctx.inject(["webServer", "settings"], (sctx) => {
@@ -3136,11 +3239,17 @@ function apply(ctx, config) {
           if (sid !== "" && event?.type === "turn/end") {
             webAccessGuard.onTurnEnd(sid);
             turnBudgetGuard.onTurnEnd(sid);
+            syncSessionToolRestriction(sid);
+            return;
+          }
+          if (sid !== "" && event?.type === "turn/start") {
+            syncSessionToolRestriction(sid);
             return;
           }
           const kind = event?.type === "user/message" ? String(event?.data?.source?.kind ?? "") : "";
           if (!isPromptSourceKind(kind)) return;
           if (sid === "") return;
+          syncSessionToolRestriction(sid);
           rememberSessionContext({
             sessionId: sid,
             sourceKind: kind,
@@ -3157,6 +3266,14 @@ function apply(ctx, config) {
   }, "free-search: session source tracking");
 
   ctx.inject(["tools"], (sctx) => {
+    // 持有全局 tools 视图以在首轮禁搜（omitTools）时安全过滤 global deny 列表，并在卸载时解除所有会话级限制。
+    sctx.effect(() => {
+      globalToolsSvc = sctx.tools;
+      return () => {
+        if (globalToolsSvc === sctx.tools) globalToolsSvc = null;
+        for (const sid of [...toolRestrictions.keys()]) disposeToolRestriction(sid);
+      };
+    }, "free-search: web access tool restrictions");
     // 输入栏「仅本轮禁搜 / 本会话禁搜」与每轮硬停预算守卫：
     // 在工具分发前拦截超限或禁搜调用，纯本地 cache_search / file_search 放行。
     sctx.effect(

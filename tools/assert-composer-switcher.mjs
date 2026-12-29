@@ -41,9 +41,13 @@ function createHost({
   composerSwitcher = true,
   failMutate = false,
   throwOnComposerSlot = false,
+  hasStartedBySession = {},
+  confirmResult = true,
 } = {}) {
   const config = { provider, composerSwitcher, allowedEngines: [...allowedEngines], disabledEngines: [...disabledEngines] };
   const webAccessState = new Map();
+  const webAccessCalls = [];
+  const confirms = [];
   const cleanups = [];
   const localeListeners = new Set();
   const registrations = [];
@@ -120,23 +124,33 @@ function createHost({
     }
     if (endpoint === "web-access") {
       const payload = JSON.parse(options.body || "{}");
-      const cur = webAccessState.get(payload.sessionId) || { sessionId: payload.sessionId || "", mode: "off", prevMode: "off" };
-      return response({ ok: true, value: clone(cur) });
+      const cur = webAccessState.get(payload.sessionId) || { sessionId: payload.sessionId || "", mode: "off", prevMode: "off", omitTools: false };
+      const started = Object.prototype.hasOwnProperty.call(hasStartedBySession, payload.sessionId)
+        ? hasStartedBySession[payload.sessionId]
+        : true;
+      return response({ ok: true, value: { ...clone(cur), hasStarted: started } });
     }
     if (endpoint === "web-access-set") {
       const payload = JSON.parse(options.body || "{}");
+      webAccessCalls.push(clone(payload));
       const sid = payload.sessionId || "";
       const mode = payload.mode || "off";
       if (!sid) return response({ ok: false, error: "missing sessionId" });
       if (mode === "off") {
         webAccessState.delete(sid);
-        return response({ ok: true, value: { sessionId: sid, mode: "off", prevMode: "off" } });
+        return response({ ok: true, value: { sessionId: sid, mode: "off", prevMode: "off", omitTools: false, hasStarted: true } });
       }
       const prev = webAccessState.get(sid);
       const prevMode = mode === "turn" ? (prev ? (prev.mode === "turn" ? prev.prevMode : prev.mode) : "off") : "off";
-      const next = { sessionId: sid, mode, prevMode };
+      const omitTools = mode === "session"
+        ? payload.omitTools === true
+        : (prevMode === "session" ? prev?.omitTools === true : false);
+      const next = { sessionId: sid, mode, prevMode, omitTools };
       webAccessState.set(sid, next);
-      return response({ ok: true, value: clone(next) });
+      const started = Object.prototype.hasOwnProperty.call(hasStartedBySession, sid)
+        ? hasStartedBySession[sid]
+        : true;
+      return response({ ok: true, value: { ...clone(next), hasStarted: started } });
     }
     return response({ ok: true, value: {} });
   };
@@ -155,6 +169,10 @@ function createHost({
     addEventListener: () => {},
     removeEventListener: () => {},
     matchMedia: () => ({ matches: false }),
+    confirm: (msg) => {
+      confirms.push(String(msg ?? ""));
+      return typeof confirmResult === "function" ? confirmResult(msg) : Boolean(confirmResult);
+    },
   };
   const fakeReactDom = {
     createPortal: (node) => node,
@@ -184,6 +202,8 @@ function createHost({
   return {
     config,
     webAccessState,
+    webAccessCalls,
+    confirms,
     registrations,
     commands,
     requests,
@@ -376,7 +396,7 @@ await check("web access mute options (turn / session) sync across same session a
   await flush();
   await act(async () => { r1.root.findByProps({ "data-access-mode": "turn" }).props.onClick(); });
   await flush();
-  assert.deepEqual(host.webAccessState.get("s-main"), { sessionId: "s-main", mode: "turn", prevMode: "session" });
+  assert.deepEqual(host.webAccessState.get("s-main"), { sessionId: "s-main", mode: "turn", prevMode: "session", omitTools: false });
   assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "本轮禁搜");
 
   // Clicking the current engine (auto) clears mute without mutating global provider.
@@ -392,6 +412,63 @@ await check("web access mute options (turn / session) sync across same session a
 
   await act(async () => { r1.unmount(); r2.unmount(); rOther.unmount(); });
   host.dispose();
+});
+
+await check("first-turn session mute confirms cache-break warning and sends omitTools; cancel aborts; started session skips popup", async () => {
+  const hostCancel = createHost({ active: "zh", hasStartedBySession: { "s-fresh": false }, confirmResult: false });
+  const entryCancel = hostCancel.registrations.find((r) => r.meta.name === "conversation.input.right");
+  let rc;
+  await act(async () => { rc = TestRenderer.create(React.createElement(entryCancel.component, { sessionId: "s-fresh" })); });
+  await flush();
+  await act(async () => { rc.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await flush();
+  await act(async () => { rc.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
+  await flush();
+  assert.equal(hostCancel.confirms.length, 1);
+  assert.match(hostCancel.confirms[0], /前缀缓存/);
+  assert.equal(hostCancel.webAccessCalls.length, 0, "cancel sends no write");
+  assert.equal(hostCancel.webAccessState.has("s-fresh"), false);
+  await act(async () => { rc.unmount(); });
+  hostCancel.dispose();
+
+  const hostOk = createHost({ active: "zh", hasStartedBySession: { "s-fresh": false, "s-started": true }, confirmResult: true });
+  const entryOk = hostOk.registrations.find((r) => r.meta.name === "conversation.input.right");
+  let rFresh, rStarted;
+  await act(async () => {
+    rFresh = TestRenderer.create(React.createElement(entryOk.component, { sessionId: "s-fresh" }));
+    rStarted = TestRenderer.create(React.createElement(entryOk.component, { sessionId: "s-started" }));
+  });
+  await flush();
+  await act(async () => { rFresh.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await flush();
+  await act(async () => { rFresh.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
+  await flush();
+  assert.equal(hostOk.confirms.length, 1);
+  assert.deepEqual(hostOk.webAccessCalls[0], { sessionId: "s-fresh", mode: "session", omitTools: true });
+  assert.match(rFresh.root.find((n) => n.props?.["data-access-state"] === "session").props.title, /已省略工具定义/);
+
+  // Returning from turn -> session after already confirming omit does not re-prompt.
+  await act(async () => { rFresh.root.find((n) => n.props?.["data-access-state"] === "session").props.onClick(); });
+  await flush();
+  await act(async () => { rFresh.root.findByProps({ "data-access-mode": "turn" }).props.onClick(); });
+  await flush();
+  await act(async () => { rFresh.root.find((n) => n.props?.["data-access-state"] === "turn").props.onClick(); });
+  await flush();
+  await act(async () => { rFresh.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
+  await flush();
+  assert.equal(hostOk.confirms.length, 1, "does not re-prompt when returning from turn override");
+  assert.deepEqual(hostOk.webAccessCalls[2], { sessionId: "s-fresh", mode: "session", omitTools: true });
+
+  // Already-started session never pops up and passes omitTools: false.
+  await act(async () => { rStarted.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await flush();
+  await act(async () => { rStarted.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
+  await flush();
+  assert.equal(hostOk.confirms.length, 1, "started session skips popup");
+  assert.deepEqual(hostOk.webAccessCalls[3], { sessionId: "s-started", mode: "session", omitTools: false });
+
+  await act(async () => { rFresh.unmount(); rStarted.unmount(); });
+  hostOk.dispose();
 });
 
 console.log(`OK: ${checks} composer switcher checks passed`);

@@ -174,8 +174,10 @@ async function bridgeWebAccess(sessionId = "") {
   return readBridgeJson(response, "web-access");
 }
 
-async function bridgeWebAccessSet(sessionId = "", mode = "off") {
-  const response = await bridgeRead("web-access-set", JSON.stringify({ sessionId, mode }));
+async function bridgeWebAccessSet(sessionId = "", mode = "off", options = {}) {
+  const payload = { sessionId, mode };
+  if (typeof options?.omitTools === "boolean") payload.omitTools = options.omitTools;
+  const response = await bridgeRead("web-access-set", JSON.stringify(payload));
   return readBridgeJson(response, "web-access-set");
 }
 

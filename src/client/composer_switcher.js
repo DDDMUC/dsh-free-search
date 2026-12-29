@@ -106,7 +106,15 @@ function SearchOffIcon({ size = 14 }) {
   });
 }
 
-const DEFAULT_ACCESS = { mode: "off", prevMode: "off" };
+const DEFAULT_ACCESS = { mode: "off", prevMode: "off", omitTools: false, hasStarted: true };
+
+function normalizeAccessState(raw) {
+  const mode = raw?.mode === "turn" || raw?.mode === "session" ? raw.mode : "off";
+  const prevMode = raw?.prevMode === "session" ? "session" : "off";
+  const omitTools = raw?.omitTools === true;
+  const hasStarted = typeof raw?.hasStarted === "boolean" ? raw.hasStarted : true;
+  return { mode, prevMode, omitTools, hasStarted };
+}
 
 function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
   const sid = typeof sessionId === "string" ? sessionId.trim() : "";
@@ -151,9 +159,7 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
       const res = await bridgeWebAccess(targetSid);
       if (!mountedRef.current || seq !== accessSeqRef.current) return;
       if (res?.ok && res.value) {
-        const mode = res.value.mode === "turn" || res.value.mode === "session" ? res.value.mode : "off";
-        const prevMode = res.value.prevMode === "session" ? "session" : "off";
-        setWebAccess({ mode, prevMode });
+        setWebAccess(normalizeAccessState(res.value));
       }
     } catch {
       // Keep last known state if the route is unavailable on an older host process.
@@ -182,10 +188,7 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
     });
     const unsubAccess = subscribeWebAccessChange((changedSid, nextState) => {
       if (mountedRef.current && sid && changedSid === sid) {
-        setWebAccess({
-          mode: nextState.mode === "turn" || nextState.mode === "session" ? nextState.mode : "off",
-          prevMode: nextState.prevMode === "session" ? "session" : "off",
-        });
+        setWebAccess(normalizeAccessState(nextState));
       }
     });
     return () => {
@@ -364,14 +367,47 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
       return;
     }
     const prev = webAccess;
-    const optimisticPrev = mode === "turn"
-      ? (prev.mode === "turn" ? prev.prevMode : prev.mode)
-      : "off";
     setSaving(true);
     setErrorMsg("");
-    setWebAccess({ mode, prevMode: optimisticPrev });
     try {
-      const res = await bridgeWebAccessSet(sid, mode);
+      let setOptions;
+      let optimisticOmit = false;
+      if (mode === "session") {
+        let fresh = null;
+        try {
+          const q = await bridgeWebAccess(sid);
+          if (q?.ok && q.value) fresh = normalizeAccessState(q.value);
+        } catch {
+          fresh = null;
+        }
+        if (!mountedRef.current) return;
+        const alreadyConfirmedOmit = fresh
+          ? (fresh.mode === "turn" && fresh.prevMode === "session" && fresh.omitTools === true)
+          : (prev.mode === "turn" && prev.prevMode === "session" && prev.omitTools === true);
+        if (alreadyConfirmedOmit) {
+          setOptions = { omitTools: true };
+          optimisticOmit = true;
+        } else if (fresh && fresh.hasStarted === false) {
+          const confirmed = typeof window !== "undefined" && typeof window.confirm === "function"
+            ? window.confirm(labels.muteSessionOmitConfirm)
+            : false;
+          if (!confirmed) return;
+          setOptions = { omitTools: true };
+          optimisticOmit = true;
+        } else {
+          setOptions = { omitTools: false };
+          optimisticOmit = false;
+        }
+      } else if (mode === "turn") {
+        optimisticOmit = prev.mode === "turn"
+          ? prev.omitTools === true
+          : (prev.mode === "session" && prev.omitTools === true);
+      }
+      const optimisticPrev = mode === "turn"
+        ? (prev.mode === "turn" ? prev.prevMode : prev.mode)
+        : "off";
+      setWebAccess({ mode, prevMode: optimisticPrev, omitTools: optimisticOmit, hasStarted: prev.hasStarted });
+      const res = await bridgeWebAccessSet(sid, mode, setOptions);
       if (!res || res.ok === false) {
         if (mountedRef.current) {
           setWebAccess(prev);
@@ -379,10 +415,7 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
         }
         return;
       }
-      const nextState = {
-        mode: res.value?.mode === "turn" || res.value?.mode === "session" ? res.value.mode : "off",
-        prevMode: res.value?.prevMode === "session" ? "session" : "off",
-      };
+      const nextState = normalizeAccessState(res.value);
       if (mountedRef.current) setWebAccess(nextState);
       notifyWebAccessChange(sid, nextState);
       if (mountedRef.current) closeAndFocusTrigger();
@@ -500,7 +533,7 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
     ? `${engineLabel(currentEngine, uiLocale)} (${badgeLabel(currentEngine) || currentEngine.id})`
     : (current || labels.loading);
   const triggerTooltip = isMuted
-    ? `${labels.title}: ${triggerText}${labels.mutedTooltipSuffix}`
+    ? `${labels.title}: ${triggerText}${labels.mutedTooltipSuffix}${webAccess.mode === "session" && webAccess.omitTools ? labels.mutedSessionOmitSuffix : ""}`
     : `${labels.title}: ${fullCurrentLabel}`;
 
   const menuContent = open
