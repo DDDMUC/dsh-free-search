@@ -39,13 +39,67 @@ function serverPlugin() {
   };
 }
 
+function compactCssPiece(piece) {
+  let out = "";
+  let inQuote = "";
+  let pendingSpace = false;
+  for (let i = 0; i < piece.length; i += 1) {
+    const ch = piece[i];
+    if (inQuote) {
+      out += ch;
+      if (ch === "\\" && i + 1 < piece.length) out += piece[++i];
+      else if (ch === inQuote) inQuote = "";
+      continue;
+    }
+    if (ch === "\"" || ch === "'") {
+      if (pendingSpace && out && !/[{};,]/.test(out[out.length - 1])) out += " ";
+      pendingSpace = false;
+      inQuote = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+      pendingSpace = true;
+      continue;
+    }
+    if (ch === "{" || ch === "}" || ch === ";" || ch === ",") {
+      pendingSpace = false;
+      out += ch;
+      continue;
+    }
+    if (pendingSpace && out && !/[{};,]/.test(out[out.length - 1])) out += " ";
+    pendingSpace = false;
+    out += ch;
+  }
+  return out.trim();
+}
+
+function compactStylesSource(code) {
+  return code.replace(/const css = \[([\s\S]*?)\]\.join\(""\);/, (full, body) => {
+    const parts = [];
+    for (const rawLine of body.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("//") || line.startsWith("/*")) continue;
+      if (!/^"(?:\\.|[^"\\])*",?$/.test(line)) return full;
+      parts.push(compactCssPiece(JSON.parse(line.replace(/,$/, ""))));
+    }
+    return `const css = ${JSON.stringify(parts.join(""))};`;
+  });
+}
+
 function clientPlugin(version) {
   return {
     name: "free-search-client-define",
     transform(code, id) {
       if (!isInside(srcClientDir, id)) return null;
-      if (!code.includes("__PLUGIN_VERSION__")) return null;
-      return { code: code.replace(/\b__PLUGIN_VERSION__\b/g, JSON.stringify(version)), map: null };
+      let next = code;
+      if (next.includes("__PLUGIN_VERSION__")) {
+        next = next.replace(/\b__PLUGIN_VERSION__\b/g, JSON.stringify(version));
+      }
+      if (path.basename(id) === "styles.js") {
+        next = compactStylesSource(next);
+      }
+      return next === code ? null : { code: next, map: null };
     },
   };
 }
