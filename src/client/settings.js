@@ -809,7 +809,7 @@ function FreeSearchCard(props) {
               const cc = {};
               const map = { anysearchApiKey: "anysearch", exaApiKey: "exa", tavilyApiKey: "tavily", keenableApiKey: "keenable", firecrawlApiKey: "firecrawl", parallelApiKey: "parallel", braveApiKey: "brave", zhipuApiKey: "zhipu", perplexityApiKey: "perplexity", deepseekApiKey: "deepseek", serpbaseApiKey: "serpbase", serperApiKey: "serper", serplyApiKey: "serply", outcrawlApiKey: "outcrawl", specstreamApiKey: "specstream", taplineApiKey: "tapline", searchapiApiKey: "searchapi", serpapiApiKey: "serpapi", openalexApiKey: "openalex", semanticScholarApiKey: "semanticScholar", context7ApiKey: "context7", saucenaoApiKey: "saucenao", googleVisionApiKey: "googleVision", youcomApiKey: "youcom", degoogApiKey: "degoog", googleCseApiKey: "google", metasoApiKey: "metaso", yandexApiKey: "yandex", yuanbaoApiKey: "yuanbao", deepseekToolsApiKey: "deepseek", deepseekFetchApiKey: "deepseekFetch", baiduApiKey: "baidu", kimiApiKey: "kimi", aliyunApiKey: "aliyun", doubaoApiKey: "doubao", zhihuApiKey: "zhihu", tinyfishApiKey: "tinyfish", jinaApiKey: "jina", searxngBearerToken: "searxng" };
               for (const [k, v] of Object.entries(cred.value.configured ?? {})) {
-                if (map[k]) cc[map[k]] = v;
+                if (map[k]) cc[map[k]] = Boolean(cc[map[k]] || v);
               }
               setCredConfigured(cc);
             }
@@ -1644,7 +1644,7 @@ function FreeSearchCard(props) {
     if (target) scrollToSection(target, "", job.align || "start");
     const focusTarget = job.focusId
       ? document.getElementById(job.focusId)
-      : (job.engineId ? target?.querySelector?.('input[type="password"]:not(:disabled)') : null);
+      : (job.engineId ? target?.querySelector?.('textarea.dshfs-priorityKey:not(:disabled), input[type="password"]:not(:disabled)') : null);
     if (focusTarget && typeof focusTarget.focus === "function") {
       try { focusTarget.focus({ preventScroll: true }); } catch { focusTarget.focus(); }
     }
@@ -1706,7 +1706,6 @@ function FreeSearchCard(props) {
       return;
     }
     setFilter("fallback", "");
-    if (ENGINE_SETTINGS_IDS.includes(engineId)) setExpandedEngine(engineId);
     pendingJumpRef.current = { engineId, align: "center", highlight: true };
     setRailActive("routing");
   };

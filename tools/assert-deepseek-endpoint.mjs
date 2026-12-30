@@ -67,6 +67,8 @@ await check("the config and settings UI expose the endpoint", () => {
   assert.match(client, /id: "dsh-free-search"/);
   assert.match(client, /\["deepseekToolsApiKey", deepseekToolsKey\]/);
   assert.match(client, /path: \["deepseekToolsBaseUrl"\]/);
+  assert.match(client, /if \(map\[k\]\) cc\[map\[k\]\] = Boolean\(cc\[map\[k\]\] \|\| v\);/, "secondary alias false must not clobber primary key true");
+  assert.match(client, /textarea\.dshfs-priorityKey:not\(:disabled\), input\[type="password"\]:not\(:disabled\)/, "jump focus targets inline key textarea");
 });
 
 console.log(`OK: ${checks} deepseek endpoint checks passed`);
