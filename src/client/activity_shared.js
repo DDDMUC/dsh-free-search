@@ -79,11 +79,11 @@ function ActivityTabIcon({ kind }) {
 }
 
 // #248：右栏顶部切换栏。默认落在「动态」，老用户直达；「本会话」看当前会话的排除。
-function ActivitySwitchBar({ tab, onSelectTab, t, onOpenSettings }) {
+function ActivitySwitchBar({ tab, onSelectTab, t, onOpenSettings, showResearch = false }) {
   const items = [
     { id: "activity", label: t.tabActivity },
     { id: "session", label: t.tabSession },
-    { id: "research", label: t.tabResearch },
+    ...(showResearch ? [{ id: "research", label: t.tabResearch }] : []),
   ];
   return activityEl("div", {
     className: "dsfs-act-topbar",

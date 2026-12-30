@@ -451,7 +451,7 @@ await check("web access mute options (turn / session) sync across same session a
 });
 
 await check("first-turn session mute confirms cache-break warning and sends omitTools; cancel aborts; started session skips popup", async () => {
-  const hostCancel = createHost({ active: "zh", hasStartedBySession: { "s-fresh": false }, confirmResult: false });
+  const hostCancel = createHost({ active: "zh", hasStartedBySession: { "s-fresh": false } });
   const entryCancel = hostCancel.registrations.find((r) => r.meta.name === "conversation.input.right");
   let rc;
   await act(async () => { rc = TestRenderer.create(React.createElement(entryCancel.component, { sessionId: "s-fresh" })); });
@@ -462,14 +462,17 @@ await check("first-turn session mute confirms cache-break warning and sends omit
   await flush();
   await act(async () => { rc.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
   await flush();
-  assert.equal(hostCancel.confirms.length, 1);
-  assert.match(hostCancel.confirms[0], /前缀缓存/);
+  const cancelModal = rc.root.findByProps({ role: "dialog" });
+  assert.match(textOf(cancelModal.findByProps({ className: "dshfs-confirmBody" })), /前缀缓存/);
+  await act(async () => { cancelModal.findByProps({ className: "dshfs-confirmBtn dshfs-confirmCancel" }).props.onClick(); });
+  await flush();
+  assert.equal(rc.root.findAllByProps({ className: "dshfs-confirmCard" }).length, 0);
   assert.equal(hostCancel.webAccessCalls.length, 0, "cancel sends no write");
   assert.equal(hostCancel.webAccessState.has("s-fresh"), false);
   await act(async () => { rc.unmount(); });
   hostCancel.dispose();
 
-  const hostOk = createHost({ active: "zh", hasStartedBySession: { "s-fresh": false, "s-started": true }, confirmResult: true });
+  const hostOk = createHost({ active: "zh", hasStartedBySession: { "s-fresh": false, "s-started": true } });
   const entryOk = hostOk.registrations.find((r) => r.meta.name === "conversation.input.right");
   let rFresh, rStarted;
   await act(async () => {
@@ -483,7 +486,10 @@ await check("first-turn session mute confirms cache-break warning and sends omit
   await flush();
   await act(async () => { rFresh.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
   await flush();
-  assert.equal(hostOk.confirms.length, 1);
+  const okModal = rFresh.root.findByProps({ role: "dialog" });
+  assert.equal(textOf(okModal.findByProps({ className: "dshfs-confirmTitle" })), "启用「禁搜 → 持久」");
+  await act(async () => { okModal.findByProps({ className: "dshfs-confirmBtn dshfs-confirmPrimary" }).props.onClick(); });
+  await flush();
   assert.deepEqual(hostOk.webAccessCalls[0], { sessionId: "s-fresh", mode: "session", omitTools: true });
   assert.match(rFresh.root.find((n) => n.props?.["data-access-state"] === "session").props.title, /已省略工具定义/);
 
@@ -500,7 +506,7 @@ await check("first-turn session mute confirms cache-break warning and sends omit
   await flush();
   await act(async () => { rFresh.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
   await flush();
-  assert.equal(hostOk.confirms.length, 1, "does not re-prompt when returning from turn override");
+  assert.equal(rFresh.root.findAllByProps({ className: "dshfs-confirmCard" }).length, 0, "does not re-prompt when returning from turn override");
   assert.deepEqual(hostOk.webAccessCalls[2], { sessionId: "s-fresh", mode: "session", omitTools: true });
 
   // Already-started session never pops up and passes omitTools: false.
@@ -510,7 +516,7 @@ await check("first-turn session mute confirms cache-break warning and sends omit
   await flush();
   await act(async () => { rStarted.root.findByProps({ "data-access-mode": "session" }).props.onClick(); });
   await flush();
-  assert.equal(hostOk.confirms.length, 1, "started session skips popup");
+  assert.equal(rStarted.root.findAllByProps({ className: "dshfs-confirmCard" }).length, 0, "started session skips popup");
   assert.deepEqual(hostOk.webAccessCalls[3], { sessionId: "s-started", mode: "session", omitTools: false });
 
   await act(async () => { rFresh.unmount(); rStarted.unmount(); });

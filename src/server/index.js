@@ -33,6 +33,7 @@ import {
 } from "../../lib/external_engines.js";
 import { INSTALLABLE_RESEARCH, discoverResearchProviders, installableResearch } from "../../lib/external_research.js";
 import { clampSubagents, clampTimeoutSec, listReports, readReportFile, deleteReportFile, revealReportFile, registerDeepResearchTool, resolveReportDir, runDeepResearch } from "../../lib/deep_research.js";
+import { registerDeepResearchPreset } from "../../lib/deep_research_preset.js";
 import { createResearchHost } from "../../lib/research_host.js";
 import { installStatus, isValidPackageName, startInstall, startRemove, resolvePnpm, pnpmInvocation } from "../../lib/external_install.js";
 import { autoInstallMigrations, isPackageInstalled, readMigrationManifest } from "../../lib/engine_migrations.js";
@@ -1371,6 +1372,7 @@ function apply(ctx, config) {
   // in the same profile, but they register a tool, not an engine.
   const researchState = { providers: [], failures: [] };
   let refreshDeepResearch = () => {};
+  let refreshDeepResearchPreset = () => {};
   const discoverResearchExtensions = async () => {
     const profileDir = activeProfileDir() ?? detectInstallMode()?.profileDir ?? null;
     if (profileDir === null) return;
@@ -1379,6 +1381,7 @@ function apply(ctx, config) {
       researchState.providers = providers;
       researchState.failures = failures;
       refreshDeepResearch();
+      refreshDeepResearchPreset();
       if (providers.length > 0) {
         logger?.info?.(`free-search: research extension(s) registered: ${providers.map((provider) => provider.id).join(", ")}`);
       }
@@ -4323,6 +4326,14 @@ function apply(ctx, config) {
     logger,
   });
   refreshDeepResearch = deepResearch.refresh;
+
+  const deepResearchPreset = registerDeepResearchPreset(ctx, {
+    getProviders: () => researchState.providers,
+    getConfig: current,
+    ns: FREE_SEARCH_NS,
+    logger,
+  });
+  refreshDeepResearchPreset = deepResearchPreset.refresh;
 
   // 垂直领域源直查：domain_search 工具 + 免 key 领域引擎注册表。
   registerDomainSearchTool(ctx, {

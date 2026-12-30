@@ -17,6 +17,7 @@ import {
   subscribeUiLocale,
 } from "./i18n.js";
 import { FreeSearchPanelIcon } from "./components.js";
+import { useConfirmDialog } from "./confirm_dialog.js";
 import { subscribeProviderChange, notifyProviderChange, subscribeWebAccessChange, notifyWebAccessChange } from "./state.js";
 
 function badgeLabel(engine) {
@@ -153,6 +154,7 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
   const [submenuTarget, setSubmenuTarget] = react.useState(null); // { id, kind: "mute"|"engine", engineId?, label? } | null
   const [subActiveIndex, setSubActiveIndex] = react.useState(0);
   const [submenuPos, setSubmenuPos] = react.useState(null);
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog();
 
   const triggerRef = react.useRef(null);
   const menuRef = react.useRef(null);
@@ -488,10 +490,18 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
           setOptions = { omitTools: true };
           optimisticOmit = true;
         } else if (fresh && fresh.hasStarted === false) {
-          const confirmed = typeof window !== "undefined" && typeof window.confirm === "function"
-            ? window.confirm(labels.muteSessionOmitConfirm)
-            : false;
-          if (!confirmed) return;
+          closeSubmenuNow();
+          setOpen(false);
+          setSaving(false);
+          const confirmed = await confirmDialog({
+            title: labels.muteSessionOmitTitle,
+            message: labels.muteSessionOmitConfirm,
+            confirmText: labels.muteSessionOmitOk,
+            cancelText: labels.confirmCancel,
+            tone: "primary",
+          });
+          if (!confirmed || !mountedRef.current) return;
+          setSaving(true);
           setOptions = { omitTools: true };
           optimisticOmit = true;
         } else {
@@ -942,6 +952,7 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
       submenuContent && typeof document !== "undefined" && typeof react_dom?.createPortal === "function"
         ? react_dom.createPortal(submenuContent, document.body)
         : submenuContent,
+      confirmDialogNode,
     ],
   });
 }

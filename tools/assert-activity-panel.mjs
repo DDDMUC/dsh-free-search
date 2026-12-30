@@ -433,9 +433,10 @@ check("clearing the history asks first", () => {
   const at = clientSrc.indexOf("const clearAll = async () =>");
   assert.ok(at > 0, "clearAll must exist");
   const block = clientSrc.slice(at, at + 700);
-  assert.match(block, /window\.confirm\(t\.clearConfirm\)/, "the clear must go through a confirm");
+  assert.match(block, /await confirmDialog\(\{/, "the clear must go through the custom confirm dialog");
+  assert.equal(/window\.confirm/.test(clientSrc), false, "no native window.confirm dialogs remain");
   // 确认必须在调用桥之前：放在 await 之后就成了「删完再问」。
-  const confirmAt = block.indexOf("window.confirm");
+  const confirmAt = block.indexOf("confirmDialog");
   const bridgeAt = block.indexOf("bridgeActivityClear");
   assert.ok(confirmAt > 0 && bridgeAt > confirmAt, "the confirm must come before the bridge call");
   // 两种语言都要有，否则另一种语言下弹窗是 undefined。

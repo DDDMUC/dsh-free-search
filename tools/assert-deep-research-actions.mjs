@@ -79,10 +79,15 @@ try {
     assert.match(block, /DR_POLL_ACTIVE_MS : DR_POLL_IDLE_MS/, "backs off polling when idle");
     assert.match(block, /isPageHidden\(\)/, "pauses polling while page is hidden");
     assert.match(block, /onPageVisible\(/, "refreshes when page becomes visible");
-    assert.match(block, /providerRef\.current/, "auto-selects default provider without stale closure");
+    assert.equal(block.includes("dsfs-dr-textarea"), false, "removes the topic textarea from the sidebar card");
+    assert.equal(block.includes("dsfs-dr-startBtn"), false, "removes the start research button from the sidebar card");
+    assert.match(block, /dsfs-dr-rounds/, "keeps the rounds control in the sidebar card");
     assert.match(block, /const checking = status === null;/, "distinguishes initial loading from not-installed");
     assert.match(block, /lastKnownDrStatus/, "caches last confirmed status across tab switches");
     assert.match(block, /t\.drChecking/, "shows checking pill while loading");
+    assert.match(client, /showResearch = false/, "hides the 3rd tab by default until installed");
+    assert.match(client, /tab === "research" && showResearch/, "guards the research tab view when uninstalled");
+    assert.match(client, /if \(!installed\) setTab\(\(cur\) => \(cur === "research" \? "activity" : cur\)\)/, "falls back to activity tab on uninstall");
   });
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });

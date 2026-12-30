@@ -1,11 +1,12 @@
 // Client module (activity); edit here and run `npm run build`.
-import { bridgeActivity, bridgeActivityPayload, bridgeActivityClear } from "./bridge.js";
+import { bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeDeepResearchStatus } from "./bridge.js";
 import { activityText, countText, subscribeUiLocale, getUiLocale } from "./i18n.js";
 import { getOpenInSidebarBrowser } from "./state.js";
 import { el, isPageHidden, onPageVisible, activityAgo, activityFailureLabel, activitySkipLabel, ActivitySwitchBar } from "./activity_shared.js";
 // Keep SessionPolicyView imported before DeepResearchView so Rollup emits them in that order.
 import { SessionPolicyView } from "./session_policy_view.js";
-import { DeepResearchView } from "./deep_research_view.js";
+import { DeepResearchView, getLastKnownDrStatus, setLastKnownDrStatus } from "./deep_research_view.js";
+import { useConfirmDialog } from "./confirm_dialog.js";
 
 function ActivityEngines({ record, t }) {
   const engines = record?.engines ?? [];
@@ -268,6 +269,31 @@ function ActivityBody(props) {
   // 词元视图默认只渲染前 ACT_TOKEN_FOLD 个估算词元；超出时显示折叠条和「展开全部」，
   // 不让长文本悄悄少掉一截。换一条记录就回到默认上限。
   const [tokenLimit, setTokenLimit] = react.useState(ACT_TOKEN_FOLD);
+  const [showResearch, setShowResearch] = react.useState(() => getLastKnownDrStatus()?.installed === true);
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog();
+
+  // Only show the 3rd "Deep research" tab when the extension is actually installed.
+  react.useEffect(() => {
+    let alive = true;
+    const probe = async () => {
+      try {
+        const res = await bridgeDeepResearchStatus();
+        if (!alive || !res?.ok || !res.value) return;
+        setLastKnownDrStatus(res.value);
+        const installed = res.value.installed === true;
+        setShowResearch(installed);
+        if (!installed) setTab((cur) => (cur === "research" ? "activity" : cur));
+      } catch {
+        // Keep last known visibility on transient errors or older hosts.
+      }
+    };
+    void probe();
+    const unsubVis = onPageVisible(() => { void probe(); });
+    return () => {
+      alive = false;
+      unsubVis();
+    };
+  }, []);
 
   // 只在面板可见且停在「动态」页时轮询；切到「本会话」、后台隐藏或卸载立即停。
   react.useEffect(() => {
@@ -338,7 +364,14 @@ function ActivityBody(props) {
   const clearAll = async () => {
     // 二次确认：这里是硬删除——条目从 history 里被过滤掉，随后整份文件被覆盖，
     // 没有回收站也没有 undo。一次最多抹掉这个会话的 500 条记录。
-    if (typeof window === "undefined" || !window.confirm(t.clearConfirm)) return;
+    const confirmed = await confirmDialog({
+      title: t.clearTitle,
+      message: t.clearConfirm,
+      confirmText: t.clear,
+      cancelText: t.cancel,
+      tone: "danger",
+    });
+    if (!confirmed) return;
     try {
       await bridgeActivityClear(sessionId);
       setSnapshot((prev) => (prev ? { ...prev, latest: null, history: [], current: [] } : prev));
@@ -357,6 +390,7 @@ function ActivityBody(props) {
     onSelectTab,
     t,
     onOpenSettings: props?.onOpenSettings,
+    showResearch,
   });
 
   if (tab === "session") {
@@ -366,7 +400,7 @@ function ActivityBody(props) {
     });
   }
 
-  if (tab === "research") {
+  if (tab === "research" && showResearch) {
     return el("div", {
       className: "dsfs-act",
       children: [switchBar(), el(DeepResearchView, { t }, "research")],
@@ -850,6 +884,7 @@ function ActivityBody(props) {
           }),
         ],
       }),
+      confirmDialogNode,
     ],
   });
 }

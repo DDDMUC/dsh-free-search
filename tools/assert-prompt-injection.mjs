@@ -215,7 +215,8 @@ check("the panel renders three segments with the same rules, and asks the server
 
 check("each segment has a title, a pager, one read-only page per language and its own pages", () => {
   assert.match(client, /title: t\.segState,/);
-  assert.match(client, /children: t\.segTools \}/);
+  assert.match(client, /children: \[t\.segTools, scopeBadge\("sys"\), scopeBadge\("tool"\)\]/);
+  assert.match(client, /renderScopeLegend\(\)/);
   assert.match(client, /title: t\.segConstraints,/);
   // The pager must agree with the server on how many built-in pages come first,
   // otherwise the settings page shows a language page as an editable user page.

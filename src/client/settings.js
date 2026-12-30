@@ -7,9 +7,11 @@ import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
 import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
 import { recentPositionEdits, ENGINES, engineLabel, engineShortName, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
 import { Dropdown, HintCard } from "./components.js";
+import { useConfirmDialog } from "./confirm_dialog.js";
 import { notifyProviderChange } from "./state.js";
 import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSearchBudgetMs, normalizeEngineTimeoutMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
 import { TURN_BUDGET_LIMITS, formatTurnBudgetDenial } from "../../lib/turn_budget_meta.js";
+import { DEEP_RESEARCH_DEFAULT_ROUNDS, buildDeepResearchPromptSection, clampDeepResearchSubagents } from "../../lib/deep_research_prompt.js";
 
 // 配置里超时仍以秒存储（deepResearchTimeoutSec，兼容旧设置），界面统一按分钟展示。
 const timeoutSecToMinutes = (value) => {
@@ -258,6 +260,7 @@ function FreeSearchCard(props) {
   const [promptToolsLang, setPromptToolsLang] = react.useState("");
   // 当前展开"详情"的工具 id（null = 全部收起）
   const [expandedTool, setExpandedTool] = react.useState(null);
+  const [drPromptOpen, setDrPromptOpen] = react.useState(false);
   // 运行时输出段的语言开关（只影响这一段的展示）。
   // 默认跟随「提示词语言」；用户点过中/EN 之后就自己说了算（runtimeLangPinned）。
   const runtimeLangPinned = react.useRef(false);
@@ -286,6 +289,7 @@ function FreeSearchCard(props) {
   const [upgrading, setUpgrading] = react.useState(false);
   const [updateInfo, setUpdateInfo] = react.useState(null);
   const [restoreRunning, setRestoreRunning] = react.useState(false);
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog();
   const [restoreMessage, setRestoreMessage] = react.useState("");
   const [cleanLocalOnRestore, setCleanLocalOnRestore] = react.useState(false);
   const [cleanKeysOnRestore, setCleanKeysOnRestore] = react.useState(false);
@@ -939,7 +943,14 @@ function FreeSearchCard(props) {
   // 二次确认：卸载会让这个引擎立刻从搜索链、语言池和工具 schema 里消失，
   // 撤销不回来——重装要走一次 pnpm add。
   const removeExtension = async (packageName, research = false) => {
-    if (typeof window === "undefined" || !window.confirm(research ? t.extRemoveConfirmResearch(packageName) : t.extRemoveConfirm(packageName))) return;
+    const confirmed = await confirmDialog({
+      title: t.extRemoveTitle,
+      message: research ? t.extRemoveConfirmResearch(packageName) : t.extRemoveConfirm(packageName),
+      confirmText: t.extRemoveBtn,
+      cancelText: t.dialogCancel,
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setInstallJobs((prev) => ({ ...prev, [packageName]: { stage: "resolution", imported: 0, message: "", verb: "remove" } }));
     try {
       const result = await bridgeExtensionsRemove(packageName);
@@ -1318,16 +1329,18 @@ function FreeSearchCard(props) {
   };
 
   const runRestoreProvider = async () => {
-    if (typeof window !== "undefined" && typeof window.confirm === "function") {
-      const confirmed = window.confirm(
-        t.restoreConfirm({
-          cleanLocal: cleanLocalOnRestore,
-          cleanKeys: cleanKeysOnRestore,
-          cleanReports: cleanReportsOnRestore,
-        })
-      );
-      if (!confirmed) return;
-    }
+    const confirmed = await confirmDialog({
+      title: t.restoreTitle,
+      message: t.restoreConfirm({
+        cleanLocal: cleanLocalOnRestore,
+        cleanKeys: cleanKeysOnRestore,
+        cleanReports: cleanReportsOnRestore,
+      }),
+      confirmText: t.restoreBtn,
+      cancelText: t.dialogCancel,
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setRestoreRunning(true);
     setRestoreMessage("");
     try {
@@ -1798,13 +1811,37 @@ function FreeSearchCard(props) {
   //   空结果占位  —— 固定文字，正文为空时的那句 + 包裹正文的边界标记
   const runtimeLine = (text, key) =>
     react_jsx_runtime.jsx("p", { className: "dshfs-runtimeLine", children: text }, key);
+  const scopeMeta = (kind) => (
+    kind === "sys" ? { cls: "dshfs-scopeSys", text: t.scopeSys, hint: t.scopeSysHint }
+      : kind === "tool" ? { cls: "dshfs-scopeTool", text: t.scopeTool, hint: t.scopeToolHint }
+        : kind === "switch" ? { cls: "dshfs-scopeSwitch", text: t.scopeSwitch, hint: t.scopeSwitchHint }
+          : { cls: "dshfs-scopeResult", text: t.scopeResult, hint: t.scopeResultHint }
+  );
+  const scopeBadge = (kind, withHint = false) => {
+    const meta = scopeMeta(kind);
+    const pill = react_jsx_runtime.jsx("span", {
+      className: "dshfs-scopeTag " + meta.cls,
+      title: meta.hint,
+      children: meta.text,
+    }, "scope-" + kind);
+    return withHint ? react_jsx_runtime.jsx(HintCard, { text: meta.hint, children: pill }, "scope-h-" + kind) : pill;
+  };
+  const renderScopeLegend = () =>
+    react_jsx_runtime.jsx("div", {
+      className: "dshfs-scopeLegend",
+      children: ["sys", "tool", "result", "switch"].map((kind) => scopeBadge(kind, true)),
+    }, "scopeLegend");
+  const runtimeBadgeOf = (label) => (label === t.runtimeSwitchNotice ? scopeBadge("switch") : scopeBadge("result"));
   const runtimeHead = (hint, label, extra) =>
     react_jsx_runtime.jsxs("div", {
       className: "dshfs-rowHead",
       children: [
-        react_jsx_runtime.jsx("div", {
-          className: "dshfs-label",
-          children: react_jsx_runtime.jsx(HintCard, { text: hint, children: label }),
+        react_jsx_runtime.jsxs("div", {
+          className: "dshfs-label dshfs-labelRow",
+          children: [
+            react_jsx_runtime.jsx(HintCard, { text: hint, children: label }),
+            runtimeBadgeOf(label),
+          ],
         }, "label"),
         extra ?? null,
       ],
@@ -1890,7 +1927,10 @@ function FreeSearchCard(props) {
         react_jsx_runtime.jsxs("div", {
           className: "dshfs-rowHead",
           children: [
-            react_jsx_runtime.jsx("div", { className: "dshfs-label", children: t.segTools }),
+            react_jsx_runtime.jsxs("div", {
+              className: "dshfs-label dshfs-labelRow",
+              children: [t.segTools, scopeBadge("sys"), scopeBadge("tool")],
+            }),
             react_jsx_runtime.jsxs("div", {
               className: "dshfs-pager",
               children: [
@@ -1984,6 +2024,52 @@ function FreeSearchCard(props) {
     }, "switchNotice");
   };
 
+  const renderDeepResearchPresetSegment = () => {
+    const promptText = buildDeepResearchPromptSection({
+      lang: runtimeLang,
+      rounds: DEEP_RESEARCH_DEFAULT_ROUNDS,
+      subagents: clampDeepResearchSubagents(deepResearchSubagents),
+    });
+    return react_jsx_runtime.jsxs("div", {
+      className: "dshfs-segment",
+      children: [
+        react_jsx_runtime.jsxs("div", {
+          className: "dshfs-rowHead dshfs-foldHead",
+          onClick: () => setDrPromptOpen((open) => !open),
+          children: [
+            react_jsx_runtime.jsxs("div", {
+              className: "dshfs-label dshfs-labelRow",
+              children: [
+                react_jsx_runtime.jsx(HintCard, { text: t.runtimeDeepResearchPresetHint, children: t.runtimeDeepResearchPreset }),
+                scopeBadge("sys"),
+              ],
+            }, "label"),
+            react_jsx_runtime.jsxs("div", {
+              className: "dshfs-foldActions",
+              onClick: (event) => event.stopPropagation(),
+              children: [
+                drPromptOpen ? runtimeLangButtons() : null,
+                react_jsx_runtime.jsxs("button", {
+                  type: "button",
+                  className: "dshfs-toolToggle" + (drPromptOpen ? " is-open" : ""),
+                  "aria-expanded": drPromptOpen,
+                  onClick: () => setDrPromptOpen((open) => !open),
+                  children: [
+                    drPromptOpen ? t.runtimeCollapse : t.runtimeExpand,
+                    react_jsx_runtime.jsx("span", { className: "dshfs-toolChevron", "aria-hidden": true, children: "▾" }, "ch"),
+                  ],
+                }, "toggle"),
+              ],
+            }, "actions"),
+          ],
+        }, "head"),
+        drPromptOpen
+          ? react_jsx_runtime.jsx("pre", { className: "dshfs-runtimeLine dshfs-drPromptPre", children: promptText }, "body")
+          : null,
+      ],
+    }, "deepResearchPresetPrompt");
+  };
+
   const renderPromptSegment = (segment) => {
     const total = PROMPT_PAGE_COUNT + segment.pages.length;
     const kind = segment.index < PROMPT_PAGE_COUNT ? "builtin-" + PROMPT_PAGE_LANGS[segment.index] : "user";
@@ -1997,9 +2083,12 @@ function FreeSearchCard(props) {
         react_jsx_runtime.jsxs("div", {
           className: "dshfs-rowHead",
           children: [
-            react_jsx_runtime.jsx("div", {
-              className: "dshfs-label",
-              children: react_jsx_runtime.jsx(HintCard, { text: t.promptHint, children: segment.title }),
+            react_jsx_runtime.jsxs("div", {
+              className: "dshfs-label dshfs-labelRow",
+              children: [
+                react_jsx_runtime.jsx(HintCard, { text: t.promptHint, children: segment.title }),
+                scopeBadge("sys"),
+              ],
             }),
             react_jsx_runtime.jsxs("div", {
               className: "dshfs-pager",
@@ -4305,6 +4394,7 @@ react_jsx_runtime.jsxs("div", {
                 id: "dshfs-anchor-prompt",
                 "data-dsh-section": "prompt",
                 children: [
+                  renderScopeLegend(),
                   renderPromptSegment(promptSegments[0]),
                   renderToolsSegment(),
                   renderPromptSegment(promptSegments[1]),
@@ -4316,6 +4406,7 @@ react_jsx_runtime.jsxs("div", {
                   renderWebAccessDeniedSegment(),
                   renderTurnBudgetDeniedSegment(),
                   renderSwitchNoticeSegment(),
+                  researchInstalled.length > 0 ? renderDeepResearchPresetSegment() : null,
                 ],
               }),
               }),
@@ -4859,6 +4950,7 @@ react_jsx_runtime.jsxs("div", {
           document.body,
         )
       : null,
+    confirmDialogNode,
     ],
   });
 }

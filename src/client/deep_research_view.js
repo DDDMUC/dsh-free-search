@@ -1,37 +1,33 @@
 // Right-sidebar "Deep research" tab.
-import { bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeDeepResearchDelete, bridgeDeepResearchReveal } from "./bridge.js";
+import { bridgeDeepResearchStatus, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeDeepResearchDelete, bridgeDeepResearchReveal } from "./bridge.js";
 import { countText } from "./i18n.js";
 import { el, isPageHidden, onPageVisible, activityAgo } from "./activity_shared.js";
+import { useConfirmDialog } from "./confirm_dialog.js";
 
 const DR_POLL_ACTIVE_MS = 2000;
 const DR_POLL_IDLE_MS = 12000;
 // 记住最近一次已确认状态，切回标签页时不再先闪回「未安装」再跳回「已就绪」。
 let lastKnownDrStatus = null;
+const getLastKnownDrStatus = () => lastKnownDrStatus;
+const setLastKnownDrStatus = (value) => {
+  if (value && typeof value === "object") lastKnownDrStatus = value;
+};
 
-// 右栏「深度研究」页：状态提示、发起研究、查看实时阶段与历史报告。
+// 右栏「深度研究」页：状态提示、研究轮数、查看实时阶段与历史报告。
 function DeepResearchView({ t }) {
   const [status, setStatus] = react.useState(() => lastKnownDrStatus);
-  const [query, setQuery] = react.useState("");
   const [rounds, setRounds] = react.useState("2");
-  const [provider, setProvider] = react.useState(() => {
-    const first = Array.isArray(lastKnownDrStatus?.providers) ? lastKnownDrStatus.providers[0] : null;
-    return first?.id ? String(first.id) : "";
-  });
-  const [submitting, setSubmitting] = react.useState(false);
-  const [error, setError] = react.useState("");
   const [openReport, setOpenReport] = react.useState(null); // { name, loading, error, body, meta }
   const [menuName, setMenuName] = react.useState("");
   const [reportActionError, setReportActionError] = react.useState("");
   const [busyReport, setBusyReport] = react.useState("");
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog();
 
   const aliveRef = react.useRef(true);
-  const providerRef = react.useRef(provider);
   const mutationSeqRef = react.useRef(0);
   const runningRef = react.useRef(
     Array.isArray(lastKnownDrStatus?.jobs) && lastKnownDrStatus.jobs.some((j) => j.status === "running"),
   );
-
-  providerRef.current = provider;
 
   const applyStatus = react.useCallback((value) => {
     if (!value) return;
@@ -39,11 +35,6 @@ function DeepResearchView({ t }) {
     const nextJobs = Array.isArray(value.jobs) ? value.jobs : [];
     runningRef.current = nextJobs.some((j) => j.status === "running");
     setStatus(value);
-    if (!providerRef.current && Array.isArray(value.providers) && value.providers.length > 0) {
-      const firstId = String(value.providers[0].id);
-      providerRef.current = firstId;
-      setProvider(firstId);
-    }
   }, []);
 
   react.useEffect(() => {
@@ -120,36 +111,9 @@ function DeepResearchView({ t }) {
   }, [applyStatus]);
 
   const installed = status?.installed === true;
-  const providers = Array.isArray(status?.providers) ? status.providers : [];
   const jobs = Array.isArray(status?.jobs) ? status.jobs : [];
   const reports = Array.isArray(status?.reports) ? status.reports : [];
   const runningCount = jobs.filter((j) => j.status === "running").length;
-
-  const onStart = async () => {
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setError(t.drEmptyQuery);
-      return;
-    }
-    setError("");
-    setSubmitting(true);
-    try {
-      const rNum = Math.min(10, Math.max(1, Math.round(Number(rounds) || 2)));
-      const res = await bridgeDeepResearchStart(trimmed, rNum, provider || providers[0]?.id || "");
-      if (!res?.ok) {
-        setError(res?.message || t.drStartError);
-      } else {
-        mutationSeqRef.current += 1;
-        runningRef.current = true;
-        setQuery("");
-        await refreshStatus();
-      }
-    } catch (err) {
-      setError(String(err?.message ?? t.drStartError));
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const onCancel = async (jobId) => {
     try {
@@ -195,9 +159,14 @@ function DeepResearchView({ t }) {
     setMenuName("");
     setReportActionError("");
     const promptText = String(t.drDeleteConfirm ?? "Delete report?").replace("{q}", String(label || name));
-    if (typeof window !== "undefined" && typeof window.confirm === "function" && !window.confirm(promptText)) {
-      return;
-    }
+    const confirmed = await confirmDialog({
+      title: t.drDeleteTitle,
+      message: promptText,
+      confirmText: t.drDeleteBtn,
+      cancelText: t.cancel,
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setBusyReport(name);
     try {
       const res = await bridgeDeepResearchDelete(name);
@@ -333,42 +302,24 @@ function DeepResearchView({ t }) {
                 children: el("span", { className: "dsfs-sp-hint", children: t.drCheckingHint }),
               }, "checking")
             : installed
-            ? [
-                el("textarea", {
-                  className: "dsfs-dr-textarea",
-                  value: query,
-                  placeholder: t.drPlaceholder,
-                  disabled: submitting,
-                  onChange: (e) => { setQuery(e.target.value); if (error) setError(""); },
-                }, "q"),
-                el("div", {
-                  className: "dsfs-dr-controls",
-                  children: [
-                    el("label", {
-                      className: "dsfs-dr-rounds",
-                      children: [
-                        el("span", { children: t.drRounds }),
-                        el("input", {
-                          type: "number",
-                          min: 1,
-                          max: 10,
-                          value: rounds,
-                          disabled: submitting,
-                          onChange: (e) => setRounds(e.target.value),
-                        }),
-                      ],
-                    }),
-                    el("button", {
-                      type: "button",
-                      className: "dsfs-dr-startBtn",
-                      disabled: submitting || query.trim() === "",
-                      onClick: () => { void onStart(); },
-                      children: submitting ? t.drStarting : t.drStart,
-                    }),
-                  ],
-                }, "ctrl"),
-                error ? el("p", { className: "dsfs-act-errorText", children: error }, "err") : null,
-              ]
+            ? el("div", {
+                className: "dsfs-dr-controls",
+                children: [
+                  el("label", {
+                    className: "dsfs-dr-rounds",
+                    children: [
+                      el("span", { children: t.drRounds }),
+                      el("input", {
+                        type: "number",
+                        min: 1,
+                        max: 10,
+                        value: rounds,
+                        onChange: (e) => setRounds(e.target.value),
+                      }),
+                    ],
+                  }),
+                ],
+              }, "ctrl")
             : [
                 el("div", {
                   className: "dsfs-dr-installBox",
@@ -538,8 +489,9 @@ function DeepResearchView({ t }) {
             ],
           })
         : null,
+      confirmDialogNode,
     ],
   });
 }
 
-export { DeepResearchView };
+export { DeepResearchView, getLastKnownDrStatus, setLastKnownDrStatus };

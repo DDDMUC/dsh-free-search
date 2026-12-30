@@ -473,10 +473,11 @@ await check("one extension row toggles between Install and Remove", async () => 
 await check("removing asks for confirmation first", async () => {
   assert.match(
     client,
-    /window\.confirm\(research \? t\.extRemoveConfirmResearch\(packageName\) : t\.extRemoveConfirm\(packageName\)\)/,
+    /message:\s*research \? t\.extRemoveConfirmResearch\(packageName\) : t\.extRemoveConfirm\(packageName\)/,
     "a destructive action needs a confirm step",
   );
-  assert.match(client, /if \(typeof window === "undefined" \|\| !window\.confirm/, "no window means no removal");
+  assert.match(client, /if \(!confirmed\) return;/, "canceling aborts removal");
+  assert.equal(/window\.confirm/.test(client), false, "no native window.confirm remains");
   assert.match(client, /removeExtension\(entry\.packageName, entry\.kind === "research"\)/, "research rows use the research wording");
 });
 
