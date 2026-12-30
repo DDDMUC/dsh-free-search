@@ -131,6 +131,16 @@ try {
     assert.deepEqual(urls(result), ["https://example.com/b"]);
     assert.equal(result.accessMode, "anonymous", "the keyless tier is recorded as anonymous");
     assert.equal(new URL(EXA_MCP_URL).hostname, "mcp.exa.ai");
+    assert.equal(new URL(EXA_MCP_URL).searchParams.get("dynamicHighlights"), "true");
+  });
+
+  const exaRateLimitBody = 'event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"You\'ve hit Exa\'s free MCP rate limit. Sign in to a free Exa account for dedicated rate limits."}]}}\n';
+  stub({ key: reply(200, exaRestBody), keyless: reply(200, exaRateLimitBody) });
+  result = await only("exa", { exaApiKey: "exa-test", keylessFirst: true }).search(request);
+  check("exa: HTTP 200 rate-limit text from keyless MCP switches to the REST key", () => {
+    assert.deepEqual(calls, ["keyless mcp.exa.ai", "key api.exa.ai"]);
+    assert.deepEqual(urls(result), ["https://example.com/c"]);
+    assert.equal(result.accessMode, "authenticated");
   });
 
   stub({ key: reply(200, exaRestBody), keyless: reply(429, "") });
