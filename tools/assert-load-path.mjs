@@ -21,9 +21,9 @@ check("设置页只读一次配置，卡片复用同一个 promise", () => {
   assert.match(client, /let sharedDescribePromise = null;/);
   assert.match(client, /const readSettingsOnce = \(\) => \(sharedDescribePromise \?\?= bridgeDescribe\(\)\)/);
   // 卡片首帧走共享，而不是自己再发一条
-  const card = client.slice(client.indexOf("react.useEffect(() => {\n        // 首帧复用"), client.indexOf("const select = (value) =>"));
+  const card = client.slice(client.indexOf("const init = async () => {"), client.indexOf("const select = (value) =>"));
   assert.match(card, /readSettingsOnce\(\)/, "the card must reuse the shared read");
-  assert.match(card, /load\(result\)/, "the card must feed the shared result into load");
+  assert.match(card, /load\(settingsResult\)/, "the card must feed the shared result into load");
   // apply() 里也走共享
   assert.match(client, /const initialSettings = readSettingsOnce\(\);/);
 });

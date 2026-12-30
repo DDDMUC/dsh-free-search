@@ -549,6 +549,10 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
     },
     // 设置页「扩展」区：装了哪些、还能装哪些。
     async extensions() {
+      // Wait for startup discovery before reading installed extension state (#261).
+      if (typeof extensions.ready === "function") {
+        try { await extensions.ready(); } catch {}
+      }
       const installed = extensions.installed ? extensions.installed() : [];
       const failures = extensions.failures ? extensions.failures() : [];
       const researchInstalled = extensions.researchInstalled ? extensions.researchInstalled() : [];

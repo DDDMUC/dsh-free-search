@@ -32,7 +32,7 @@ import {
   LEGACY_EXTERNAL_KEY_FIELDS,
 } from "../../lib/external_engines.js";
 import { INSTALLABLE_RESEARCH, discoverResearchProviders, installableResearch } from "../../lib/external_research.js";
-import { clampSubagents, clampTimeoutSec, listReports, readReportFile, deleteReportFile, revealReportFile, registerDeepResearchTool, resolveReportDir, runDeepResearch } from "../../lib/deep_research.js";
+import { clampSubagents, clampTimeoutSec, listReports, readReportFile, deleteReportFile, revealReportFile, resolveReportDir, runDeepResearch } from "../../lib/deep_research.js";
 import { registerDeepResearchPreset } from "../../lib/deep_research_preset.js";
 import { createResearchHost } from "../../lib/research_host.js";
 import { installStatus, isValidPackageName, startInstall, startRemove, resolvePnpm, pnpmInvocation } from "../../lib/external_install.js";
@@ -1365,13 +1365,12 @@ function apply(ctx, config) {
       logger?.warn?.(`free-search: external engine discovery failed — ${String(error?.message ?? error)}`);
     }
   };
-  void discover();
+  const initialDiscover = discover();
   if (typeof ctx.effect === "function") ctx.effect(() => () => setExternalEngines([]));
 
   // Optional research extensions are discovered separately: they are packages
   // in the same profile, but they register a tool, not an engine.
   const researchState = { providers: [], failures: [] };
-  let refreshDeepResearch = () => {};
   let refreshDeepResearchPreset = () => {};
   const discoverResearchExtensions = async () => {
     const profileDir = activeProfileDir() ?? detectInstallMode()?.profileDir ?? null;
@@ -1380,7 +1379,6 @@ function apply(ctx, config) {
       const { providers, failures } = await discoverResearchProviders({ profileDir, logger });
       researchState.providers = providers;
       researchState.failures = failures;
-      refreshDeepResearch();
       refreshDeepResearchPreset();
       if (providers.length > 0) {
         logger?.info?.(`free-search: research extension(s) registered: ${providers.map((provider) => provider.id).join(", ")}`);
@@ -1389,7 +1387,7 @@ function apply(ctx, config) {
       logger?.warn?.(`free-search: research extension discovery failed — ${String(error?.message ?? error)}`);
     }
   };
-  void discoverResearchExtensions();
+  const initialResearchDiscover = discoverResearchExtensions();
 
   const provider = {
     id: "ddg",
@@ -2309,6 +2307,8 @@ function apply(ctx, config) {
           installState: () => installState,
           researchInstalled: () => researchState.providers,
           researchFailures: () => researchState.failures,
+          // Wait for startup discovery so a cold-start settings request never observes an empty list (#261).
+          ready: () => Promise.all([initialDiscover, initialResearchDiscover]),
           // 装进「这一份插件所在的那个 profile」——多 profile 时别的都不算数。
           profileDir: () => activeProfileDir() ?? detectInstallMode()?.profileDir ?? null,
           isLink: () => detectInstallMode()?.isLink === true,
@@ -4313,20 +4313,10 @@ function apply(ctx, config) {
   // escalationEngines：质量升级池配置 getter（volatile 配置运行期可变，逐次解析）。
   registerResearchTool(ctx, { provider, resolveApiKey, wrapUntrustedBlock, escalationEngines: () => current().escalationEngines, getConfig: current, allowedCidrs: () => current().allowFakeIpCidrs ?? [], ns: FREE_SEARCH_NS, isToolDisabled: (id) => !toolEnabled(id), registerTool: toolbox.register });
 
-  // Optional deep research: the tool only exists while a research extension is
-  // installed. The extension owns the method and the loop; this shell owns the
-  // host session, report file and the bounded tool output.
-  const deepResearch = registerDeepResearchTool(ctx, {
-    hostCtx: ctx,
-    getProviders: () => researchState.providers,
-    getConfig: current,
-    ns: FREE_SEARCH_NS,
-    isToolDisabled: (id) => !toolEnabled(id),
-    wrapUntrustedBlock,
-    logger,
-  });
-  refreshDeepResearch = deepResearch.refresh;
-
+  // Optional deep research: keep `lib/deep_research.js` intact for future use,
+  // but do not register the `deep_research` tool for now so research runs
+  // visibly inside the `deep-research` preset instead of outsourcing to a
+  // hidden background session.
   const deepResearchPreset = registerDeepResearchPreset(ctx, {
     getProviders: () => researchState.providers,
     getConfig: current,

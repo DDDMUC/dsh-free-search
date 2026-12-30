@@ -4,7 +4,7 @@ import { PLUGIN_VERSION } from "./copy.js";
 const I18N = {
   zh: {
     unsaved: "未保存",
-    searchEngine: "搜索引擎",
+    searchEngine: "默认搜索模式",
     visit: "访问官网 →",
     getKey: "获取 API Key →",
     engineHint: "Multi Search 会按查询语言并发对应语言池的全部已启用引擎并合并去重（中文/英文池可在下方编辑，每池最低 2 个引擎）；Auto 根据查询语言及时间过滤自动优选单个引擎。Bing 是稳定的免费引擎。API KEY 引擎需在下方填写凭据。",
@@ -550,7 +550,7 @@ const I18N = {
   },
   en: {
     unsaved: "unsaved",
-    searchEngine: "Search engine",
+    searchEngine: "Default search mode",
     visit: "Visit website →",
     getKey: "Get API Key →",
     engineHint: "Multi Search queries every enabled engine of the query's language pool concurrently and merges/deduplicates results (zh/en pools editable below, minimum 2 engines each). Auto smartly routes a single engine by query language and time filter. API KEY engines need credentials below.",
@@ -1095,7 +1095,7 @@ const I18N = {
   },
   ru: {
     unsaved: "не сохранено",
-    searchEngine: "Поисковый движок",
+    searchEngine: "Режим поиска по умолчанию",
     visit: "Перейти на сайт →",
     getKey: "Получить API Key →",
     engineHint: "Multi Search опрашивает каждый включённый движок языкового пула запроса параллельно и объединяет/дедуплицирует результаты (пулы zh/en редактируются ниже, минимум по 2 движка в каждом). Auto умно направляет запрос одному движку по языку запроса и временному фильтру. Движкам API KEY нужны учётные данные ниже.",

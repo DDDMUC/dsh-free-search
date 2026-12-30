@@ -225,7 +225,7 @@ export function renderImageSearchSection({
                     ? react_jsx_runtime.jsx("button", {
                         type: "button",
                         className: "dshfs-imageJumpBtn",
-                        onClick: onOpenRouting,
+                        onClick: () => onOpenRouting("deepseek-tools"),
                         children: t.imageGoRouting,
                       })
                     : null,
@@ -249,7 +249,7 @@ export function renderImageSearchSection({
                     ? react_jsx_runtime.jsx("button", {
                         type: "button",
                         className: "dshfs-imageJumpBtn",
-                        onClick: onOpenRouting,
+                        onClick: () => onOpenRouting("serpapi"),
                         children: t.imageGoRouting,
                       })
                     : null,

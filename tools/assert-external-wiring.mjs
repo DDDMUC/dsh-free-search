@@ -174,7 +174,7 @@ await check("discovery runs at apply time and registers a runner per engine", as
   const applyBlock = index.slice(index.indexOf("function apply(ctx, config)"));
   assert.match(applyBlock, /discoverExternalEngines\(\{ profileDir, builtinIds: ALL_ENGINES \}\)/);
   assert.match(applyBlock, /engineRunners\[engine\.id\] = async \(\{ query, maxResults, timeRange, signal \}\) =>/);
-  assert.match(applyBlock, /void discover\(\);/, "discovery must not block apply");
+  assert.match(applyBlock, /(?:void|const initialDiscover =) discover\(\);/, "discovery must not block apply");
   // Registering after keylessFirst wrapping is intentional: external engines have
   // no keyless tier, so they must not be re-wrapped.
   const keylessAt = applyBlock.indexOf("withKeylessFirst(id, () => keyFirstRunner(args), args?.signal)");

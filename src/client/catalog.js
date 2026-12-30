@@ -234,19 +234,29 @@ const FALLBACK_CHAIN_IDS = DEFAULT_FALLBACK_ORDER.slice();
 // 外部引擎默认开：装一个扩展引擎的意图就是用它，默认关着还得再找开关
 // 打开一次。已保存的配置里没有新装的扩展引擎时也补进去，否则「装完即用」
 // 就断在这一步。
-const normalizeChainEnabled = (value) => {
+// #261: when the extension roster is not ready yet (e.g. cold-start failure),
+// callers can pass `{ preserveUnknown: true }` so plausible saved extension IDs
+// are kept instead of silently stripped out of routing lists.
+const isKnownEngineOrPending = (id, preserveUnknown) =>
+  ENGINE_IDS.includes(id) || isExternalEngine(id) || (preserveUnknown === true && isPlausibleEngineId(id));
+
+const normalizeChainEnabled = (value, options = {}) => {
+  const preserveUnknown = options?.preserveUnknown === true;
   if (!Array.isArray(value) || value.length === 0) {
     return [...DEFAULT_CHAIN_ENABLED, ...externalEngines.map((engine) => engine.id)];
   }
-  const unique = [...new Set(value.filter((id) => ENGINE_IDS.includes(id) || isExternalEngine(id)))];
+  const unique = [...new Set(value.filter((id) => isKnownEngineOrPending(id, preserveUnknown)))];
   for (const engine of externalEngines) {
     if (!unique.includes(engine.id)) unique.push(engine.id);
   }
   return unique;
 };
 
-const normalizeFallbackOrder = (value) => {
-  const configured = Array.isArray(value) ? value.filter((id) => ENGINE_IDS.includes(id) || externalEngines.some((engine) => engine.id === id)) : [];
+const normalizeFallbackOrder = (value, options = {}) => {
+  const preserveUnknown = options?.preserveUnknown === true;
+  const configured = Array.isArray(value)
+    ? value.filter((id) => isKnownEngineOrPending(id, preserveUnknown))
+    : [];
   const unique = [...new Set(configured)];
   // 清单固定全量：已保存的只是顺序，没排到的引擎补在后面。
   const catalog = fallbackCatalog();
@@ -258,8 +268,9 @@ const normalizeFallbackOrder = (value) => {
 // 这些字段都是字符串 / 数字 / 布尔 / 字符串数组。
 const sameSettingValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 // 语言分池默认值来自 lib/engine_meta.js（与设置页保存前服务端、提示词预览同源）。
-const normalizePoolIds = (value, fallback) => {
-  const configured = [...new Set((Array.isArray(value) ? value : []).filter((id) => ENGINE_IDS.includes(id) || externalEngines.some((engine) => engine.id === id)))];
+const normalizePoolIds = (value, fallback, options = {}) => {
+  const preserveUnknown = options?.preserveUnknown === true;
+  const configured = [...new Set((Array.isArray(value) ? value : []).filter((id) => isKnownEngineOrPending(id, preserveUnknown)))];
   return configured.length > 0 ? configured : fallback.slice();
 };
 const FAILURE_CLASSES = [

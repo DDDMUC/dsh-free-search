@@ -79,6 +79,7 @@ function FreeSearchCard(props) {
   const footerRef = react.useRef(null);
   // 程序化跳转（如从概览跳到 Key 自动切换开关）在切完 Tab 后执行一次滚动+聚焦。
   const pendingJumpRef = react.useRef(null);
+  const extensionsReadyRef = react.useRef(false);
   const [state, setState] = react.useState({ status: "loading" });
   const [provider, setProvider] = react.useState("bing");
   const [sidebarEntry, setSidebarEntry] = react.useState(true);
@@ -119,6 +120,8 @@ function FreeSearchCard(props) {
   const [fallbackAdd, setFallbackAdd] = react.useState("");
   const [dragIndex, setDragIndex] = react.useState(null);
   const [expandedEngine, setExpandedEngine] = react.useState("");
+  const [highlightedEngine, setHighlightedEngine] = react.useState("");
+  const highlightTimerRef = react.useRef(null);
   const [poolDrag, setPoolDrag] = react.useState(null);
   // #192: filters for the reorderable lists, one per list so a filter left on
   // in one list does not hide rows in another.
@@ -468,6 +471,11 @@ function FreeSearchCard(props) {
           placeholder: "API key",
           hint: t.deepseekToolsKeyHint,
         }),
+        engineSettingField("deepseekFetchKey", t.deepseekFetchKeyLabel, deepseekFetchKey, setDeepseekFetchKey, {
+          type: "password",
+          placeholder: "API key",
+          hint: t.deepseekFetchKeyHint,
+        }),
         engineSettingField("deepseekToolsUrl", t.deepseekToolsUrlLabel, deepseekToolsUrl, setDeepseekToolsUrl, {
           placeholder: "https://api.deepseek.com/v1/tools/search",
           hint: t.deepseekToolsUrlHint,
@@ -476,26 +484,26 @@ function FreeSearchCard(props) {
           placeholder: "https://api.deepseek.com/v1/tools",
           hint: t.deepseekFetchUrlHint,
         }),
-        engineSettingField("deepseekFetchKey", t.deepseekFetchKeyLabel, deepseekFetchKey, setDeepseekFetchKey, {
-          type: "password",
-          placeholder: "API key",
-          hint: t.deepseekFetchKeyHint,
-        }),
-        engineSettingField("snippetMaxChars", t.snippetMaxLabel, snippetMaxChars, setSnippetMaxChars, {
-          type: "number",
-          placeholder: "600",
-          hint: t.snippetMaxHint,
-        }),
-        engineSettingField("snippetBudgetChars", t.snippetBudgetLabel, snippetBudgetChars, setSnippetBudgetChars, {
-          type: "number",
-          placeholder: "0",
-          hint: t.snippetBudgetHint,
-        }),
-        engineSettingField("deepseekToolsMinScore", t.minScoreLabel, deepseekToolsMinScore, setDeepseekToolsMinScore, {
-          type: "number",
-          placeholder: "0",
-          hint: t.minScoreHint,
-        }),
+        react_jsx_runtime.jsxs("div", {
+          className: "dshfs-engineTriple",
+          children: [
+            engineSettingField("snippetMaxChars", t.snippetMaxLabel, snippetMaxChars, setSnippetMaxChars, {
+              type: "number",
+              placeholder: "600",
+              hint: t.snippetMaxHint,
+            }),
+            engineSettingField("snippetBudgetChars", t.snippetBudgetLabel, snippetBudgetChars, setSnippetBudgetChars, {
+              type: "number",
+              placeholder: "0",
+              hint: t.snippetBudgetHint,
+            }),
+            engineSettingField("deepseekToolsMinScore", t.minScoreLabel, deepseekToolsMinScore, setDeepseekToolsMinScore, {
+              type: "number",
+              placeholder: "0",
+              hint: t.minScoreHint,
+            }),
+          ],
+        }, "deepseek-nums"),
       ];
     } else if (id === "tavily") {
       fields = [
@@ -560,20 +568,21 @@ function FreeSearchCard(props) {
     return fields.length === 0
       ? null
       : react_jsx_runtime.jsx("div", {
-          className: "dshfs-engineSettings",
-          style: { flexBasis: "100%", display: "grid", gap: "8px", paddingTop: "8px" },
+          className: "dshfs-engineSettings" + (fields.length === 1 ? " dshfs-engineSettingsSingle" : ""),
           children: fields,
         });
   };
   // 没有高级设置的引擎也渲染占位按钮（不可见），保证每一行的列宽一致。
   const renderEngineSettingsButton = (id) => {
     const hasSettings = engineHasSettings(id);
+    const isOpen = expandedEngine === id && hasSettings;
     return react_jsx_runtime.jsx("button", {
       type: "button",
-      className: "dshfs-btn dshfs-engineSettingsBtn",
+      className: "dshfs-btn dshfs-engineSettingsBtn" + (isOpen ? " is-open" : ""),
       disabled: !ready || saving || !hasSettings,
       style: hasSettings ? undefined : { visibility: "hidden" },
       "aria-hidden": hasSettings ? undefined : true,
+      "aria-expanded": hasSettings ? isOpen : undefined,
       tabIndex: hasSettings ? undefined : -1,
       onMouseDown: (e) => e.stopPropagation(),
       onDragStart: (e) => { e.preventDefault(); e.stopPropagation(); },
@@ -581,7 +590,7 @@ function FreeSearchCard(props) {
         if (!hasSettings) return;
         setExpandedEngine((prev) => (prev === id ? "" : id));
       },
-      children: expandedEngine === id && hasSettings ? t.engineSettings + " ▴" : t.engineSettings,
+      children: isOpen ? t.engineSettings + " ▴" : t.engineSettings,
     });
   };
   const load = react.useCallback(async (reuse) => {
@@ -648,11 +657,12 @@ function FreeSearchCard(props) {
             : configuredAllowed.length > 0
               ? configuredAllowed
               : DEFAULT_ALLOWED_ENGINES.filter((id) => allEngineIds.includes(id));
+          const listOpts = { preserveUnknown: !extensionsReadyRef.current };
           setAllowedEngines(initialAllowed);
-          setFallbackOrder(normalizeFallbackOrder(v.fallbackOrder));
-    setChainEnabled(normalizeChainEnabled(v.chainEnabled));
-          setZhPool(normalizePoolIds(v.zhPool, DEFAULT_ZH_POOL));
-          setEnPool(normalizePoolIds(v.enPool, DEFAULT_EN_POOL));
+          setFallbackOrder(normalizeFallbackOrder(v.fallbackOrder, listOpts));
+          setChainEnabled(normalizeChainEnabled(v.chainEnabled, listOpts));
+          setZhPool(normalizePoolIds(v.zhPool, DEFAULT_ZH_POOL, listOpts));
+          setEnPool(normalizePoolIds(v.enPool, DEFAULT_EN_POOL, listOpts));
           setPoolPolicy(normalizePoolPolicy(v.poolPolicy));
           setEngineRotation(v.engineRotation === true);
           setFallbackOn(normalizeFallbackOn(v.fallbackOn));
@@ -846,12 +856,13 @@ function FreeSearchCard(props) {
       const result = await bridgeExtensions();
       if (!result || !result.ok) {
         // 读不到 ≠ 没装。把原因留下来，别让空列表冒充事实。
+        extensionsReadyRef.current = false;
         setExtensions((prev) => ({
           ...prev,
           status: "failed",
           error: String((result && (result.message || result.error)) || "extensions unavailable"),
         }));
-        return;
+        return false;
       }
       const value = result.value ?? {};
       const installed = Array.isArray(value.installed) ? value.installed : [];
@@ -865,6 +876,7 @@ function FreeSearchCard(props) {
         requiresKey: Array.isArray(engine.requiresKey) ? engine.requiresKey : [],
         link: typeof engine.link === "string" ? engine.link : null,
       })));
+      extensionsReadyRef.current = true;
       setExtensions({
         status: "ready",
         error: "",
@@ -878,12 +890,15 @@ function FreeSearchCard(props) {
         keysConfigured: value.keysConfigured && typeof value.keysConfigured === "object" ? value.keysConfigured : {},
         credentialsAvailable: value.credentialsAvailable === true,
       });
+      return true;
     } catch (error) {
+      extensionsReadyRef.current = false;
       setExtensions((prev) => ({
         ...prev,
         status: "failed",
         error: String((error && error.message) || error),
       }));
+      return false;
     }
   }, []);
 
@@ -983,23 +998,23 @@ function FreeSearchCard(props) {
   };
 
   react.useEffect(() => {
-    // 首帧复用模块级的那次 describe：省掉一次全量请求（47 个插件条目 × schema 序列化）。
-    // 失败时才有必要自己再打一次。
+    // Wait for both describe and the extension roster before calling load() so
+    // cold-start mounting never filters installed extension engines out (#261).
     let active = true;
-    readSettingsOnce()
-      .then((result) => {
-        if (!active) return;
-        if (result && result.ok) load(result);
-        else load();
-      })
-      .catch(() => {
-        if (active) load();
-      });
-    void loadExtensions();
+    const init = async () => {
+      const [settingsResult] = await Promise.all([
+        readSettingsOnce().catch(() => null),
+        loadExtensions().catch(() => false),
+      ]);
+      if (!active) return;
+      if (settingsResult && settingsResult.ok) await load(settingsResult);
+      else await load();
+    };
+    void init();
     return () => {
       active = false;
     };
-  }, [load]);
+  }, [load, loadExtensions]);
 
   const select = (value) => {
     setProvider(value);
@@ -1062,13 +1077,14 @@ function FreeSearchCard(props) {
     // 白名单是唯一启用来源：关闭「只使用勾选的引擎」时也写出一份完整名单，
     // 让之后新增的引擎保持未启用，而不是回头依赖黑名单。
     ops.push({ op: "set", path: ["disabledEngines"], value: [] });
+    const listOpts = { preserveUnknown: extensions.status !== "ready" };
     ops.push({ op: "set", path: ["allowedEngines"], value: allowedEngines });
-    ops.push({ op: "set", path: ["fallbackOrder"], value: normalizeFallbackOrder(fallbackOrder) });
-    ops.push({ op: "set", path: ["chainEnabled"], value: normalizeChainEnabled(chainEnabled) });
+    ops.push({ op: "set", path: ["fallbackOrder"], value: normalizeFallbackOrder(fallbackOrder, listOpts) });
+    ops.push({ op: "set", path: ["chainEnabled"], value: normalizeChainEnabled(chainEnabled, listOpts) });
     ops.push({ op: "set", path: ["poolPolicy"], value: normalizePoolPolicy(poolPolicy) });
     ops.push({ op: "set", path: ["engineRotation"], value: engineRotation === true });
-    ops.push({ op: "set", path: ["zhPool"], value: normalizePoolIds(zhPool, DEFAULT_ZH_POOL) });
-    ops.push({ op: "set", path: ["enPool"], value: normalizePoolIds(enPool, DEFAULT_EN_POOL) });
+    ops.push({ op: "set", path: ["zhPool"], value: normalizePoolIds(zhPool, DEFAULT_ZH_POOL, listOpts) });
+    ops.push({ op: "set", path: ["enPool"], value: normalizePoolIds(enPool, DEFAULT_EN_POOL, listOpts) });
     ops.push({ op: "set", path: ["fallbackOn"], value: normalizeFallbackOn(fallbackOn) });
     ops.push({ op: "set", path: ["quotaKeyFailover"], value: quotaKeyFailover !== false });
     ops.push({ op: "set", path: ["blockedDomains"], value: parseBlockedDomains(blockedDomains).domains });
@@ -1640,13 +1656,31 @@ function FreeSearchCard(props) {
     const job = pendingJumpRef.current;
     if (!job || typeof document === "undefined") return;
     pendingJumpRef.current = null;
-    const target = document.getElementById(job.anchor);
+    const target = job.engineId
+      ? (bodyRef.current?.querySelector?.(`[data-dsh-engine-row="${job.engineId}"]`)
+        ?? document.querySelector?.(`[data-dsh-engine-row="${job.engineId}"]`))
+      : document.getElementById(job.anchor);
     if (target) scrollToSection(target, "", job.align || "start");
-    if (job.focusId) {
-      const focusTarget = document.getElementById(job.focusId);
-      if (focusTarget) focusTarget.focus({ preventScroll: true });
+    const focusTarget = job.focusId
+      ? document.getElementById(job.focusId)
+      : (job.engineId ? target?.querySelector?.('input[type="password"]:not(:disabled)') : null);
+    if (focusTarget && typeof focusTarget.focus === "function") {
+      try { focusTarget.focus({ preventScroll: true }); } catch { focusTarget.focus(); }
     }
-  }, [railActive, enginesSubTab]);
+    if (job.highlight && job.engineId) {
+      const targetId = job.engineId;
+      setHighlightedEngine(targetId);
+      if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = setTimeout(() => {
+        highlightTimerRef.current = null;
+        setHighlightedEngine((cur) => (cur === targetId ? "" : cur));
+      }, 2200);
+    }
+  }, [railActive, enginesSubTab, expandedEngine]);
+
+  react.useEffect(() => () => {
+    if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
+  }, []);
 
   const activeUiLocale = resolveUiLocale(uiLang, hostLanguage);
   const t = tt(activeUiLocale);
@@ -1684,6 +1718,16 @@ function FreeSearchCard(props) {
       const scroller = findScrollParent(bodyRef.current);
       if (scroller) scroller.scrollTop = 0;
     }
+  };
+  const openRoutingEngine = (engineId) => {
+    if (!engineId) {
+      selectTab("routing");
+      return;
+    }
+    setFilter("fallback", "");
+    if (ENGINE_SETTINGS_IDS.includes(engineId)) setExpandedEngine(engineId);
+    pendingJumpRef.current = { engineId, align: "center", highlight: true };
+    setRailActive("routing");
   };
   // #102：页 1/2/3 内置英/中/俄、页 4 起自定义；当前页即注入内容。
   // 每段三页内置：页 1 英文、页 2 中文、页 3 俄语；页 4 起是用户页。
@@ -2148,7 +2192,7 @@ function FreeSearchCard(props) {
    */
   const toggleChainEngine = (id) => {
     setChainEnabled((prev) => {
-      const next = new Set(normalizeChainEnabled(prev));
+      const next = new Set(normalizeChainEnabled(prev, { preserveUnknown: !extensionsReadyRef.current }));
       if (next.has(id)) {
         if (next.size <= 1) return prev;
         next.delete(id);
@@ -2163,7 +2207,7 @@ function FreeSearchCard(props) {
   };
   const moveFallbackEngineTo = (fromIndex, toIndex) => {
     setFallbackOrder((prev) => {
-      const next = normalizeFallbackOrder(prev);
+      const next = normalizeFallbackOrder(prev, { preserveUnknown: !extensionsReadyRef.current });
       if (fromIndex < 0 || toIndex < 0 || fromIndex >= next.length || toIndex >= next.length || fromIndex === toIndex) return next;
       const [moved] = next.splice(fromIndex, 1);
       next.splice(toIndex, 0, moved);
@@ -2826,7 +2870,7 @@ react_jsx_runtime.jsxs("div", {
                     setFailed(false);
                     setSaveError("");
                   },
-                  onOpenRouting: () => selectTab("routing"),
+                  onOpenRouting: openRoutingEngine,
                 }),
               }),
               react_jsx_runtime.jsx("div", {
@@ -2927,7 +2971,13 @@ react_jsx_runtime.jsxs("div", {
                         ? fallbackOrder.slice(0, index).filter((id) => chainEnabled.includes(id)).length + 1
                         : null;
                       return react_jsx_runtime.jsxs("div", {
-                        className: "dshfs-priorityRow" + (isDisabled ? " dshfs-priorityRowDisabled" : "") + (dragIndex === index ? " dshfs-priorityRowDragging" : ""),
+                        className:
+                          "dshfs-priorityRow" +
+                          (isDisabled ? " dshfs-priorityRowDisabled" : "") +
+                          (expandedEngine === engineId ? " dshfs-priorityRowExpanded" : "") +
+                          (dragIndex === index ? " dshfs-priorityRowDragging" : "") +
+                          (highlightedEngine === engineId ? " dshfs-priorityRowFlash" : ""),
+                        "data-dsh-engine-row": engineId,
                         style: { flexWrap: "wrap" },
                         draggable: ready && !saving && !locked,
                         onDragStart: (e) => {

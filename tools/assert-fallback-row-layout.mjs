@@ -33,7 +33,7 @@ check("the placeholder is inert", () => {
 });
 
 check("the button column has a fixed width", () => {
-  assert.match(client, /\.dshfs-engineSettingsBtn\{flex:none;width:56px\}/);
+  assert.match(client, /\.dshfs-engineSettingsBtn\{flex:none;width:80px;/);
 });
 
 check("the key input does not grow to fill the freed space", () => {

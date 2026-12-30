@@ -19,15 +19,15 @@ check("research discovery runs alongside engine discovery", () => {
   assert.match(index, /import \{(?=[^}]*\bINSTALLABLE_RESEARCH\b)(?=[^}]*\bdiscoverResearchProviders\b)(?=[^}]*\binstallableResearch\b)[^}]*\}/);
   assert.match(index, /const researchState = \{ providers: \[\], failures: \[\] \}/);
   assert.match(index, /discoverResearchProviders\(\{ profileDir, logger \}\)/);
-  assert.match(index, /void discoverResearchExtensions\(\);/);
-  assert.match(index, /refreshDeepResearch\(\);/);
+  assert.match(index, /(?:void|const initialResearchDiscover =) discoverResearchExtensions\(\);/);
+  assert.match(index, /refreshDeepResearchPreset\(\);/);
 });
 
-check("the deep research tool is registered and refreshed after discovery", () => {
-  assert.match(index, /import \{[^}]*\bregisterDeepResearchTool\b[^}]*\} from ["']\.\/deep_research\.js["']/);
-  assert.match(index, /registerDeepResearchTool\(ctx, \{/);
+check("the deep_research tool implementation stays kept while not registered in the server bundle", () => {
+  assert.equal(index.includes("registerDeepResearchTool("), false, "deep_research tool must not be registered right now");
+  assert.match(index, /registerDeepResearchPreset\(ctx, \{/);
   assert.match(index, /getProviders: \(\) => researchState\.providers/);
-  assert.match(index, /refreshDeepResearch = deepResearch\.refresh;/);
+  assert.match(index, /refreshDeepResearchPreset = deepResearchPreset\.refresh;/);
 });
 
 check("install/remove accept both engine and research packages", () => {
