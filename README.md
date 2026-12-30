@@ -32,7 +32,7 @@
 
 ### 主要特性
 
-- **核心内置 39 个引擎**：21 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、8 个 HTML SERP 引擎，含 360 搜索/百科/图片/新闻等）和 18 个需要 key 的引擎；由统一的 `ENGINE_REGISTRY` / `KEY_SLOTS` 驱动。
+- **核心内置 40 个引擎**：21 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、8 个 HTML SERP 引擎，含 360 搜索/百科/图片/新闻等）和 19 个需要 key 的引擎；由统一的 `ENGINE_REGISTRY` / `KEY_SLOTS` 驱动。
 - **11 个可选扩展引擎 + 1 个研究工具扩展**：8 个 keyed 搜索（`webz`、`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun`）、3 个模型内置搜索（`openai`、`gemini`、`claude`）与 `deepresearch` 深度研究工具按需安装，不默认打进核心。
 - **自动回退与冷却**：搜索失败会按失败类别（quota / auth / bot-wall / transient / invalid-response）分类，自动换下一个引擎并做进程内冷却；支持 `fallbackOn` 与单引擎尝试超时上限（`engineTimeoutMs`），防止单个卡住的源耗尽总预算。
 - **证据摘要与每轮硬停预算**：`web_search`、`advanced_search`、`multi_search` 会自动附带零额外请求的确定性 `Evidence:` 摘要（结果数 / 独立域名数 / 去重簇数 / 日期覆盖与范围 / 查询词覆盖率，并在存在多引擎来源标记时提示 `seenIn` 不等于独立交叉证实）。「抓取与性能」新增三个默认 `0`（不限制）的每轮硬停上限：`maxSearchesPerTurn`、`maxFetchesPerTurn`、`maxCharsPerTurn`；达到上限后 `tools/pre-execute` 拒绝本轮后续联网搜索与抓取调用（本地 `file_search` / `cache_search` 不受影响），`turn/end` 自动重置。
@@ -160,7 +160,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 
 ### Highlights
 
-- **39 built-in engines**: 21 keyless engines (DuckDuckGo HTML/Lite, Bing, SearXNG, Degoog, AnySearch, Exa, Tavily, Keenable, Firecrawl, Parallel, You.com, Antigravity CLI, 8 HTML SERP engines including 360 Search/Baike/Images/News, etc.) and 18 keyed engines, driven by a unified `ENGINE_REGISTRY` / `KEY_SLOTS`.
+- **40 built-in engines**: 21 keyless engines (DuckDuckGo HTML/Lite, Bing, SearXNG, Degoog, AnySearch, Exa, Tavily, Keenable, Firecrawl, Parallel, You.com, Antigravity CLI, 8 HTML SERP engines including 360 Search/Baike/Images/News, etc.) and 19 keyed engines, driven by a unified `ENGINE_REGISTRY` / `KEY_SLOTS`.
 - **11 optional extension engines + 1 research tool extension**: 8 keyed search engines (`webz`, `brave`, `outcrawl`, `tinyfish`, `jina`, `baidu`, `kimi`, `aliyun`), 3 model-built-in search engines (`openai`, `gemini`, `claude`), and `deepresearch`, installed only when needed.
 - **Automatic fallback and cooldown**: failures are classified (quota / auth / bot-wall / transient / invalid-response), fallback moves to the next engine and cools failing engines per process; configurable with `fallbackOn` and per-engine attempt timeout (`engineTimeoutMs`) so one hung source cannot exhaust the search budget.
 - **Evidence summary & per-turn hard-stop budget**: `web_search`, `advanced_search`, and `multi_search` attach a zero-request deterministic `Evidence:` summary line (results / unique domains / deduped clusters / date coverage & range / query coverage, plus a note that `seenIn` reflects multi-engine hits rather than independent corroboration). **Fetch & Perf** adds three per-turn hard-stop caps defaulting to `0` (unlimited): `maxSearchesPerTurn`, `maxFetchesPerTurn`, and `maxCharsPerTurn`; once hit, `tools/pre-execute` denies further online calls for that turn (local `file_search` / `cache_search` stay exempt) and counters reset on `turn/end`.

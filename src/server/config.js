@@ -704,6 +704,7 @@ const KEY_REF_MAP = {
   taplineApiKey: "TAPLINE_API_KEY",
   searchapiApiKey: "SEARCHAPI_API_KEY",
   serpapiApiKey: "SERPAPI_API_KEY",
+  aimlapiApiKey: "AIMLAPI_API_KEY",
   openalexApiKey: "OPENALEX_API_KEY",
   semanticScholarApiKey: "SEMANTIC_SCHOLAR_API_KEY",
   deepseekApiKey: "DEEPSEEK_API_KEY",

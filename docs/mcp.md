@@ -49,7 +49,7 @@ Server 不监听端口，协议消息走 stdout，诊断日志走 stderr。
 
 ## 引擎
 
-MCP 内置核心的 39 个引擎。`web_search` 默认只自动调用免 key 的 Bing / DuckDuckGo；`MCP_SEARCH_ENGINE` 或参数里显式点名时才会调用需要 key 或有额度限制的引擎。`anysearch` / `searxng` / `exa` / `tavily` / `keenable` / `firecrawl` / `parallel` / `you` 可显式选择，且有免 key 档；`degoog` 需要 `MCP_DEGOOG_INSTANCES`；`baidu-html` / `so360` / `so360-baike` / `so360-image` / `so360-news` / `sogou` / `wechat` / `toutiao` 是默认不进自动回退链的 HTML SERP 抓取引擎。
+MCP 内置核心的 40 个引擎。`web_search` 默认只自动调用免 key 的 Bing / DuckDuckGo；`MCP_SEARCH_ENGINE` 或参数里显式点名时才会调用需要 key 或有额度限制的引擎。`anysearch` / `searxng` / `exa` / `tavily` / `keenable` / `firecrawl` / `parallel` / `you` 可显式选择，且有免 key 档；`degoog` 需要 `MCP_DEGOOG_INSTANCES`；`baidu-html` / `so360` / `so360-baike` / `so360-image` / `so360-news` / `sogou` / `wechat` / `toutiao` 是默认不进自动回退链的 HTML SERP 抓取引擎。
 
 ### 加载扩展引擎包
 
@@ -125,7 +125,7 @@ MCP_EXTENSIONS_DIR=/path/to/node_modules npx -y -p dsh-free-search dsh-free-sear
 - `PERPLEXITY_API_KEY` / `MCP_PERPLEXITY_BASE_URL` / `MCP_PERPLEXITY_MODEL`
 - `SERPBASE_API_KEY`、`SERPER_API_KEY`、`SERPLY_API_KEY`
 - `DOUBAO_SEARCH_API_KEY`、`ZHIHU_API_KEY`
-- `SPECSTREAM_API_KEY`、`TAPLINE_API_KEY`、`SEARCHAPI_API_KEY`、`SERPAPI_API_KEY`
+- `SPECSTREAM_API_KEY`、`TAPLINE_API_KEY`、`SEARCHAPI_API_KEY`、`SERPAPI_API_KEY`、`AIMLAPI_API_KEY`
 - `DEEPSEEK_API_KEY`
 - `OPENALEX_API_KEY`、`SEMANTIC_SCHOLAR_API_KEY`（学术源可选）
 
