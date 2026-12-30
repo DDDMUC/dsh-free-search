@@ -28,10 +28,12 @@ const lookupError = (fn, host) => new Promise((resolve) => fn(host, { all: true 
 async function withMockPdfGet(respond, fn) {
   const originalGet = http.get;
   const proxyEnv = {};
-  for (const key of ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]) {
+  for (const key of ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY", "no_proxy", "NO_PROXY"]) {
     proxyEnv[key] = process.env[key];
     delete process.env[key];
   }
+  // Force direct routing even on Windows machines where system proxy is enabled.
+  process.env.NO_PROXY = "*";
   const calls = [];
   try {
     http.get = (options, callback) => {

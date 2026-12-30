@@ -8,7 +8,7 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 
-const { readProxyEnv, matchesNoProxy, proxyForTarget, agentForUrl, TunnelAgent, describeProxyEnv } = await import(
+const { readProxyEnv, matchesNoProxy, proxyForTarget, agentForUrl, TunnelAgent, describeProxyEnv, parseWindowsProxySettings, mergeSystemProxyFallback } = await import(
   "../lib/proxy.js"
 );
 const { httpsGetFollow } = await import("../lib/fetch_provider.js");
@@ -252,6 +252,71 @@ await checkAsync("a browser failure says which egress it used", async () => {
   const index = fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
   assert.match(index, /browserProxy: z\.string\(\)\.default\("system"\)/, "the setting exists");
   assert.match(index, /browserProxy: \(\) => current\(\)\.browserProxy/, "and reaches the provider");
+});
+
+// ---------- Windows system proxy fallback (#265) ----------
+await checkAsync("parseWindowsProxySettings parses enabled single host:port and ProxyOverride", async () => {
+  const sample = [
+    "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings",
+    "    ProxyEnable    REG_DWORD    0x1",
+    "    ProxyServer    REG_SZ    127.0.0.1:7897",
+    "    ProxyOverride    REG_SZ    localhost;127.*;192.168.*;*.local;<local>",
+  ].join("\r\n");
+  assert.deepEqual(parseWindowsProxySettings(sample), {
+    http: "http://127.0.0.1:7897",
+    https: "http://127.0.0.1:7897",
+    noProxy: "localhost,127.*,192.168.*,*.local,<local>",
+    problem: "",
+  });
+});
+
+await checkAsync("parseWindowsProxySettings handles disabled, per-scheme, and socks-only values", async () => {
+  const disabled = "    ProxyEnable    REG_DWORD    0x0\r\n    ProxyServer    REG_SZ    127.0.0.1:7897";
+  assert.deepEqual(parseWindowsProxySettings(disabled), { http: "", https: "", noProxy: "", problem: "" });
+
+  const perScheme = [
+    "    ProxyEnable    REG_DWORD    0x1",
+    "    ProxyServer    REG_SZ    http=127.0.0.1:7897;https=127.0.0.1:7898;socks=127.0.0.1:7899",
+  ].join("\r\n");
+  const parsed = parseWindowsProxySettings(perScheme);
+  assert.equal(parsed.http, "http://127.0.0.1:7897");
+  assert.equal(parsed.https, "http://127.0.0.1:7898");
+  assert.equal(parsed.problem, "");
+
+  const socksOnly = [
+    "    ProxyEnable    REG_DWORD    0x1",
+    "    ProxyServer    REG_SZ    socks=127.0.0.1:7899",
+  ].join("\r\n");
+  const socks = parseWindowsProxySettings(socksOnly);
+  assert.equal(socks.http, "");
+  assert.equal(socks.https, "");
+  assert.match(socks.problem, /SOCKS-only/);
+});
+
+await checkAsync("matchesNoProxy supports Windows ProxyOverride wildcards and <local>", async () => {
+  const rules = "localhost,127.*,192.168.*,*.local,<local>";
+  assert.equal(matchesNoProxy("192.168.1.10", rules), true);
+  assert.equal(matchesNoProxy("192.1680.1.10", rules), false);
+  assert.equal(matchesNoProxy("printer.local", rules), true);
+  assert.equal(matchesNoProxy("notlocal", rules), true); // matches <local> (no dot)
+  assert.equal(matchesNoProxy("notlocal.example.com", rules), false);
+  assert.equal(matchesNoProxy("raw.githubusercontent.com", rules), false);
+  assert.equal(matchesNoProxy("intranet", "<local>"), true);
+  assert.equal(matchesNoProxy("example.com", "<local>"), false);
+});
+
+await checkAsync("mergeSystemProxyFallback only fills when env proxy vars are empty", async () => {
+  const sys = { http: "http://127.0.0.1:7897", https: "http://127.0.0.1:7897", noProxy: "192.168.*,<local>" };
+  assert.deepEqual(mergeSystemProxyFallback({ http: "", https: "", noProxy: "" }, sys), sys);
+  // Explicit env no_proxy stays intact when borrowing system proxy host.
+  assert.deepEqual(mergeSystemProxyFallback({ http: "", https: "", noProxy: "custom.local" }, sys), {
+    http: "http://127.0.0.1:7897",
+    https: "http://127.0.0.1:7897",
+    noProxy: "custom.local",
+  });
+  // When any env proxy is set, do not mix with system proxy.
+  const envOnly = { http: "http://env:8080", https: "", noProxy: "" };
+  assert.deepEqual(mergeSystemProxyFallback(envOnly, sys), envOnly);
 });
 
 console.log(`OK: ${checks}`);
