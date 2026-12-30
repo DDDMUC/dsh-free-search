@@ -117,6 +117,9 @@ try {
     assert.match(serverSrc, /name:\s*"free-search:engines",\s*order:\s*500,\s*interpolate:\s*false,\s*text:\s*""/);
     assert.match(serverSrc, /if \(sessionSwitch\.shouldOmit\(sid\)\) \{\s*disposeSwitchContext\(sid\);\s*return;\s*\}/);
     assert.match(serverSrc, /for \(const sid of \[\.\.\.mutedPromptShadows\.keys\(\)\]\) disposePromptShadow\(sid\);/);
+    assert.match(serverSrc, /\["tool:web_search",\s*"TOOL_WEB_SEARCH"\]/);
+    assert.match(serverSrc, /\["tool:web_fetch",\s*"TOOL_WEB_FETCH"\]/);
+    assert.match(serverSrc, /for \(const sid of \[\.\.\.hostWebShadows\.keys\(\)\]\) disposeHostWebShadow\(sid\);/);
   });
 
   check("Tools & Prompts settings UI displays read-only tri-lingual switch reminder previews", () => {
