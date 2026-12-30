@@ -4347,6 +4347,7 @@ function apply(ctx, config) {
     ns: FREE_SEARCH_NS,
     isToolDisabled: (id) => !toolEnabled(id),
     registerTool: toolbox.register,
+    allowedCidrs: () => current().allowFakeIpCidrs ?? [],
     resolveOpenAlexKey: () => resolveApiKey("OPENALEX_API_KEY", "openalexApiKey"),
     fetchText: async (url, signal) => {
       const result = await fetchProvider.fetch({ url }, signal);
