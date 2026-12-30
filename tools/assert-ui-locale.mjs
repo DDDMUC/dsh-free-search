@@ -261,10 +261,10 @@ await check("expanded engine settings retain drafts and field identity without R
     const settingsButton = rendered.card.root.findAllByProps({ className: "dshfs-btn dshfs-engineSettingsBtn" })[0];
     assert.ok(settingsButton, "fixture must expose engine settings");
     await act(async () => settingsButton.props.onClick());
-    const field = () => rendered.card.root.findAllByType("input").find((node) => node.props.placeholder === "https://api.deepseek.com/v1/tools/search");
+    const field = () => rendered.card.root.findAllByType("input").find((node) => node.props.placeholder === "600");
     const input = field();
     assert.ok(input, "fixture must open the multi-field DeepSeek settings");
-    const draft = "https://example.invalid/unsaved-tools";
+    const draft = "750";
     await act(async () => input.props.onChange({ target: { value: draft } }));
     const before = clone(f.config);
     const requests = f.requests.length;

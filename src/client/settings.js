@@ -75,6 +75,7 @@ function FreeSearchCard(props) {
   const [railActive, setRailActive] = react.useState(TAB_ITEMS[0].id);
   const [showScrollTop, setShowScrollTop] = react.useState(false);
   const [enginesSubTab, setEnginesSubTab] = react.useState("web");
+  const [fetchSubTab, setFetchSubTab] = react.useState("chain");
   const bodyRef = react.useRef(null);
   const footerRef = react.useRef(null);
   // 程序化跳转（如从概览跳到 Key 自动切换开关）在切完 Tab 后执行一次滚动+聚焦。
@@ -117,7 +118,6 @@ function FreeSearchCard(props) {
   const [fallbackOrder, setFallbackOrder] = react.useState(FALLBACK_CATALOG);
   // 开关：哪些引擎此刻进入回退链。清单固定全量，成员由它决定。
   const [chainEnabled, setChainEnabled] = react.useState(DEFAULT_CHAIN_ENABLED);
-  const [fallbackAdd, setFallbackAdd] = react.useState("");
   const [dragIndex, setDragIndex] = react.useState(null);
   const [expandedEngine, setExpandedEngine] = react.useState("");
   const [highlightedEngine, setHighlightedEngine] = react.useState("");
@@ -264,6 +264,8 @@ function FreeSearchCard(props) {
   // 当前展开"详情"的工具 id（null = 全部收起）
   const [expandedTool, setExpandedTool] = react.useState(null);
   const [drPromptOpen, setDrPromptOpen] = react.useState(false);
+  const [gatewaysOpen, setGatewaysOpen] = react.useState(false);
+  const [fetchGatewayOpen, setFetchGatewayOpen] = react.useState(false);
   // 运行时输出段的语言开关（只影响这一段的展示）。
   // 默认跟随「提示词语言」；用户点过中/EN 之后就自己说了算（runtimeLangPinned）。
   const runtimeLangPinned = react.useRef(false);
@@ -367,7 +369,8 @@ function FreeSearchCard(props) {
     });
   };
 
-  const ENGINE_SETTINGS_IDS = ["google", "deepseek-tools", "tavily", "perplexity", "zhipu", "metaso", "yandex", "yuanbao"];
+  const OFFICIAL_DEEPSEEK_FETCH_RE = /^https:\/\/api\.deepseek\.com(?:\/v1(?:\/tools(?:\/fetch)?)?)?\/?$/i;
+  const ENGINE_SETTINGS_IDS = ["google", "deepseek-tools", "perplexity", "zhipu", "metaso", "yandex", "yuanbao"];
   const engineHasSettings = (id) => ENGINE_SETTINGS_IDS.includes(id);
   const markEngineDirty = () => {
     setDirty(true);
@@ -466,24 +469,6 @@ function FreeSearchCard(props) {
       })];
     } else if (id === "deepseek-tools") {
       fields = [
-        engineSettingField("deepseekToolsKey", t.deepseekToolsKeyLabel, deepseekToolsKey, setDeepseekToolsKey, {
-          type: "password",
-          placeholder: "API key",
-          hint: t.deepseekToolsKeyHint,
-        }),
-        engineSettingField("deepseekFetchKey", t.deepseekFetchKeyLabel, deepseekFetchKey, setDeepseekFetchKey, {
-          type: "password",
-          placeholder: "API key",
-          hint: t.deepseekFetchKeyHint,
-        }),
-        engineSettingField("deepseekToolsUrl", t.deepseekToolsUrlLabel, deepseekToolsUrl, setDeepseekToolsUrl, {
-          placeholder: "https://api.deepseek.com/v1/tools/search",
-          hint: t.deepseekToolsUrlHint,
-        }),
-        engineSettingField("deepseekFetchUrl", t.deepseekFetchUrlLabel, deepseekFetchUrl, setDeepseekFetchUrl, {
-          placeholder: "https://api.deepseek.com/v1/tools",
-          hint: t.deepseekFetchUrlHint,
-        }),
         react_jsx_runtime.jsxs("div", {
           className: "dshfs-engineTriple",
           children: [
@@ -505,19 +490,8 @@ function FreeSearchCard(props) {
           ],
         }, "deepseek-nums"),
       ];
-    } else if (id === "tavily") {
-      fields = [
-        engineSettingField("tavilyUrl", t.tavilyUrlLabel, tavilyUrl, setTavilyUrl, {
-          placeholder: "https://api.tavily.com/search",
-          hint: t.tavilyUrlHint,
-        }),
-      ];
     } else if (id === "perplexity") {
       fields = [
-        engineSettingField("perplexityUrl", t.perplexityUrlLabel, perplexityUrl, setPerplexityUrl, {
-          placeholder: "https://api.perplexity.ai/chat/completions",
-          hint: t.perplexityUrlHint,
-        }),
         engineSettingField("perplexityModel", t.perplexityModelLabel, perplexityModel, setPerplexityModel, {
           placeholder: "sonar-pro",
           hint: t.perplexityModelHint,
@@ -568,7 +542,7 @@ function FreeSearchCard(props) {
     return fields.length === 0
       ? null
       : react_jsx_runtime.jsx("div", {
-          className: "dshfs-engineSettings" + (fields.length === 1 ? " dshfs-engineSettingsSingle" : ""),
+          className: "dshfs-engineSettings" + (id === "deepseek-tools" || fields.length === 1 ? " dshfs-engineSettingsSingle" : ""),
           children: fields,
         });
   };
@@ -838,14 +812,14 @@ function FreeSearchCard(props) {
             }
           } catch {}
         } else {
-          setState({ status: "unavailable", reason: "describe 响应里没有 " + NS + " 这个命名空间" });
+          setState({ status: "unavailable", reason: "describe response lacks namespace " + NS });
         }
       } else {
         const message = String((result && (result.message || result.error)) || "unknown error");
-        setState({ status: "unavailable", reason: "describe 请求失败：" + message });
+        setState({ status: "unavailable", reason: "describe request failed: " + message });
       }
     } catch (error) {
-      setState({ status: "unavailable", reason: "describe 请求异常：" + String((error && error.message) || error) });
+      setState({ status: "unavailable", reason: "describe request threw: " + String((error && error.message) || error) });
     }
   }, []);
 
@@ -1643,6 +1617,9 @@ function FreeSearchCard(props) {
       setRailActive(tab);
       if (tab === "engines" && (id === "image" || id === "data" || id === "engines")) {
         setEnginesSubTab(id === "engines" ? "web" : id);
+      } else if (tab === "fetch" && (id === "fetch" || id === "performance")) {
+        setFetchSubTab(id === "performance" ? "perf" : "chain");
+        if (id === "performance") pendingJumpRef.current = { anchor: "dshfs-anchor-performance", align: "start" };
       } else if (id && id !== tab) {
         pendingJumpRef.current = { anchor: `dshfs-anchor-${id}`, align: id === "keyfailover" ? "center" : "start" };
       }
@@ -1676,7 +1653,7 @@ function FreeSearchCard(props) {
         setHighlightedEngine((cur) => (cur === targetId ? "" : cur));
       }, 2200);
     }
-  }, [railActive, enginesSubTab, expandedEngine]);
+  }, [railActive, enginesSubTab, expandedEngine, fetchSubTab]);
 
   react.useEffect(() => () => {
     if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
@@ -1815,7 +1792,7 @@ function FreeSearchCard(props) {
           onClick: () => {
             setExpandedTool(expanded ? null : toolId);
           },
-          children: ["详情", react_jsx_runtime.jsx("span", { className: "dshfs-toolChevron", children: "▾" })],
+          children: [t.toolDetailsBtn, react_jsx_runtime.jsx("span", { className: "dshfs-toolChevron", children: "▾" })],
         }),
         expanded && copy
           ? react_jsx_runtime.jsxs("div", {
@@ -2747,6 +2724,7 @@ function FreeSearchCard(props) {
                     "aria-controls": "dshfs-anchor-performance",
                     onClick: () => {
                       pendingJumpRef.current = { anchor: "dshfs-anchor-performance", align: "center", focusId: "dshfs-cache-ttl-input" };
+                      setFetchSubTab("perf");
                       setRailActive("fetch");
                     },
                     children: [
@@ -3052,6 +3030,70 @@ react_jsx_runtime.jsxs("div", {
                   }),
                 ],
               }),
+              (() => {
+                const gatewayCount = [deepseekToolsUrl, deepseekToolsKey, tavilyUrl, perplexityUrl]
+                  .filter((val) => String(val ?? "").trim() !== "").length;
+                return react_jsx_runtime.jsxs("div", {
+                  className: "dshfs-segment",
+                  children: [
+                    react_jsx_runtime.jsxs("div", {
+                      className: "dshfs-rowHead dshfs-foldHead",
+                      onClick: () => setGatewaysOpen((open) => !open),
+                      children: [
+                        react_jsx_runtime.jsxs("div", {
+                          className: "dshfs-label dshfs-labelRow",
+                          children: [
+                            react_jsx_runtime.jsx(HintCard, { text: t.customGatewaysHint, children: t.customGatewaysTitle }),
+                            gatewayCount > 0
+                              ? react_jsx_runtime.jsx("span", { className: "dshfs-badge dshfs-badgeKey", children: t.customGatewaysConfigured(gatewayCount) })
+                              : null,
+                          ],
+                        }, "label"),
+                        react_jsx_runtime.jsxs("div", {
+                          className: "dshfs-foldActions",
+                          onClick: (event) => event.stopPropagation(),
+                          children: [
+                            react_jsx_runtime.jsxs("button", {
+                              type: "button",
+                              className: "dshfs-toolToggle" + (gatewaysOpen ? " is-open" : ""),
+                              "aria-expanded": gatewaysOpen,
+                              onClick: () => setGatewaysOpen((open) => !open),
+                              children: [
+                                gatewaysOpen ? t.runtimeCollapse : t.runtimeExpand,
+                                react_jsx_runtime.jsx("span", { className: "dshfs-toolChevron", "aria-hidden": true, children: "▾" }, "ch"),
+                              ],
+                            }, "toggle"),
+                          ],
+                        }, "actions"),
+                      ],
+                    }, "head"),
+                    gatewaysOpen
+                      ? react_jsx_runtime.jsxs("div", {
+                          className: "dshfs-engineSettings",
+                          children: [
+                            engineSettingField("deepseekToolsUrl", t.deepseekToolsUrlLabel, deepseekToolsUrl, setDeepseekToolsUrl, {
+                              placeholder: "https://api.deepseek.com/v1/tools/search",
+                              hint: t.deepseekToolsUrlHint,
+                            }),
+                            engineSettingField("deepseekToolsKey", t.deepseekToolsKeyLabel, deepseekToolsKey, setDeepseekToolsKey, {
+                              type: "password",
+                              placeholder: "API key",
+                              hint: t.deepseekToolsKeyHint,
+                            }),
+                            engineSettingField("tavilyUrl", t.tavilyUrlLabel, tavilyUrl, setTavilyUrl, {
+                              placeholder: "https://api.tavily.com/search",
+                              hint: t.tavilyUrlHint,
+                            }),
+                            engineSettingField("perplexityUrl", t.perplexityUrlLabel, perplexityUrl, setPerplexityUrl, {
+                              placeholder: "https://api.perplexity.ai/chat/completions",
+                              hint: t.perplexityUrlHint,
+                            }),
+                          ],
+                        }, "body")
+                      : null,
+                  ],
+                }, "customGateways");
+              })(),
 react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
                 children: [
@@ -3514,23 +3556,6 @@ react_jsx_runtime.jsxs("div", {
                         children: [
                           react_jsx_runtime.jsx("input", {
                             type: "checkbox",
-                            checked: keylessFirst,
-                            disabled: !ready || saving,
-                            onChange: (e) => {
-                              setKeylessFirst(e.target.checked);
-                              setDirty(true);
-                              setFailed(false);
-                              setSaveError("");
-                            },
-                          }),
-                          react_jsx_runtime.jsx(HintCard, { text: t.keylessFirstHint, children: t.keylessFirstLabel }),
-                        ],
-                      }),
-                      react_jsx_runtime.jsxs("label", {
-                        className: "dshfs-platform",
-                        children: [
-                          react_jsx_runtime.jsx("input", {
-                            type: "checkbox",
                             checked: activityPanel,
                             disabled: !ready || saving,
                             onChange: (e) => {
@@ -3568,18 +3593,37 @@ react_jsx_runtime.jsxs("div", {
 }),
                 ],
               }),
-              // 按引擎的访问策略：从开关胶囊行里拆出来，独立卡片；宽屏两列，窄屏单列。
+              // 按引擎的访问策略：总开关「优先使用免 key 档」与 7 个双档引擎覆盖收进同一张卡片。
               react_jsx_runtime.jsx("div", {
                 className: "dshfs-field",
                 children: react_jsx_runtime.jsxs("div", {
                   className: "dshfs-accessPolicy",
                   children: [
-                    react_jsx_runtime.jsx("div", {
+                    react_jsx_runtime.jsxs("div", {
                       className: "dshfs-accessPolicyHead",
-                      children: react_jsx_runtime.jsx("div", {
-                        className: "dshfs-label",
-                        children: react_jsx_runtime.jsx(HintCard, { text: t.engineAccessHint, children: t.engineAccessTitle }),
-                      }),
+                      children: [
+                        react_jsx_runtime.jsx("div", {
+                          className: "dshfs-label",
+                          children: react_jsx_runtime.jsx(HintCard, { text: t.engineAccessHint, children: t.engineAccessTitle }),
+                        }),
+                        react_jsx_runtime.jsxs("label", {
+                          className: "dshfs-platform",
+                          children: [
+                            react_jsx_runtime.jsx("input", {
+                              type: "checkbox",
+                              checked: keylessFirst,
+                              disabled: !ready || saving,
+                              onChange: (e) => {
+                                setKeylessFirst(e.target.checked);
+                                setDirty(true);
+                                setFailed(false);
+                                setSaveError("");
+                              },
+                            }),
+                            react_jsx_runtime.jsx(HintCard, { text: t.keylessFirstHint, children: t.keylessFirstLabel }),
+                          ],
+                        }),
+                      ],
                     }),
                     react_jsx_runtime.jsx("div", {
                       className: "dshfs-accessPolicyGrid",
@@ -3650,52 +3694,642 @@ react_jsx_runtime.jsxs("div", {
                 role: "tabpanel",
                 "data-dsh-tab": "fetch",
                 children: [
+              // 二级切换：网页抓取 (web_fetch) / 性能与搜索
+              react_jsx_runtime.jsx("div", {
+                className: "dshfs-subtabs",
+                role: "tablist",
+                "aria-label": t.tabFetch,
+                children: [
+                  ["chain", t.subFetchChain],
+                  ["perf", t.subFetchPerf],
+                ].map(([subId, label]) =>
+                  react_jsx_runtime.jsx("button", {
+                    type: "button",
+                    role: "tab",
+                    "aria-selected": fetchSubTab === subId,
+                    className: "dshfs-subtabItem" + (fetchSubTab === subId ? " dshfs-subtabItemActive" : ""),
+                    onClick: () => setFetchSubTab(subId),
+                    children: label,
+                  }, subId)
+                ),
+              }),
+              // 子页 1：独立的 web_fetch 抓取模块（按实际串行顺序 T0 -> T1 -> T1.5 -> 云端兜底排列）
               react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
+                className: "dshfs-subPane" + (fetchSubTab === "chain" ? " dshfs-subPaneActive" : ""),
                 id: "dshfs-anchor-fetch",
                 "data-dsh-section": "fetch",
                 children: [
-                  react_jsx_runtime.jsxs("label", {
-                    className: "dshfs-check",
+                  react_jsx_runtime.jsx("p", {
+                    className: "dshfs-fetchIntro",
+                    children: t.fetchModuleHint,
+                  }),
+                  // 接管与网络
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-segment",
                     children: [
-                      react_jsx_runtime.jsx("input", {
-                        type: "checkbox",
-                        checked: fetchProviderTakeover,
-                        disabled: !ready || saving,
-                        onChange: (e) => {
-                          setFetchProviderTakeover(e.target.checked);
-                          setDirty(true);
-                          setFailed(false);
-                          setSaveError("");
-                        },
+                      react_jsx_runtime.jsx("div", {
+                        className: "dshfs-fetchStepHead",
+                        children: react_jsx_runtime.jsx("span", {
+                          className: "dshfs-fetchStepTitle",
+                          children: t.fetchGroupNetwork,
+                        }),
                       }),
-                      react_jsx_runtime.jsx(HintCard, { text: t.fetchTakeoverHint, children: t.fetchTakeoverLabel }),
+                      react_jsx_runtime.jsxs("div", {
+                        className: "dshfs-toggles",
+                        children: [
+                          react_jsx_runtime.jsxs("label", {
+                            className: "dshfs-check",
+                            children: [
+                              react_jsx_runtime.jsx("input", {
+                                type: "checkbox",
+                                checked: fetchProviderTakeover,
+                                disabled: !ready || saving,
+                                onChange: (e) => {
+                                  setFetchProviderTakeover(e.target.checked);
+                                  setDirty(true);
+                                  setFailed(false);
+                                  setSaveError("");
+                                },
+                              }),
+                              react_jsx_runtime.jsx(HintCard, { text: t.fetchTakeoverHint, children: t.fetchTakeoverLabel }),
+                            ],
+                          }),
+                          react_jsx_runtime.jsxs("label", {
+                            className: "dshfs-check",
+                            children: [
+                              react_jsx_runtime.jsx("input", {
+                                type: "checkbox",
+                                checked: fetchProviderForce,
+                                disabled: !ready || saving,
+                                onChange: (e) => {
+                                  setFetchProviderForce(e.target.checked);
+                                  setDirty(true);
+                                  setFailed(false);
+                                  setSaveError("");
+                                },
+                              }),
+                              react_jsx_runtime.jsx(HintCard, { text: t.fetchForceHint, children: t.fetchForceLabel }),
+                            ],
+                          }),
+                          react_jsx_runtime.jsxs("label", {
+                            className: "dshfs-check",
+                            children: [
+                              react_jsx_runtime.jsx("input", {
+                                type: "checkbox",
+                                checked: fetchUsesSearchProxy,
+                                disabled: !ready || saving,
+                                onChange: (e) => {
+                                  setFetchUsesSearchProxy(e.target.checked);
+                                  setDirty(true);
+                                  setFailed(false);
+                                  setSaveError("");
+                                },
+                              }),
+                              react_jsx_runtime.jsx(HintCard, {
+                                text: t.fetchProxyInheritHint,
+                                children: t.fetchProxyInheritLabel,
+                              }),
+                            ],
+                          }),
+                        ],
+                      }),
+                      react_jsx_runtime.jsxs("div", {
+                        className: "dshfs-fetchGrid",
+                        children: [
+                          react_jsx_runtime.jsxs("div", {
+                            className: "dshfs-field",
+                            children: [
+                              react_jsx_runtime.jsx("div", {
+                                className: "dshfs-label",
+                                children: react_jsx_runtime.jsx(HintCard, {
+                                  text: t.fetchProxyHint,
+                                  children: t.fetchProxyLabel,
+                                }),
+                              }),
+                              react_jsx_runtime.jsx("input", {
+                                className: "dshfs-input",
+                                type: "text",
+                                placeholder: t.fetchProxyPlaceholder,
+                                value: fetchProxy,
+                                spellCheck: false,
+                                disabled: !ready || saving,
+                                onChange: (e) => {
+                                  setFetchProxy(e.target.value);
+                                  setDirty(true);
+                                  setFailed(false);
+                                  setSaveError("");
+                                },
+                              }),
+                            ],
+                          }),
+                          react_jsx_runtime.jsxs("div", {
+                            className: "dshfs-field",
+                            children: [
+                              react_jsx_runtime.jsx("div", {
+                                className: "dshfs-label",
+                                children: react_jsx_runtime.jsx(HintCard, {
+                                  text: t.githubPrefixHint,
+                                  children: t.githubPrefixLabel,
+                                }),
+                              }),
+                              react_jsx_runtime.jsx("input", {
+                                className: "dshfs-input",
+                                type: "text",
+                                placeholder: t.githubPrefixPlaceholder,
+                                value: githubPrefix,
+                                spellCheck: false,
+                                disabled: !ready || saving,
+                                onChange: (e) => {
+                                  setGithubPrefix(e.target.value);
+                                  setDirty(true);
+                                  setFailed(false);
+                                  setSaveError("");
+                                },
+                              }),
+                            ],
+                          }),
+                        ],
+                      }),
+                      react_jsx_runtime.jsxs("div", {
+                        className: "dshfs-field",
+                        children: [
+                          react_jsx_runtime.jsx("div", {
+                            className: "dshfs-label",
+                            children: react_jsx_runtime.jsx(HintCard, {
+                              text: t.fakeIpCidrsHint,
+                              children: t.fakeIpCidrsLabel,
+                            }),
+                          }),
+                          react_jsx_runtime.jsx("textarea", {
+                            className: "dshfs-textarea",
+                            rows: 2,
+                            placeholder: "198.18.0.0/15",
+                            value: allowFakeIpCidrs,
+                            spellCheck: false,
+                            disabled: !ready || saving,
+                            onChange: (e) => {
+                              setAllowFakeIpCidrs(e.target.value);
+                              setDirty(true);
+                              setFailed(false);
+                              setSaveError("");
+                            },
+                          }),
+                        ],
+                      }),
+                    ],
+                  }),
+                  // T0: DeepSeek 官方抓取（可选）+ 自定义兼容抓取网关（高级，默认折叠）
+                  (() => {
+                    const fetchTrimmed = String(deepseekFetchUrl ?? "").trim();
+                    const fetchEnabled = fetchTrimmed !== "";
+                    const isCustomFetchUrl = fetchEnabled && !OFFICIAL_DEEPSEEK_FETCH_RE.test(fetchTrimmed);
+                    const fetchGatewayCount = (isCustomFetchUrl ? 1 : 0) + (String(deepseekFetchKey ?? "").trim() !== "" ? 1 : 0);
+                    return react_jsx_runtime.jsxs("div", {
+                      className: "dshfs-segment",
+                      children: [
+                        react_jsx_runtime.jsx("div", {
+                          className: "dshfs-fetchStepHead",
+                          children: react_jsx_runtime.jsxs("span", {
+                            className: "dshfs-fetchStepTitle",
+                            children: [
+                              react_jsx_runtime.jsx("span", { className: "dshfs-badge", children: "T0" }, "tier"),
+                              t.fetchTierT0Title,
+                              react_jsx_runtime.jsx("span", { className: "dshfs-badge dshfs-badgeKey", children: t.fetchBadgeOptional }, "opt"),
+                              isCustomFetchUrl
+                                ? react_jsx_runtime.jsx("span", { className: "dshfs-badge dshfs-badgeKey", children: t.deepseekFetchCustomBadge }, "custom")
+                                : null,
+                            ],
+                          }),
+                        }),
+                        react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.fetchTierT0Desc }),
+                        react_jsx_runtime.jsxs("div", {
+                          className: "dshfs-fetchToggleRow",
+                          children: [
+                            react_jsx_runtime.jsx("button", {
+                              type: "button",
+                              role: "switch",
+                              "aria-checked": fetchEnabled,
+                              "aria-label": t.deepseekFetchToggleLabel,
+                              className: "dshfs-switch" + (fetchEnabled ? " dshfs-switchOn" : ""),
+                              disabled: !ready || saving,
+                              onClick: () => {
+                                setDeepseekFetchUrl(fetchEnabled ? "" : "https://api.deepseek.com/v1/tools");
+                                markEngineDirty();
+                              },
+                            }),
+                            react_jsx_runtime.jsx("span", { className: "dshfs-label", children: t.deepseekFetchToggleLabel }),
+                          ],
+                        }),
+                        react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.deepseekFetchToggleHint }),
+                        react_jsx_runtime.jsxs("div", {
+                          className: "dshfs-fetchNestedFold",
+                          children: [
+                            react_jsx_runtime.jsxs("div", {
+                              className: "dshfs-rowHead dshfs-foldHead",
+                              onClick: () => setFetchGatewayOpen((open) => !open),
+                              children: [
+                                react_jsx_runtime.jsxs("div", {
+                                  className: "dshfs-label dshfs-labelRow",
+                                  children: [
+                                    react_jsx_runtime.jsx(HintCard, { text: t.fetchGatewayHint, children: t.fetchGatewayTitle }),
+                                    fetchGatewayCount > 0
+                                      ? react_jsx_runtime.jsx("span", { className: "dshfs-badge dshfs-badgeKey", children: t.customGatewaysConfigured(fetchGatewayCount) })
+                                      : null,
+                                  ],
+                                }, "label"),
+                                react_jsx_runtime.jsx("div", {
+                                  className: "dshfs-foldActions",
+                                  onClick: (event) => event.stopPropagation(),
+                                  children: react_jsx_runtime.jsxs("button", {
+                                    type: "button",
+                                    className: "dshfs-toolToggle" + (fetchGatewayOpen ? " is-open" : ""),
+                                    "aria-expanded": fetchGatewayOpen,
+                                    onClick: () => setFetchGatewayOpen((open) => !open),
+                                    children: [
+                                      fetchGatewayOpen ? t.runtimeCollapse : t.runtimeExpand,
+                                      react_jsx_runtime.jsx("span", { className: "dshfs-toolChevron", "aria-hidden": true, children: "▾" }, "ch"),
+                                    ],
+                                  }, "toggle"),
+                                }, "actions"),
+                              ],
+                            }, "head"),
+                            fetchGatewayOpen
+                              ? react_jsx_runtime.jsxs("div", {
+                                  className: "dshfs-engineSettings",
+                                  children: [
+                                    engineSettingField("deepseekFetchUrl", t.deepseekFetchUrlLabel, fetchTrimmed === "https://api.deepseek.com/v1/tools" ? "" : deepseekFetchUrl, setDeepseekFetchUrl, {
+                                      placeholder: "http://127.0.0.1:3000/v1",
+                                      hint: t.deepseekFetchUrlHint,
+                                    }),
+                                    engineSettingField("deepseekFetchKey", t.deepseekFetchKeyLabel, deepseekFetchKey, setDeepseekFetchKey, {
+                                      type: "password",
+                                      placeholder: "API key",
+                                      hint: t.deepseekFetchKeyHint,
+                                    }),
+                                  ],
+                                }, "body")
+                              : null,
+                          ],
+                        }),
+                      ],
+                    }, "fetchTierT0");
+                  })(),
+                  // T1: 本地直连与正文抽取
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-segment",
+                    children: [
+                      react_jsx_runtime.jsx("div", {
+                        className: "dshfs-fetchStepHead",
+                        children: react_jsx_runtime.jsxs("span", {
+                          className: "dshfs-fetchStepTitle",
+                          children: [
+                            react_jsx_runtime.jsx("span", { className: "dshfs-badge", children: "T1" }, "tier"),
+                            t.fetchTierT1Title,
+                            react_jsx_runtime.jsx("span", { className: "dshfs-badge dshfs-badgeFree", children: t.fetchBadgeFree }, "free"),
+                          ],
+                        }),
+                      }),
+                      react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.fetchTierT1Desc }),
+                      // #250：正文抽取三选一（关闭 / 内置 simple / 外部命令 cli）。
+                      // T1 和 T1.5 都生效，与浏览器开关无关。
+                      react_jsx_runtime.jsxs("div", {
+                        className: "dshfs-field",
+                        children: [
+                          react_jsx_runtime.jsx("div", {
+                            className: "dshfs-label",
+                            children: react_jsx_runtime.jsx(HintCard, {
+                              text: t.extractHint,
+                              children: t.extractLabel,
+                            }),
+                          }),
+                          react_jsx_runtime.jsx(Dropdown, {
+                            value: extract,
+                            disabled: !ready || saving,
+                            onChange: (e) => {
+                              setExtract(["off", "simple", "cli"].includes(e.target.value) ? e.target.value : "off");
+                              setDirty(true);
+                              setFailed(false);
+                              setSaveError("");
+                            },
+                            children: [
+                              react_jsx_runtime.jsx("option", { value: "off", children: t.extractModeOff }, "off"),
+                              react_jsx_runtime.jsx("option", { value: "simple", children: t.extractModeSimple }, "simple"),
+                              react_jsx_runtime.jsx("option", { value: "cli", children: t.extractModeCli }, "cli"),
+                            ],
+                          }),
+                          extract === "cli"
+                            ? react_jsx_runtime.jsxs("div", {
+                                className: "dshfs-field",
+                                children: [
+                                  react_jsx_runtime.jsx("div", {
+                                    className: "dshfs-label",
+                                    children: react_jsx_runtime.jsx(HintCard, {
+                                      text: t.extractCommandHint,
+                                      children: t.extractCommandLabel,
+                                    }),
+                                  }),
+                                  react_jsx_runtime.jsx("input", {
+                                    className: "dshfs-input",
+                                    type: "text",
+                                    placeholder: t.extractCommandPlaceholder,
+                                    value: extractCommand,
+                                    spellCheck: false,
+                                    disabled: !ready || saving,
+                                    onChange: (e) => {
+                                      setExtractCommand(e.target.value);
+                                      setDirty(true);
+                                      setFailed(false);
+                                      setSaveError("");
+                                    },
+                                  }),
+                                ],
+                              })
+                            : null,
+                          extract === "cli"
+                            ? react_jsx_runtime.jsxs("div", {
+                                className: "dshfs-field",
+                                children: [
+                                  react_jsx_runtime.jsx("div", {
+                                    className: "dshfs-label",
+                                    children: react_jsx_runtime.jsx(HintCard, {
+                                      text: t.extractArgsHint,
+                                      children: t.extractArgsLabel,
+                                    }),
+                                  }),
+                                  react_jsx_runtime.jsx("textarea", {
+                                    className: "dshfs-textarea",
+                                    rows: 3,
+                                    placeholder: t.extractArgsPlaceholder,
+                                    value: extractArgs,
+                                    spellCheck: false,
+                                    disabled: !ready || saving,
+                                    onChange: (e) => {
+                                      setExtractArgs(e.target.value);
+                                      setDirty(true);
+                                      setFailed(false);
+                                      setSaveError("");
+                                    },
+                                  }),
+                                ],
+                              })
+                            : null,
+                        ],
+                      }),
+                    ],
+                  }),
+                  // T1.5: 本地无头浏览器
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-segment",
+                    children: [
+                      react_jsx_runtime.jsx("div", {
+                        className: "dshfs-fetchStepHead",
+                        children: react_jsx_runtime.jsxs("span", {
+                          className: "dshfs-fetchStepTitle",
+                          children: [
+                            react_jsx_runtime.jsx("span", { className: "dshfs-badge", children: "T1.5" }, "tier"),
+                            t.fetchTierT15Title,
+                            react_jsx_runtime.jsx("span", { className: "dshfs-badge dshfs-badgeFree", children: t.fetchBadgeFree }, "free"),
+                          ],
+                        }),
+                      }),
+                      react_jsx_runtime.jsxs("div", {
+                        className: "dshfs-field",
+                        children: [
+                          react_jsx_runtime.jsxs("label", {
+                            className: "dshfs-platform",
+                            children: [
+                              react_jsx_runtime.jsx("input", {
+                                type: "checkbox",
+                                checked: browserFetch,
+                                disabled: !ready || saving,
+                                onChange: (e) => {
+                                  setBrowserFetch(e.target.checked);
+                                  setDirty(true);
+                                  setFailed(false);
+                                  setSaveError("");
+                                },
+                              }),
+                              t.browserFetchLabel,
+                            ],
+                          }),
+                          react_jsx_runtime.jsx("p", {
+                            className: "dshfs-hint",
+                            children: t.browserFetchHint,
+                          }),
+                          // #160：浏览器路径只在启用 T1.5 时才有意义。
+                          browserFetch
+                            ? react_jsx_runtime.jsxs("div", {
+                                className: "dshfs-field",
+                                children: [
+                                  react_jsx_runtime.jsx("div", {
+                                    className: "dshfs-label",
+                                    children: react_jsx_runtime.jsx(HintCard, {
+                                      text: t.browserPathHint,
+                                      children: t.browserPathLabel,
+                                    }),
+                                  }),
+                                  react_jsx_runtime.jsx("input", {
+                                    className: "dshfs-input",
+                                    type: "text",
+                                    placeholder: t.browserPathPlaceholder,
+                                    value: browserPath,
+                                    spellCheck: false,
+                                    disabled: !ready || saving,
+                                    onChange: (e) => {
+                                      setBrowserPath(e.target.value);
+                                      setDirty(true);
+                                      setFailed(false);
+                                      setSaveError("");
+                                    },
+                                  }),
+                                ],
+                              })
+                            : null,
+                          browserFetch
+                            ? react_jsx_runtime.jsxs("div", {
+                                className: "dshfs-fetchGrid",
+                                children: [
+                                  react_jsx_runtime.jsxs("div", {
+                                    className: "dshfs-field",
+                                    children: [
+                                      react_jsx_runtime.jsx("div", {
+                                        className: "dshfs-label",
+                                        children: react_jsx_runtime.jsx(HintCard, {
+                                          text: t.browserBackendHint,
+                                          children: t.browserBackendLabel,
+                                        }),
+                                      }),
+                                      react_jsx_runtime.jsx(Dropdown, {
+                                        value: browserBackend,
+                                        disabled: !ready || saving,
+                                        onChange: (e) => {
+                                          setBrowserBackend(e.target.value);
+                                          setDirty(true);
+                                          setFailed(false);
+                                          setSaveError("");
+                                        },
+                                        children: [
+                                          react_jsx_runtime.jsx("option", { value: "", children: t.browserBackendAuto }, "inherit"),
+                                          react_jsx_runtime.jsx("option", { value: "chromium", children: t.browserBackendChromium }, "chromium"),
+                                          react_jsx_runtime.jsx("option", { value: "moli", children: t.browserBackendMoli }, "moli"),
+                                        ],
+                                      }),
+                                    ],
+                                  }),
+                                  react_jsx_runtime.jsxs("div", {
+                                    className: "dshfs-field",
+                                    children: [
+                                      react_jsx_runtime.jsx("div", {
+                                        className: "dshfs-label",
+                                        children: react_jsx_runtime.jsx(HintCard, {
+                                          text: t.browserProxyHint,
+                                          children: t.browserProxyLabel,
+                                        }),
+                                      }),
+                                      // 设置页不用原生 <select>：它的弹层由系统绘制，跟卡片主题对不上。
+                                      react_jsx_runtime.jsx(Dropdown, {
+                                        value: browserProxy,
+                                        disabled: !ready || saving,
+                                        onChange: (e) => {
+                                          setBrowserProxy(e.target.value);
+                                          setDirty(true);
+                                          setFailed(false);
+                                          setSaveError("");
+                                        },
+                                        children: [
+                                          react_jsx_runtime.jsx("option", { value: "system", children: t.browserProxySystem }, "system"),
+                                          react_jsx_runtime.jsx("option", { value: "direct", children: t.browserProxyDirect }, "direct"),
+                                          react_jsx_runtime.jsx("option", { value: "follow", children: t.browserProxyFollow }, "follow"),
+                                        ],
+                                      }),
+                                    ],
+                                  }),
+                                ],
+                              })
+                            : null,
+                        ],
+                      }),
+                    ],
+                  }),
+                  // T2+: 云端兜底层
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-segment",
+                    children: [
+                      react_jsx_runtime.jsx("div", {
+                        className: "dshfs-fetchStepHead",
+                        children: react_jsx_runtime.jsxs("span", {
+                          className: "dshfs-fetchStepTitle",
+                          children: [
+                            react_jsx_runtime.jsx("span", { className: "dshfs-badge", children: "T2+" }, "tier"),
+                            t.fetchTierCloudTitle,
+                            react_jsx_runtime.jsx("span", { className: "dshfs-badge dshfs-badgeMulti", children: t.fetchBadgeFallback }, "fb"),
+                          ],
+                        }),
+                      }),
+                      react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.fetchTierCloudDesc }),
+                      react_jsx_runtime.jsxs("div", {
+                        className: "dshfs-fetchGridTriple",
+                        children: [
+                          react_jsx_runtime.jsxs("div", {
+                            className: "dshfs-field",
+                            children: [
+                              react_jsx_runtime.jsx("div", {
+                                className: "dshfs-label",
+                                children: react_jsx_runtime.jsx(HintCard, {
+                                  text: t.fetchProTierHint,
+                                  children: t.fetchProTierLabel,
+                                }),
+                              }),
+                              react_jsx_runtime.jsxs(Dropdown, {
+                                value: fetchProTier,
+                                disabled: !ready || saving,
+                                onChange: (e) => {
+                                  const next = e.target.value;
+                                  setFetchProTier(next === "afterBrowser" || next === "beforeExa" ? next : "off");
+                                  setDirty(true);
+                                  setFailed(false);
+                                  setSaveError("");
+                                },
+                                children: [
+                                  react_jsx_runtime.jsx("option", { value: "off", children: t.fetchProTierOff }),
+                                  react_jsx_runtime.jsx("option", { value: "afterBrowser", children: t.fetchProTierAfterBrowser }),
+                                  react_jsx_runtime.jsx("option", { value: "beforeExa", children: t.fetchProTierBeforeExa }),
+                                ],
+                              }),
+                            ],
+                          }),
+                          react_jsx_runtime.jsxs("div", {
+                            className: "dshfs-field",
+                            children: [
+                              react_jsx_runtime.jsx("div", {
+                                className: "dshfs-label",
+                                children: react_jsx_runtime.jsx(HintCard, {
+                                  text: t.fetchPreferHint,
+                                  children: t.fetchPreferLabel,
+                                }),
+                              }),
+                              react_jsx_runtime.jsxs(Dropdown, {
+                                value: fetchPrefer,
+                                disabled: !ready || saving,
+                                onChange: (e) => {
+                                  setFetchPrefer(e.target.value === "firecrawl" ? "firecrawl" : "exa");
+                                  setDirty(true);
+                                  setFailed(false);
+                                  setSaveError("");
+                                },
+                                children: [
+                                  react_jsx_runtime.jsx("option", { value: "exa", children: t.fetchPreferExa }),
+                                  react_jsx_runtime.jsx("option", { value: "firecrawl", children: t.fetchPreferFirecrawl }),
+                                ],
+                              }),
+                            ],
+                          }),
+                          react_jsx_runtime.jsxs("div", {
+                            className: "dshfs-field",
+                            children: [
+                              react_jsx_runtime.jsx("div", {
+                                className: "dshfs-label",
+                                children: react_jsx_runtime.jsx(HintCard, { text: t.parallelFetchHint, children: t.parallelFetchLabel }),
+                              }),
+                              react_jsx_runtime.jsxs(Dropdown, {
+                                value: parallelFetch,
+                                disabled: !ready || saving,
+                                onChange: (e) => {
+                                  setParallelFetch(e.target.value);
+                                  setDirty(true);
+                                  setFailed(false);
+                                  setSaveError("");
+                                },
+                                children: [
+                                  react_jsx_runtime.jsx("option", { value: "off", children: t.parallelFetchOff }),
+                                  react_jsx_runtime.jsx("option", { value: "ask", children: t.parallelFetchAsk }),
+                                  react_jsx_runtime.jsx("option", { value: "keyless", children: t.parallelFetchKeyless }),
+                                  react_jsx_runtime.jsx("option", { value: "keyed", children: t.parallelFetchKeyed }),
+                                ],
+                              }),
+                            ],
+                          }),
+                        ],
+                      }),
                     ],
                   }),
                 ],
               }),
+              // 子页 2：性能、搜索代理、凭据存储与平台搜索（分三张卡片）
               react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
+                className: "dshfs-subPane" + (fetchSubTab === "perf" ? " dshfs-subPaneActive" : ""),
                 children: [
-                  react_jsx_runtime.jsxs("label", {
-                    className: "dshfs-check",
-                    children: [
-                      react_jsx_runtime.jsx("input", {
-                        type: "checkbox",
-                        checked: fetchProviderForce,
-                        disabled: !ready || saving,
-                        onChange: (e) => {
-                          setFetchProviderForce(e.target.checked);
-                          setDirty(true);
-                          setFailed(false);
-                          setSaveError("");
-                        },
-                      }),
-                      react_jsx_runtime.jsx(HintCard, { text: t.fetchForceHint, children: t.fetchForceLabel }),
-                    ],
+              // 卡片 1：网络与凭据存储
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-segment",
+                children: [
+                  react_jsx_runtime.jsx("div", {
+                    className: "dshfs-fetchStepHead",
+                    children: react_jsx_runtime.jsx("span", {
+                      className: "dshfs-fetchStepTitle",
+                      children: t.perfGroupNetworkKeys,
+                    }),
                   }),
-                ],
-              }),
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
                 children: [
@@ -3720,387 +4354,6 @@ react_jsx_runtime.jsxs("div", {
                       setFailed(false);
                       setSaveError("");
                     },
-                  }),
-                ],
-              }),
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
-                children: [
-                  react_jsx_runtime.jsx("div", {
-                    className: "dshfs-label",
-                    children: react_jsx_runtime.jsx(HintCard, {
-                      text: t.fetchProxyHint,
-                      children: t.fetchProxyLabel,
-                    }),
-                  }),
-                  react_jsx_runtime.jsx("input", {
-                    className: "dshfs-input",
-                    type: "text",
-                    placeholder: t.fetchProxyPlaceholder,
-                    value: fetchProxy,
-                    spellCheck: false,
-                    disabled: !ready || saving,
-                    onChange: (e) => {
-                      setFetchProxy(e.target.value);
-                      setDirty(true);
-                      setFailed(false);
-                      setSaveError("");
-                    },
-                  }),
-                ],
-              }),
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
-                children: [
-                  react_jsx_runtime.jsxs("label", {
-                    className: "dshfs-check",
-                    children: [
-                      react_jsx_runtime.jsx("input", {
-                        type: "checkbox",
-                        checked: fetchUsesSearchProxy,
-                        disabled: !ready || saving,
-                        onChange: (e) => {
-                          setFetchUsesSearchProxy(e.target.checked);
-                          setDirty(true);
-                          setFailed(false);
-                          setSaveError("");
-                        },
-                      }),
-                      react_jsx_runtime.jsx(HintCard, {
-                        text: t.fetchProxyInheritHint,
-                        children: t.fetchProxyInheritLabel,
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
-                children: [
-                  react_jsx_runtime.jsx("div", {
-                    className: "dshfs-label",
-                    children: react_jsx_runtime.jsx(HintCard, {
-                      text: t.githubPrefixHint,
-                      children: t.githubPrefixLabel,
-                    }),
-                  }),
-                  react_jsx_runtime.jsx("input", {
-                    className: "dshfs-input",
-                    type: "text",
-                    placeholder: t.githubPrefixPlaceholder,
-                    value: githubPrefix,
-                    spellCheck: false,
-                    disabled: !ready || saving,
-                    onChange: (e) => {
-                      setGithubPrefix(e.target.value);
-                      setDirty(true);
-                      setFailed(false);
-                      setSaveError("");
-                    },
-                  }),
-                ],
-              }),
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
-                children: [
-                  react_jsx_runtime.jsxs("label", {
-                    className: "dshfs-platform",
-                    children: [
-                      react_jsx_runtime.jsx("input", {
-                        type: "checkbox",
-                        checked: browserFetch,
-                        disabled: !ready || saving,
-                        onChange: (e) => {
-                          setBrowserFetch(e.target.checked);
-                          setDirty(true);
-                          setFailed(false);
-                          setSaveError("");
-                        },
-                      }),
-                      t.browserFetchLabel,
-                    ],
-                  }),
-                  react_jsx_runtime.jsx("p", {
-                    className: "dshfs-hint",
-                    children: t.browserFetchHint,
-                  }),
-                  // #160：浏览器路径只在启用 T1.5 时才有意义。
-                  browserFetch
-                    ? react_jsx_runtime.jsxs("div", {
-                        className: "dshfs-field",
-                        children: [
-                          react_jsx_runtime.jsx("div", {
-                            className: "dshfs-label",
-                            children: react_jsx_runtime.jsx(HintCard, {
-                              text: t.browserPathHint,
-                              children: t.browserPathLabel,
-                            }),
-                          }),
-                          react_jsx_runtime.jsx("input", {
-                            className: "dshfs-input",
-                            type: "text",
-                            placeholder: t.browserPathPlaceholder,
-                            value: browserPath,
-                            spellCheck: false,
-                            disabled: !ready || saving,
-                            onChange: (e) => {
-                              setBrowserPath(e.target.value);
-                              setDirty(true);
-                              setFailed(false);
-                              setSaveError("");
-                            },
-                          }),
-                        ],
-                      })
-                    : null,
-                  browserFetch
-                    ? react_jsx_runtime.jsxs("div", {
-                        className: "dshfs-field",
-                        children: [
-                          react_jsx_runtime.jsx("div", {
-                            className: "dshfs-label",
-                            children: react_jsx_runtime.jsx(HintCard, {
-                              text: t.browserBackendHint,
-                              children: t.browserBackendLabel,
-                            }),
-                          }),
-                          react_jsx_runtime.jsx(Dropdown, {
-                            value: browserBackend,
-                            disabled: !ready || saving,
-                            onChange: (e) => {
-                              setBrowserBackend(e.target.value);
-                              setDirty(true);
-                              setFailed(false);
-                              setSaveError("");
-                            },
-                            children: [
-                              react_jsx_runtime.jsx("option", { value: "", children: t.browserBackendAuto }, "inherit"),
-                              react_jsx_runtime.jsx("option", { value: "chromium", children: t.browserBackendChromium }, "chromium"),
-                              react_jsx_runtime.jsx("option", { value: "moli", children: t.browserBackendMoli }, "moli"),
-                            ],
-                          }),
-                        ],
-                      })
-                    : null,
-                  browserFetch
-                    ? react_jsx_runtime.jsxs("div", {
-                        className: "dshfs-field",
-                        children: [
-                          react_jsx_runtime.jsx("div", {
-                            className: "dshfs-label",
-                            children: react_jsx_runtime.jsx(HintCard, {
-                              text: t.browserProxyHint,
-                              children: t.browserProxyLabel,
-                            }),
-                          }),
-                          // 设置页不用原生 <select>：它的弹层由系统绘制，跟卡片主题对不上。
-                          react_jsx_runtime.jsx(Dropdown, {
-                            value: browserProxy,
-                            disabled: !ready || saving,
-                            onChange: (e) => {
-                              setBrowserProxy(e.target.value);
-                              setDirty(true);
-                              setFailed(false);
-                              setSaveError("");
-                            },
-                            children: [
-                              react_jsx_runtime.jsx("option", { value: "system", children: t.browserProxySystem }, "system"),
-                              react_jsx_runtime.jsx("option", { value: "direct", children: t.browserProxyDirect }, "direct"),
-                              react_jsx_runtime.jsx("option", { value: "follow", children: t.browserProxyFollow }, "follow"),
-                            ],
-                          }),
-                        ],
-                      })
-                    : null,
-                  // #250：正文抽取三选一（关闭 / 内置 simple / 外部命令 cli）。
-                  // T1 和 T1.5 都生效，与浏览器开关无关。
-                  react_jsx_runtime.jsxs("div", {
-                    className: "dshfs-field",
-                    children: [
-                      react_jsx_runtime.jsx("div", {
-                        className: "dshfs-label",
-                        children: react_jsx_runtime.jsx(HintCard, {
-                          text: t.extractHint,
-                          children: t.extractLabel,
-                        }),
-                      }),
-                      react_jsx_runtime.jsx(Dropdown, {
-                        value: extract,
-                        disabled: !ready || saving,
-                        onChange: (e) => {
-                          setExtract(["off", "simple", "cli"].includes(e.target.value) ? e.target.value : "off");
-                          setDirty(true);
-                          setFailed(false);
-                          setSaveError("");
-                        },
-                        children: [
-                          react_jsx_runtime.jsx("option", { value: "off", children: t.extractModeOff }, "off"),
-                          react_jsx_runtime.jsx("option", { value: "simple", children: t.extractModeSimple }, "simple"),
-                          react_jsx_runtime.jsx("option", { value: "cli", children: t.extractModeCli }, "cli"),
-                        ],
-                      }),
-                      extract === "cli"
-                        ? react_jsx_runtime.jsxs("div", {
-                            className: "dshfs-field",
-                            children: [
-                              react_jsx_runtime.jsx("div", {
-                                className: "dshfs-label",
-                                children: react_jsx_runtime.jsx(HintCard, {
-                                  text: t.extractCommandHint,
-                                  children: t.extractCommandLabel,
-                                }),
-                              }),
-                              react_jsx_runtime.jsx("input", {
-                                className: "dshfs-input",
-                                type: "text",
-                                placeholder: t.extractCommandPlaceholder,
-                                value: extractCommand,
-                                spellCheck: false,
-                                disabled: !ready || saving,
-                                onChange: (e) => {
-                                  setExtractCommand(e.target.value);
-                                  setDirty(true);
-                                  setFailed(false);
-                                  setSaveError("");
-                                },
-                              }),
-                            ],
-                          })
-                        : null,
-                      extract === "cli"
-                        ? react_jsx_runtime.jsxs("div", {
-                            className: "dshfs-field",
-                            children: [
-                              react_jsx_runtime.jsx("div", {
-                                className: "dshfs-label",
-                                children: react_jsx_runtime.jsx(HintCard, {
-                                  text: t.extractArgsHint,
-                                  children: t.extractArgsLabel,
-                                }),
-                              }),
-                              react_jsx_runtime.jsx("textarea", {
-                                className: "dshfs-textarea",
-                                rows: 3,
-                                placeholder: t.extractArgsPlaceholder,
-                                value: extractArgs,
-                                spellCheck: false,
-                                disabled: !ready || saving,
-                                onChange: (e) => {
-                                  setExtractArgs(e.target.value);
-                                  setDirty(true);
-                                  setFailed(false);
-                                  setSaveError("");
-                                },
-                              }),
-                            ],
-                          })
-                        : null,
-                    ],
-                  }),
-                ],
-              }),
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
-                children: [
-                  react_jsx_runtime.jsx("div", {
-                    className: "dshfs-label",
-                    children: react_jsx_runtime.jsx(HintCard, {
-                      text: t.fakeIpCidrsHint,
-                      children: t.fakeIpCidrsLabel,
-                    }),
-                  }),
-                  react_jsx_runtime.jsx("textarea", {
-                    className: "dshfs-textarea",
-                    rows: 3,
-                    placeholder: "198.18.0.0/15",
-                    value: allowFakeIpCidrs,
-                    spellCheck: false,
-                    disabled: !ready || saving,
-                    onChange: (e) => {
-                      setAllowFakeIpCidrs(e.target.value);
-                      setDirty(true);
-                      setFailed(false);
-                      setSaveError("");
-                    },
-                  }),
-                ],
-              }),
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
-                children: [
-                  react_jsx_runtime.jsx("div", {
-                    className: "dshfs-label",
-                    children: react_jsx_runtime.jsx(HintCard, {
-                      text: t.fetchPreferHint,
-                      children: t.fetchPreferLabel,
-                    }),
-                  }),
-                  react_jsx_runtime.jsxs(Dropdown, {
-                    value: fetchPrefer,
-                    disabled: !ready || saving,
-                    onChange: (e) => {
-                      setFetchPrefer(e.target.value === "firecrawl" ? "firecrawl" : "exa");
-                      setDirty(true);
-                      setFailed(false);
-                      setSaveError("");
-                    },
-                    children: [
-                      react_jsx_runtime.jsx("option", { value: "exa", children: t.fetchPreferExa }),
-                      react_jsx_runtime.jsx("option", { value: "firecrawl", children: t.fetchPreferFirecrawl }),
-                    ],
-                  }),
-                ],
-              }),
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
-                children: [
-                  react_jsx_runtime.jsx("div", {
-                    className: "dshfs-label",
-                    children: react_jsx_runtime.jsx(HintCard, {
-                      text: t.fetchProTierHint,
-                      children: t.fetchProTierLabel,
-                    }),
-                  }),
-                  react_jsx_runtime.jsxs(Dropdown, {
-                    value: fetchProTier,
-                    disabled: !ready || saving,
-                    onChange: (e) => {
-                      const next = e.target.value;
-                      setFetchProTier(next === "afterBrowser" || next === "beforeExa" ? next : "off");
-                      setDirty(true);
-                      setFailed(false);
-                      setSaveError("");
-                    },
-                    children: [
-                      react_jsx_runtime.jsx("option", { value: "off", children: t.fetchProTierOff }),
-                      react_jsx_runtime.jsx("option", { value: "afterBrowser", children: t.fetchProTierAfterBrowser }),
-                      react_jsx_runtime.jsx("option", { value: "beforeExa", children: t.fetchProTierBeforeExa }),
-                    ],
-                  }),
-                ],
-              }),
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
-                children: [
-                  react_jsx_runtime.jsx("div", {
-                    className: "dshfs-label",
-                    children: react_jsx_runtime.jsx(HintCard, { text: t.parallelFetchHint, children: t.parallelFetchLabel }),
-                  }),
-                  react_jsx_runtime.jsxs(Dropdown, {
-                    value: parallelFetch,
-                    disabled: !ready || saving,
-                    onChange: (e) => {
-                      setParallelFetch(e.target.value);
-                      setDirty(true);
-                      setFailed(false);
-                      setSaveError("");
-                    },
-                    children: [
-                      react_jsx_runtime.jsx("option", { value: "off", children: t.parallelFetchOff }),
-                      react_jsx_runtime.jsx("option", { value: "ask", children: t.parallelFetchAsk }),
-                      react_jsx_runtime.jsx("option", { value: "keyless", children: t.parallelFetchKeyless }),
-                      react_jsx_runtime.jsx("option", { value: "keyed", children: t.parallelFetchKeyed }),
-                    ],
                   }),
                 ],
               }),
@@ -4139,6 +4392,19 @@ react_jsx_runtime.jsxs("div", {
                   }),
                 ],
               }),
+                ],
+              }),
+              // 卡片 2：平台快捷搜索
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-segment",
+                children: [
+                  react_jsx_runtime.jsx("div", {
+                    className: "dshfs-fetchStepHead",
+                    children: react_jsx_runtime.jsx("span", {
+                      className: "dshfs-fetchStepTitle",
+                      children: t.perfGroupPlatforms,
+                    }),
+                  }),
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
                 children: [
@@ -4176,9 +4442,21 @@ react_jsx_runtime.jsxs("div", {
                   }),
                 ],
               }),
+                ],
+              }),
+              // 卡片 3：缓存、档位与预算
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-segment",
+                children: [
+                  react_jsx_runtime.jsx("div", {
+                    className: "dshfs-fetchStepHead",
+                    children: react_jsx_runtime.jsx("span", {
+                      className: "dshfs-fetchStepTitle",
+                      children: t.perfGroupCacheBudget,
+                    }),
+                  }),
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
-                "data-dsh-sep": "above",
                 id: "dshfs-anchor-performance",
                 "data-dsh-section": "performance",
                 children: [
@@ -4429,6 +4707,10 @@ react_jsx_runtime.jsxs("div", {
                       }),
                     ],
                   }, "maxResults"),
+                ],
+              }),
+                ],
+              }),
                 ],
               }),
                 ],

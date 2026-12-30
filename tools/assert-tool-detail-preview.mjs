@@ -117,7 +117,7 @@ check("展开状态是纯界面状态，不写配置", () => {
   // 展开/收起的点击只改界面状态。复选框的 onChange 才置 dirty —— 所以只检查
   // 展开按钮那一段的 onClick，而不是整行。
   const at = client.indexOf('className: "dshfs-toolToggle"');
-  const end = client.indexOf('children: ["详情"', at);
+  const end = client.indexOf('children: [t.toolDetailsBtn', at);
   const onClick = client.slice(at, end);
   assert.ok(onClick.includes("setExpandedTool"), "the toggle must flip the expanded state");
   assert.equal(/setDirty\(true\)/.test(onClick), false, "expanding a tool must not dirty the form");

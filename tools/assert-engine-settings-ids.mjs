@@ -22,8 +22,10 @@ const settingsIds = () => {
 
 const branches = () => [...client.matchAll(/id === "([a-z0-9-]+)"\) \{/g)].map((m) => m[1]);
 
-check("tavily is listed in ENGINE_SETTINGS_IDS", () => {
-  assert.ok(settingsIds().includes("tavily"), `ENGINE_SETTINGS_IDS = ${settingsIds().join(", ")}`);
+check("tavily relay URL moved to custom gateways card (no empty settings button)", () => {
+  assert.equal(settingsIds().includes("tavily"), false, `tavily should not stay in ENGINE_SETTINGS_IDS: ${settingsIds().join(", ")}`);
+  assert.match(client, /"customGateways"/);
+  assert.match(client, /engineSettingField\("tavilyUrl", t\.tavilyUrlLabel, tavilyUrl, setTavilyUrl, \{/);
 });
 
 check("every engine that has a settings branch is reachable", () => {

@@ -29,18 +29,18 @@ check("the separator is a real rule, not a comment", () => {
 
 check("only intra-tab sections carry the separator marker", () => {
   const count = (client.match(MARKER) ?? []).length;
-  assert.equal(count, 3, `expected 3 intra-tab separators (pools, performance, diagnostics), found ${count}`);
+  assert.equal(count, 2, `expected 2 intra-tab separators (pools, diagnostics), found ${count}`);
 });
 
 check("each marker sits on an intra-tab module, never on the first module of a tab", () => {
   const sectionAt = (id) => client.indexOf(`"data-dsh-section": "${id}"`);
-  for (const id of ["performance", "diagnostics"]) {
+  for (const id of ["diagnostics"]) {
     const at = sectionAt(id);
     assert.ok(at > 0, `section ${id} missing`);
     const window = client.slice(at - 400, at + 60);
     assert.ok(window.includes(`"data-dsh-sep": "above",`), `section ${id} has no separator`);
   }
-  for (const first of ["engines", "data", "fallback", "behavior", "fetch", "prompt", "extensions"]) {
+  for (const first of ["engines", "data", "fallback", "behavior", "fetch", "performance", "prompt", "extensions"]) {
     const win = client.slice(sectionAt(first) - 400, sectionAt(first) + 60);
     assert.equal(win.includes(`"data-dsh-sep": "above",`), false, `tab/sub-tab lead module "${first}" must not draw a line above itself`);
   }

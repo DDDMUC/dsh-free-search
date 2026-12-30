@@ -133,7 +133,7 @@ try {
     html = "<article>" + text + "</article>";
     assert.equal((await p.fetch(page)).body.content, html);
     html = "<title>Article</title><script>" + "x".repeat(400) + "</script>";
-    assert.equal((await provider("off").fetch(page)).body.content, "<title>Article</title>");
+    assert.equal((await provider("off", { browserEnabled: () => false }).fetch(page)).body.content, "<title>Article</title>");
     assert.equal(calls.length, n);
     assert.equal((await p.fetch(page)).body.content, "<title>Article</title>");
     assert.equal(calls.length, n);
