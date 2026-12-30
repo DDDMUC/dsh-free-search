@@ -63,7 +63,7 @@ await check("reordering never loses an engine", () => {
 
 await check("the list holds every engine in a fixed order that can be rearranged", () => {
   // 任何已保存的顺序都只是「顺序」：清单永远是全部引擎。
-  for (const saved of [["sogou", "exa"], ["exa", "metaso"], ["specstream", "metaso"]]) {
+  for (const saved of [["sogou", "exa"], ["exa", "metaso"], ["searchapi", "metaso"]]) {
     const order = normalizeFallbackOrder(saved);
     assert.deepEqual(order.slice(0, saved.length), saved, "the saved head is respected");
     assert.equal(order.length, ALL_ENGINES.length, "and the catalog is never shorter");

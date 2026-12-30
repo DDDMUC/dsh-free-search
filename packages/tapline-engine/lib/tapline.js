@@ -1,13 +1,25 @@
-// Tapline Brave Search API.
-// GET https://api.tapline.sh/v1/brave-search/search?query=... with an X-API-Key header;
-// billed per call, so this engine is keyed and stays explicit-only (never in the default fallback chain).
-import { stripTags, uniqueSources } from "./shared.js";
-import { proxyFetch } from "../proxy_fetch.js";
-
+// Tapline Brave Search API (optional extension package, explicit-only).
+// GET https://api.tapline.sh/v1/brave-search/search?query=... with an X-API-Key header.
 const TAPLINE_URL = "https://api.tapline.sh/v1/brave-search/search";
 const TAPLINE_USER_AGENT = "dsh-free-search (+https://github.com/DDDMUC/dsh-free-search)";
-// One call returns up to 20 web results; there is no count parameter.
 const MAX_RESULTS = 20;
+
+function stripTags(value) {
+  return String(value ?? "").replace(/<[^>]+>/g, "");
+}
+
+function uniqueSources(sources, limit = 10) {
+  const seen = new Set();
+  const out = [];
+  for (const source of sources) {
+    if (source?.url && !seen.has(source.url)) {
+      seen.add(source.url);
+      out.push(source);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 
 function taplineErrorMessage(status, detail) {
   let upstream = "";
@@ -23,7 +35,6 @@ function taplineErrorMessage(status, detail) {
   return `Tapline API error (HTTP ${status})${suffix}`;
 }
 
-/** Time filter: past_day/week/month/year, or a date_from..date_to range for an `after` date. */
 export function buildTaplineTimeParams(timeRange) {
   if (!timeRange) return {};
   if (typeof timeRange.after === "string" && timeRange.after) {
@@ -42,14 +53,14 @@ function publishedDate(value) {
   return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : "";
 }
 
-export async function searchTapline(query, maxResults, apiKey, timeRange, signal) {
+export async function searchTapline(query, maxResults, apiKey, timeRange, signal, fetchImpl = globalThis.fetch) {
   if (!apiKey) throw new Error("Tapline search requires TAPLINE_API_KEY");
   const limit = Math.min(Math.max(Number(maxResults) || 10, 1), MAX_RESULTS);
   const params = new URLSearchParams({ query: String(query).slice(0, 400), ...buildTaplineTimeParams(timeRange) });
 
   let response;
   try {
-    response = await proxyFetch(`${TAPLINE_URL}?${params}`, {
+    response = await fetchImpl(`${TAPLINE_URL}?${params}`, {
       method: "GET",
       redirect: "error",
       headers: {
@@ -95,3 +106,18 @@ export async function searchTapline(query, maxResults, apiKey, timeRange, signal
 
   return { sources: uniqueSources(sources, limit), truncated: false };
 }
+
+export const freeSearchEngine = {
+  apiVersion: 1,
+  id: "tapline",
+  label: { zh: "Tapline", en: "Tapline" },
+  link: "https://tapline.sh",
+  time: true,
+  explicitOnly: true,
+  requiresKey: ["TAPLINE_API_KEY"],
+  async search({ query, maxResults, timeRange, keys, fetch, signal }) {
+    return searchTapline(query, maxResults, keys?.TAPLINE_API_KEY ?? "", timeRange, signal, fetch);
+  },
+};
+
+export default freeSearchEngine;

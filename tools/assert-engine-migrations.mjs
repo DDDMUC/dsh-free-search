@@ -36,15 +36,15 @@ const validEntry = (overrides = {}) => ({
   ...overrides,
 });
 
-await check("the shipped manifest declares the openai/gemini/claude migrations", () => {
+await check("the shipped manifest declares the moved extension migrations", () => {
   const raw = fs.readFileSync(new URL("lib/engine_migrations.json", root), "utf8");
   const parsed = parseMigrationManifest(raw);
   assert.deepEqual(parsed.problems, []);
   assert.equal(JSON.parse(raw).version, MIGRATION_MANIFEST_VERSION);
-  assert.deepEqual(parsed.entries.map((entry) => entry.engine), ["openai", "gemini", "claude"]);
+  assert.deepEqual(parsed.entries.map((entry) => entry.engine), ["openai", "gemini", "claude", "specstream", "tapline"]);
   for (const entry of parsed.entries) {
     assert.equal(entry.packageName, `dsh-free-search-engine-${entry.engine}`);
-    assert.equal(entry.movedIn, "1.3.3");
+    assert.equal(entry.movedIn, ["specstream", "tapline"].includes(entry.engine) ? "1.7.10" : "1.3.3");
   }
   assert.deepEqual(parsed.entries[1].requiresKey, ["GEMINI_API_KEY", "GOOGLE_API_KEY"]);
 });

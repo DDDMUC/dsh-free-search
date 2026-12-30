@@ -77,8 +77,6 @@ import { searchGoogle } from "../../lib/engines/google.js";
 import { searchMetaso } from "../../lib/engines/metaso.js";
 import { searchYandex } from "../../lib/engines/yandex.js";
 import { searchYuanbao } from "../../lib/engines/yuanbao.js";
-import { searchSpecStream } from "../../lib/engines/specstream.js";
-import { searchTapline } from "../../lib/engines/tapline.js";
 import { searchSearchApi } from "../../lib/engines/searchapi.js";
 import { searchSerpApi } from "../../lib/engines/serpapi.js";
 import { createEngineRuntime, runWithSignalAbort, ENGINE_CONCURRENCY_LIMIT, SERP_CONCURRENCY_LIMIT } from "../../lib/engine_runtime.js";
@@ -1141,10 +1139,6 @@ function apply(ctx, config) {
         site: cfg.yuanbaoSite,
       }, timeRange, signal);
     },
-    specstream: async ({ query, maxResults, signal }) =>
-      searchSpecStream(query, maxResults, await requireEngineKey("SPECSTREAM_API_KEY", "specstreamApiKey", "SpecStream", " (get one at https://specstream.ai/signup?src=dsh-free-search)"), signal),
-    tapline: async ({ query, maxResults, timeRange, signal }) =>
-      searchTapline(query, maxResults, await requireEngineKey("TAPLINE_API_KEY", "taplineApiKey", "Tapline", " (get one at https://tapline.sh)"), timeRange, signal),
     searchapi: async ({ query, maxResults, cfg, timeRange, signal }) =>
       searchSearchApi(query, maxResults, await requireEngineKey("SEARCHAPI_API_KEY", "searchapiApiKey", "SearchApi", " (get one at https://www.searchapi.io)"), cfg, timeRange, signal),
     serpapi: async ({ query, maxResults, cfg, timeRange, signal }) =>
@@ -2760,16 +2754,6 @@ function apply(ctx, config) {
           const key = await resolveApiKey("TENCENTCLOUD_WSA_APIKEY", "yuanbaoApiKey");
           if (!key) return { ok: false, error: "TENCENTCLOUD_WSA_APIKEY not configured" };
           return await searchYuanbao(q, n, key, { mode: cfg.yuanbaoMode, site: cfg.yuanbaoSite }, tr, signal);
-        }
-        case "specstream": {
-          const key = await resolveApiKey("SPECSTREAM_API_KEY", "specstreamApiKey");
-          if (!key) return { ok: false, error: "SPECSTREAM_API_KEY not configured" };
-          return await searchSpecStream(q, n, key, signal);
-        }
-        case "tapline": {
-          const key = await resolveApiKey("TAPLINE_API_KEY", "taplineApiKey");
-          if (!key) return { ok: false, error: "TAPLINE_API_KEY not configured" };
-          return await searchTapline(q, n, key, tr, signal);
         }
         case "searchapi": {
           const key = await resolveApiKey("SEARCHAPI_API_KEY", "searchapiApiKey");
@@ -4622,8 +4606,6 @@ export {
   searchSearxng,
   searchSerpbase,
   searchSerply,
-  searchSpecStream,
-  searchTapline,
   searchSearchApi,
   searchGoogle,
   searchYoucom,

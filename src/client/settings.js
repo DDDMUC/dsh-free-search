@@ -322,8 +322,6 @@ function FreeSearchCard(props) {
     metaso: [metasoKey, setMetasoKey],
     yandex: [yandexKey, setYandexKey],
     yuanbao: [yuanbaoKey, setYuanbaoKey],
-    specstream: [specstreamKey, setSpecstreamKey],
-    tapline: [taplineKey, setTaplineKey],
     searchapi: [searchapiKey, setSearchapiKey],
     serpapi: [serpapiKey, setSerpapiKey],
     you: [youcomKey, setYoucomKey],

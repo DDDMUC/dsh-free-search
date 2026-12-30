@@ -287,28 +287,14 @@ assert(REQUIRED_CREDENTIALS.outcrawl === undefined, "REQUIRED_CREDENTIALS 不再
   }
 }
 
-// ---------- L. specstream 注册点与显式专用契约 ----------
-// 显式专用引擎：需 key，不进默认回退链 / Auto 路由 / 语言池；GET /v1/web-search + Bearer，返回 data.sources[]。
-section("L. specstream 注册点");
-assert(ALL_ENGINES.includes("specstream"), "ALL_ENGINES 含 specstream");
+// ---------- L. specstream 已迁为显式专用扩展包 ----------
+section("L. specstream 扩展包");
+assert(!ALL_ENGINES.includes("specstream"), "ALL_ENGINES 不再含 specstream");
 assert(!DEFAULT_FALLBACK_ORDER.includes("specstream"), "specstream 不在 DEFAULT_FALLBACK_ORDER 里");
-assert(EXPLICIT_ONLY_ENGINES.includes("specstream"), "specstream 在 EXPLICIT_ONLY_ENGINES 里");
+assert(!EXPLICIT_ONLY_ENGINES.includes("specstream"), "内置 EXPLICIT_ONLY_ENGINES 不再含 specstream");
 assert(!KEYLESS_ENGINES.includes("specstream"), "specstream 需要 key，不得进入 KEYLESS_ENGINES");
 assert(!TIME_ENGINES.includes("specstream"), "specstream 不接 timeRange，不进 TIME_ENGINES");
-assert(!routeEngines("specstream test", {}).includes("specstream"), "英文 Auto 路由不含 specstream");
-assert(!routeEngines("中文查询", {}).includes("specstream"), "中文 Auto 路由不含 specstream");
-assert(
-  !routeEngines("specstream test", { enPool: ["bing", "specstream"] }).includes("specstream"),
-  "specstream 不能进入 enPool"
-);
-assert(
-  !routeEngines("中文查询", { zhPool: ["bing", "specstream"] }).includes("specstream"),
-  "specstream 不能进入 zhPool"
-);
-assert(
-  !!REQUIRED_CREDENTIALS.specstream?.some((r) => r.env === "SPECSTREAM_API_KEY" && r.settings === "specstreamApiKey"),
-  "REQUIRED_CREDENTIALS 声明 SPECSTREAM_API_KEY"
-);
+assert(!REQUIRED_CREDENTIALS.specstream, "REQUIRED_CREDENTIALS 不再内置声明 specstream");
 {
   const { readFileSync } = await import("node:fs");
   const { fileURLToPath } = await import("node:url");
@@ -316,23 +302,14 @@ assert(
   const here = path.dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(path.join(here, "..", "lib", "index.js"), "utf8");
   const client = readFileSync(path.join(here, "..", "lib", "client.js"), "utf8");
-  assert(/specstream: async/.test(src), "provider registry has a specstream runner");
-  assert(/case "specstream":/.test(src), "runEngineTest 的 switch 里有 specstream 分支");
-  assert(/specstreamApiKey: "SPECSTREAM_API_KEY"/.test(src), "KEY_REF_MAP 映射 specstreamApiKey");
-  assert(/specstreamApiKey: z\.string\(\)\.role\("secret"\)/.test(src), "Config 里 specstreamApiKey 为 secret");
-  assert(/id: "specstream"[\s\S]{0,120}?label: "SpecStream"/.test(client), "设置页引擎列表含 SpecStream");
-  assert(/\["specstreamApiKey", specstreamKey\]/.test(client), "设置页保存 specstreamApiKey");
-  assert(EXPLICIT_ONLY_ENGINES.includes("specstream"), "共享 EXPLICIT_ONLY_ENGINES 含 specstream");
-  assert(client.includes("EXPLICIT_ONLY_ENGINES"), "设置页使用共享的显式专用清单");
-  const clientFallback = client.match(/const DEFAULT_FALLBACK_ORDER = \[([^\]]+)\];/)?.[1] ?? "";
-  assert(!clientFallback.includes('"specstream"'), "设置页 DEFAULT_FALLBACK_ORDER 不含 specstream");
-  // 「仅手动选择」区块已删除：这些引擎现在都在回退优先级清单里，key 挂在行上。
+  assert(/specstreamApiKey: z\.string\(\)\.role\("secret"\)/.test(src), "Config 保留 specstreamApiKey 兼容旧配置");
   assert(/const isModelSearchEngine = \(id\) =>/.test(client), "设置页动态识别模型内置搜索扩展");
-  assert(EXPLICIT_ONLY_ENGINES.length === 7 && !EXPLICIT_ONLY_ENGINES.includes("openai"), "共享显式专用内置清单不含模型类扩展");
+  assert(EXPLICIT_ONLY_ENGINES.length === 5 && !EXPLICIT_ONLY_ENGINES.includes("openai"), "共享显式专用内置清单不含已迁移扩展");
   assert(!/specstreamPh/.test(client), "设置页不恢复旧版全局 key 输入框");
 }
 {
-  const { searchSpecStream } = await import("../lib/index.js");
+  const { searchSpecStream, freeSearchEngine } = await import("../packages/specstream-engine/lib/specstream.js");
+  assert(freeSearchEngine.explicitOnly === true && freeSearchEngine.time === false, "specstream 扩展包保持 explicitOnly + time: false");
   const realFetch = globalThis.fetch;
   let captured;
   globalThis.fetch = async (url, init) => {

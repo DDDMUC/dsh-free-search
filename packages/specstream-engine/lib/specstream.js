@@ -1,12 +1,20 @@
-// SpecStream Search API.
-// GET https://api.specstream.ai/v1/web-search?q=...&num=... with a Bearer key;
-// billed per search, so this engine is keyed and stays explicit-only (never in the default fallback chain).
-import { uniqueSources } from "./shared.js";
-import { proxyFetch } from "../proxy_fetch.js";
-
+// SpecStream Search API (optional extension package, explicit-only).
+// GET https://api.specstream.ai/v1/web-search?q=...&num=... with a Bearer key.
 const SPECSTREAM_URL = "https://api.specstream.ai/v1/web-search";
-// Up to 10 results is one search at the base price; more results cost more.
 const MAX_RESULTS = 10;
+
+function uniqueSources(sources, limit = 10) {
+  const seen = new Set();
+  const out = [];
+  for (const source of sources) {
+    if (source?.url && !seen.has(source.url)) {
+      seen.add(source.url);
+      out.push(source);
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 
 function specstreamErrorMessage(status, detail) {
   let upstream = "";
@@ -27,14 +35,14 @@ function publishedDate(value) {
   return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : "";
 }
 
-export async function searchSpecStream(query, maxResults, apiKey, signal) {
+export async function searchSpecStream(query, maxResults, apiKey, signal, fetchImpl = globalThis.fetch) {
   if (!apiKey) throw new Error("SpecStream search requires SPECSTREAM_API_KEY");
   const limit = Math.min(Math.max(Number(maxResults) || 10, 1), MAX_RESULTS);
   const url = `${SPECSTREAM_URL}?${new URLSearchParams({ q: query, num: String(limit) })}`;
 
   let response;
   try {
-    response = await proxyFetch(url, {
+    response = await fetchImpl(url, {
       method: "GET",
       redirect: "error",
       headers: {
@@ -80,3 +88,18 @@ export async function searchSpecStream(query, maxResults, apiKey, signal) {
 
   return { sources: uniqueSources(sources, limit), truncated: false };
 }
+
+export const freeSearchEngine = {
+  apiVersion: 1,
+  id: "specstream",
+  label: { zh: "SpecStream", en: "SpecStream" },
+  link: "https://specstream.ai/signup?src=dsh-free-search",
+  time: false,
+  explicitOnly: true,
+  requiresKey: ["SPECSTREAM_API_KEY"],
+  async search({ query, maxResults, keys, fetch, signal }) {
+    return searchSpecStream(query, maxResults, keys?.SPECSTREAM_API_KEY ?? "", signal, fetch);
+  },
+};
+
+export default freeSearchEngine;

@@ -21,6 +21,20 @@
       "movedIn": "1.3.3",
       "requiresKey": ["ANTHROPIC_API_KEY"],
       "legacyConfigFields": { "ANTHROPIC_API_KEY": "claudeApiKey" }
+    },
+    {
+      "engine": "specstream",
+      "packageName": "dsh-free-search-engine-specstream",
+      "movedIn": "1.7.10",
+      "requiresKey": ["SPECSTREAM_API_KEY"],
+      "legacyConfigFields": { "SPECSTREAM_API_KEY": "specstreamApiKey" }
+    },
+    {
+      "engine": "tapline",
+      "packageName": "dsh-free-search-engine-tapline",
+      "movedIn": "1.7.10",
+      "requiresKey": ["TAPLINE_API_KEY"],
+      "legacyConfigFields": { "TAPLINE_API_KEY": "taplineApiKey" }
     }
   ]
 }

@@ -700,8 +700,6 @@ const KEY_REF_MAP = {
   metasoApiKey: "METASO_API_KEY",
   yandexApiKey: "YANDEX_API_KEY",
   yuanbaoApiKey: "TENCENTCLOUD_WSA_APIKEY",
-  specstreamApiKey: "SPECSTREAM_API_KEY",
-  taplineApiKey: "TAPLINE_API_KEY",
   searchapiApiKey: "SEARCHAPI_API_KEY",
   serpapiApiKey: "SERPAPI_API_KEY",
   openalexApiKey: "OPENALEX_API_KEY",

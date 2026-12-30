@@ -173,6 +173,45 @@ const specs = [
       assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(body.fromDate), "linkup sends fromDate");
     },
   },
+  {
+    id: "specstream",
+    dir: "specstream-engine",
+    env: "SPECSTREAM_API_KEY",
+    time: false,
+    label: "SpecStream",
+    fixture: () => ({
+      body: {
+        data: {
+          sources: [{ title: "SpecStream", url: "https://example.test/specstream", snippet: "snip", published: "2026-12-01T00:00:00Z" }],
+        },
+      },
+    }),
+    verify: (call) => {
+      const url = new URL(call.url);
+      assert.equal(url.origin + url.pathname, "https://api.specstream.ai/v1/web-search");
+      assert.equal(call.init.headers.authorization, "Bearer key");
+      assert.equal(url.searchParams.get("q"), "q");
+    },
+  },
+  {
+    id: "tapline",
+    dir: "tapline-engine",
+    env: "TAPLINE_API_KEY",
+    time: true,
+    label: "Tapline",
+    fixture: () => ({
+      body: {
+        results: [{ title: "Tapline", url: "https://example.test/tapline", description: "snip", published_at: "2026-12-02T00:00:00Z" }],
+      },
+    }),
+    verify: (call) => {
+      const url = new URL(call.url);
+      assert.equal(url.origin + url.pathname, "https://api.tapline.sh/v1/brave-search/search");
+      assert.equal(call.init.headers["x-api-key"], "key");
+      assert.equal(url.searchParams.get("query"), "q");
+      assert.equal(url.searchParams.get("freshness"), "past_week");
+    },
+  },
 ];
 
 try {
@@ -267,6 +306,8 @@ try {
       OPENAI_API_KEY: "openaiApiKey",
       GEMINI_API_KEY: "geminiApiKey",
       ANTHROPIC_API_KEY: "claudeApiKey",
+      SPECSTREAM_API_KEY: "specstreamApiKey",
+      TAPLINE_API_KEY: "taplineApiKey",
     });
     const indexSrc = fs.readFileSync(path.join(root, "lib", "index.js"), "utf8");
     assert.match(indexSrc, /resolveApiKey\(name, LEGACY_EXTERNAL_KEY_FIELDS\[name\] \?\? null\)/);

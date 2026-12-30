@@ -1,0 +1,28 @@
+{
+  "name": "dsh-free-search-engine-tapline",
+  "version": "0.1.0",
+  "description": "Tapline Brave Search engine for dsh-free-search (optional install, explicit-only)",
+  "type": "module",
+  "main": "./lib/tapline.js",
+  "exports": {
+    ".": "./lib/tapline.js"
+  },
+  "dsh": {
+    "freeSearch": "./lib/tapline.js"
+  },
+  "files": [
+    "lib/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-free-search",
+    "tapline",
+    "search"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=22"
+  }
+}

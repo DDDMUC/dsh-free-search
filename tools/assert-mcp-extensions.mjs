@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fsx-mcp-ext-"));
 const nodeModules = path.join(tmp, "node_modules");
 fs.mkdirSync(nodeModules, { recursive: true });
-for (const dir of ["brave-engine", "baidu-engine", "kimi-engine", "aliyun-engine", "outcrawl-engine", "tinyfish-engine", "jina-engine", "bocha-engine", "linkup-engine"]) {
+for (const dir of ["brave-engine", "baidu-engine", "kimi-engine", "aliyun-engine", "outcrawl-engine", "tinyfish-engine", "jina-engine", "bocha-engine", "linkup-engine", "specstream-engine", "tapline-engine"]) {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "packages", dir, "package.json"), "utf8"));
   fs.cpSync(path.join(root, "packages", dir), path.join(nodeModules, pkg.name), { recursive: true });
 }
@@ -42,9 +42,9 @@ let discovered;
 try {
   discovered = await discoverMcpExtensions({ dirs: [nodeModules] });
 
-  await check("all nine extension packages are discovered by MCP", async () => {
+  await check("all eleven extension packages are discovered by MCP", async () => {
     const ids = discovered.engines.map((engine) => engine.id).sort();
-    assert.deepEqual(ids, ["aliyun", "baidu", "bocha", "brave", "jina", "kimi", "linkup", "outcrawl", "tinyfish"]);
+    assert.deepEqual(ids, ["aliyun", "baidu", "bocha", "brave", "jina", "kimi", "linkup", "outcrawl", "specstream", "tapline", "tinyfish"]);
     assert.equal(discovered.failures.length, 0);
     for (const id of ids) {
       assert.ok(MCP_ENGINE_IDS.includes(id), `${id} is in MCP_ENGINE_IDS`);
@@ -59,7 +59,7 @@ try {
     const web = response.result.tools.find((tool) => tool.name === "web_search");
     const multi = response.result.tools.find((tool) => tool.name === "multi_search");
     const test = response.result.tools.find((tool) => tool.name === "free_search_test");
-    for (const id of ["brave", "baidu", "kimi", "aliyun", "outcrawl", "tinyfish", "jina", "bocha", "linkup"]) {
+    for (const id of ["brave", "baidu", "kimi", "aliyun", "outcrawl", "tinyfish", "jina", "bocha", "linkup", "specstream", "tapline"]) {
       assert.ok(web.inputSchema.properties.engine.enum.includes(id), `web_search enum has ${id}`);
       assert.ok(multi.inputSchema.properties.engines.items.enum.includes(id), `multi_search enum has ${id}`);
       assert.ok(test.inputSchema.properties.engines.items.enum.includes(id), `free_search_test enum has ${id}`);

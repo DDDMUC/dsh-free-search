@@ -77,7 +77,7 @@ check("keyless 清单与 engineRunners 的 key 守卫一致", () => {
     const to = i + 1 < marks.length ? marks[i + 1].at : block.length;
     bodies.set(marks[i].id, block.slice(marks[i].at, to));
   }
-  assert.ok(bodies.size > 30, `只解析到 ${bodies.size} 个 runner，解析方式失效了`);
+  assert.ok(bodies.size >= 29, `只解析到 ${bodies.size} 个 runner，解析方式失效了`);
 
   // A KEY guard means "no credential, no run". A setup guard (agy's missing CLI,
   // a self-hosted instance) is a different thing and is allowed in a keyless

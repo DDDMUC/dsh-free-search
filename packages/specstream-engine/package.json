@@ -1,0 +1,28 @@
+{
+  "name": "dsh-free-search-engine-specstream",
+  "version": "0.1.0",
+  "description": "SpecStream Web Search engine for dsh-free-search (optional install, explicit-only)",
+  "type": "module",
+  "main": "./lib/specstream.js",
+  "exports": {
+    ".": "./lib/specstream.js"
+  },
+  "dsh": {
+    "freeSearch": "./lib/specstream.js"
+  },
+  "files": [
+    "lib/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-free-search",
+    "specstream",
+    "search"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=22"
+  }
+}

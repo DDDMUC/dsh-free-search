@@ -280,7 +280,7 @@ await check("keyed engines are explicit and include the new providers", async ()
     assert.ok(MCP_ENGINE_IDS.includes(id), id);
     assert.ok(MCP_KEYED_ENGINES.includes(id), id);
   }
-  for (const id of ["perplexity", "serpbase", "serply", "doubao", "zhihu_global", "zhihu_site", "specstream", "deepseek-official"]) {
+  for (const id of ["perplexity", "serpbase", "serply", "doubao", "zhihu_global", "zhihu_site", "deepseek-official"]) {
     assert.ok(MCP_ENGINE_IDS.includes(id), id);
     assert.ok(MCP_KEYED_ENGINES.includes(id), id);
   }

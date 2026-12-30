@@ -12,9 +12,10 @@ import {
   classifyFailure,
   routeEngines,
 } from "../lib/index.js";
-import { buildTaplineTimeParams, searchTapline } from "../lib/engines/tapline.js";
+import { buildTaplineTimeParams, searchTapline, freeSearchEngine } from "../packages/tapline-engine/lib/tapline.js";
 import { REQUIRED_CREDENTIALS } from "../lib/multi_policy.js";
 import { MCP_ENGINE_IDS } from "../lib/mcp_engines.js";
+import { INSTALLABLE_ENGINES, LEGACY_EXTERNAL_KEY_FIELDS } from "../lib/external_engines.js";
 
 let pass = 0;
 const failures = [];
@@ -59,31 +60,18 @@ const errorOf = async (run) => {
 };
 
 try {
-  section("A. catalog and settings wiring");
-  assert(ALL_ENGINES.includes("tapline"), "tapline is in the engine catalog");
-  assert(EXPLICIT_ONLY_ENGINES.includes("tapline"), "tapline is explicit-only");
+  section("A. extension package and migration wiring");
+  assert(!ALL_ENGINES.includes("tapline"), "tapline is moved out of core ALL_ENGINES");
+  assert(!EXPLICIT_ONLY_ENGINES.includes("tapline"), "tapline is moved out of built-in EXPLICIT_ONLY_ENGINES");
   assert(!DEFAULT_FALLBACK_ORDER.includes("tapline"), "tapline is not in the default fallback order");
   assert(!KEYLESS_ENGINES.includes("tapline"), "tapline needs a key, so it is not a keyless engine");
-  assert(TIME_ENGINES.includes("tapline"), "tapline is declared time-filter capable");
-  assert(!routeEngines("tapline test", {}).includes("tapline"), "English Auto routing leaves tapline out");
-  assert(!routeEngines("中文查询", {}).includes("tapline"), "Chinese Auto routing leaves tapline out");
-  assert(
-    !routeEngines("tapline test", { enPool: ["bing", "tapline"] }).includes("tapline"),
-    "tapline cannot enter the English pool",
-  );
-  assert(
-    JSON.stringify(REQUIRED_CREDENTIALS.tapline) === '[{"env":"TAPLINE_API_KEY","settings":"taplineApiKey"}]',
-    "multi_search knows tapline needs TAPLINE_API_KEY",
-  );
-  assert(MCP_ENGINE_IDS.includes("tapline"), "the MCP server can name tapline");
-  assert(/case "tapline":/.test(indexSrc), "runEngineTest handles tapline");
-  assert(/tapline: async \(\{ query, maxResults, timeRange, signal \}\)/.test(indexSrc), "the provider runner routes tapline");
-  assert(/taplineApiKey: "TAPLINE_API_KEY"/.test(indexSrc), "KEY_REF_MAP maps taplineApiKey");
-  assert(/taplineApiKey: z\.string\(\)\.role\("secret"\)/.test(indexSrc), "taplineApiKey is a secret config field");
-  assert(/id: "tapline"[\s\S]{0,120}?label: "Tapline"/.test(clientSrc), "the settings page lists tapline");
-  assert(/\["taplineApiKey", taplineKey\]/.test(clientSrc), "the settings page saves taplineApiKey");
-  assert(EXPLICIT_ONLY_ENGINES.includes("tapline"), "the shared explicit-only list marks tapline explicit-only");
-  assert(clientSrc.includes("EXPLICIT_ONLY_ENGINES"), "the settings page uses the shared explicit-only list");
+  assert(!TIME_ENGINES.includes("tapline"), "tapline is moved out of core TIME_ENGINES");
+  assert(!REQUIRED_CREDENTIALS.tapline, "multi_search no longer declares built-in tapline");
+  assert(!MCP_ENGINE_IDS.includes("tapline"), "built-in MCP_ENGINE_IDS no longer lists tapline");
+  assert(freeSearchEngine.explicitOnly === true && freeSearchEngine.time === true, "tapline extension declares explicitOnly and time: true");
+  assert(INSTALLABLE_ENGINES.some((e) => e.id === "tapline" && e.explicitOnly === true), "installer allowlist lists tapline");
+  assert(LEGACY_EXTERNAL_KEY_FIELDS.TAPLINE_API_KEY === "taplineApiKey", "legacy key field remains mapped");
+  assert(/taplineApiKey: z\.string\(\)\.role\("secret"\)/.test(indexSrc), "taplineApiKey stays in Config for legacy key compatibility");
   const clientFallback = clientSrc.match(/const DEFAULT_FALLBACK_ORDER = \[([^\]]+)\];/)?.[1] ?? "";
   assert(!clientFallback.includes('"tapline"'), "the settings page fallback order leaves tapline out");
 
