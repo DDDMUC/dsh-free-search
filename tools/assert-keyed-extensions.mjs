@@ -127,6 +127,52 @@ const specs = [
       assert.equal(JSON.parse(call.init.body).params.name, "search_pro");
     },
   },
+  {
+    id: "bocha",
+    dir: "bocha-engine",
+    env: "BOCHA_API_KEY",
+    time: true,
+    label: "Bocha · 博查搜索",
+    fixture: () => ({
+      body: {
+        code: 200,
+        data: {
+          webPages: {
+            value: [{ name: "Bocha", url: "https://example.test/bocha", summary: "snip", datePublished: "2026-12-01T00:00:00Z" }],
+          },
+        },
+      },
+    }),
+    verify: (call) => {
+      assert.equal(call.url, "https://api.bochaai.com/v1/web-search");
+      assert.equal(call.init.headers.authorization, "Bearer key");
+      const body = JSON.parse(call.init.body);
+      assert.equal(body.query, "q");
+      assert.equal(body.freshness, "oneWeek");
+      assert.equal(body.summary, true);
+    },
+  },
+  {
+    id: "linkup",
+    dir: "linkup-engine",
+    env: "LINKUP_API_KEY",
+    time: true,
+    label: "Linkup",
+    fixture: () => ({
+      body: {
+        results: [{ name: "Linkup", url: "https://example.test/linkup", content: "snip", date: "2026-12-02" }],
+      },
+    }),
+    verify: (call) => {
+      assert.equal(call.url, "https://api.linkup.so/v1/search");
+      assert.equal(call.init.headers.authorization, "Bearer key");
+      const body = JSON.parse(call.init.body);
+      assert.equal(body.q, "q");
+      assert.equal(body.depth, "standard");
+      assert.equal(body.outputType, "searchResults");
+      assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(body.fromDate), "linkup sends fromDate");
+    },
+  },
 ];
 
 try {

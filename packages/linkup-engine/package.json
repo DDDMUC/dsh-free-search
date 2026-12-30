@@ -1,0 +1,28 @@
+{
+  "name": "dsh-free-search-engine-linkup",
+  "version": "0.1.0",
+  "description": "Linkup Search engine for dsh-free-search (optional install)",
+  "type": "module",
+  "main": "./lib/linkup.js",
+  "exports": {
+    ".": "./lib/linkup.js"
+  },
+  "dsh": {
+    "freeSearch": "./lib/linkup.js"
+  },
+  "files": [
+    "lib/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-free-search",
+    "linkup",
+    "search"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -49,6 +49,7 @@ const LEGACY_MIGRATABLE_KEYS = [
   "serpapiApiKey",
   "openalexApiKey",
   "semanticScholarApiKey",
+  "context7ApiKey",
   "deepseekApiKey",
   "deepseekToolsBaseUrl",
   "deepseekFetchBaseUrl",

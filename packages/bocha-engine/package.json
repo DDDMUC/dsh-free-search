@@ -1,0 +1,28 @@
+{
+  "name": "dsh-free-search-engine-bocha",
+  "version": "0.1.0",
+  "description": "Bocha Web Search engine for dsh-free-search (optional install)",
+  "type": "module",
+  "main": "./lib/bocha.js",
+  "exports": {
+    ".": "./lib/bocha.js"
+  },
+  "dsh": {
+    "freeSearch": "./lib/bocha.js"
+  },
+  "files": [
+    "lib/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-free-search",
+    "bocha",
+    "search"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=22"
+  }
+}

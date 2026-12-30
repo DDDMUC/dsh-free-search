@@ -331,6 +331,7 @@ const Config = z.object({
   serpapiApiKey: z.string().role("secret").volatile(),
   openalexApiKey: z.string().role("secret").volatile(),
   semanticScholarApiKey: z.string().role("secret").volatile(),
+  context7ApiKey: z.string().role("secret").volatile(),
   googleCseApiKey: z.string().role("secret").volatile(),
   deepseekApiKey: z.string().role("secret").volatile(),
   deepseekToolsApiKey: z.string().role("secret").volatile(),

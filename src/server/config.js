@@ -706,6 +706,7 @@ const KEY_REF_MAP = {
   serpapiApiKey: "SERPAPI_API_KEY",
   openalexApiKey: "OPENALEX_API_KEY",
   semanticScholarApiKey: "SEMANTIC_SCHOLAR_API_KEY",
+  context7ApiKey: "CONTEXT7_API_KEY",
   deepseekApiKey: "DEEPSEEK_API_KEY",
   deepseekToolsApiKey: "DEEPSEEK_TOOLS_API_KEY",
   saucenaoApiKey: "SAUCENAO_API_KEY",

@@ -200,6 +200,7 @@ function FreeSearchCard(props) {
   const [serpapiKey, setSerpapiKey] = react.useState("");
   const [openalexKey, setOpenalexKey] = react.useState("");
   const [semanticScholarKey, setSemanticScholarKey] = react.useState("");
+  const [context7Key, setContext7Key] = react.useState("");
   const [saucenaoKey, setSaucenaoKey] = react.useState("");
   const [googleVisionKey, setGoogleVisionKey] = react.useState("");
   const [deepseekToolsKey, setDeepseekToolsKey] = react.useState("");
@@ -715,6 +716,7 @@ function FreeSearchCard(props) {
           setSerpapiKey(v.serpapiApiKey ?? "");
           setOpenalexKey(v.openalexApiKey ?? "");
           setSemanticScholarKey(v.semanticScholarApiKey ?? "");
+          setContext7Key(v.context7ApiKey ?? "");
           setSaucenaoKey(v.saucenaoApiKey ?? "");
           setGoogleVisionKey(v.googleVisionApiKey ?? "");
           setDeepseekToolsKey(v.deepseekToolsApiKey ?? "");
@@ -788,6 +790,7 @@ function FreeSearchCard(props) {
               if (path === "serpapiApiKey") configured.serpapi = true;
               if (path === "openalexApiKey") configured.openalex = true;
               if (path === "semanticScholarApiKey") configured.semanticScholar = true;
+              if (path === "context7ApiKey") configured.context7 = true;
               if (path === "saucenaoApiKey") configured.saucenao = true;
               if (path === "googleVisionApiKey") configured.googleVision = true;
               if (path === "deepseekToolsApiKey") configured.deepseek = true;
@@ -804,7 +807,7 @@ function FreeSearchCard(props) {
             const cred = await bridgeCredentialsStatus();
             if (cred.ok) {
               const cc = {};
-              const map = { anysearchApiKey: "anysearch", exaApiKey: "exa", tavilyApiKey: "tavily", keenableApiKey: "keenable", firecrawlApiKey: "firecrawl", parallelApiKey: "parallel", braveApiKey: "brave", zhipuApiKey: "zhipu", perplexityApiKey: "perplexity", deepseekApiKey: "deepseek", serpbaseApiKey: "serpbase", serperApiKey: "serper", serplyApiKey: "serply", outcrawlApiKey: "outcrawl", specstreamApiKey: "specstream", taplineApiKey: "tapline", searchapiApiKey: "searchapi", serpapiApiKey: "serpapi", openalexApiKey: "openalex", semanticScholarApiKey: "semanticScholar", saucenaoApiKey: "saucenao", googleVisionApiKey: "googleVision", youcomApiKey: "youcom", degoogApiKey: "degoog", googleCseApiKey: "google", metasoApiKey: "metaso", yandexApiKey: "yandex", yuanbaoApiKey: "yuanbao", deepseekToolsApiKey: "deepseek", deepseekFetchApiKey: "deepseekFetch", baiduApiKey: "baidu", kimiApiKey: "kimi", aliyunApiKey: "aliyun", doubaoApiKey: "doubao", zhihuApiKey: "zhihu", tinyfishApiKey: "tinyfish", jinaApiKey: "jina", searxngBearerToken: "searxng" };
+              const map = { anysearchApiKey: "anysearch", exaApiKey: "exa", tavilyApiKey: "tavily", keenableApiKey: "keenable", firecrawlApiKey: "firecrawl", parallelApiKey: "parallel", braveApiKey: "brave", zhipuApiKey: "zhipu", perplexityApiKey: "perplexity", deepseekApiKey: "deepseek", serpbaseApiKey: "serpbase", serperApiKey: "serper", serplyApiKey: "serply", outcrawlApiKey: "outcrawl", specstreamApiKey: "specstream", taplineApiKey: "tapline", searchapiApiKey: "searchapi", serpapiApiKey: "serpapi", openalexApiKey: "openalex", semanticScholarApiKey: "semanticScholar", context7ApiKey: "context7", saucenaoApiKey: "saucenao", googleVisionApiKey: "googleVision", youcomApiKey: "youcom", degoogApiKey: "degoog", googleCseApiKey: "google", metasoApiKey: "metaso", yandexApiKey: "yandex", yuanbaoApiKey: "yuanbao", deepseekToolsApiKey: "deepseek", deepseekFetchApiKey: "deepseekFetch", baiduApiKey: "baidu", kimiApiKey: "kimi", aliyunApiKey: "aliyun", doubaoApiKey: "doubao", zhihuApiKey: "zhihu", tinyfishApiKey: "tinyfish", jinaApiKey: "jina", searxngBearerToken: "searxng" };
               for (const [k, v] of Object.entries(cred.value.configured ?? {})) {
                 if (map[k]) cc[map[k]] = v;
               }
@@ -1025,6 +1028,7 @@ function FreeSearchCard(props) {
     ["serpapiApiKey", serpapiKey],
     ["openalexApiKey", openalexKey],
     ["semanticScholarApiKey", semanticScholarKey],
+    ["context7ApiKey", context7Key],
     ["saucenaoApiKey", saucenaoKey],
     ["googleVisionApiKey", googleVisionKey],
     ["youcomApiKey", youcomKey],
@@ -2908,6 +2912,27 @@ react_jsx_runtime.jsxs("div", {
                           }, "input"),
                         ],
                       }, "semanticScholar"),
+                      react_jsx_runtime.jsxs("label", {
+                        style: { display: "flex", flexDirection: "column", gap: "4px" },
+                        children: [
+                          react_jsx_runtime.jsx("span", { style: { fontSize: "12px" }, children: t.context7KeyLabel }, "label"),
+                          react_jsx_runtime.jsx("input", {
+                            className: "dshfs-input",
+                            type: "password",
+                            autoComplete: "off",
+                            spellCheck: false,
+                            placeholder: credConfigured.context7 ? "••••••••" : t.domainKeyPlaceholder,
+                            value: context7Key,
+                            disabled: !ready || saving,
+                            onChange: (e) => {
+                              setContext7Key(e.target.value);
+                              setDirty(true);
+                              setFailed(false);
+                              setSaveError("");
+                            },
+                          }, "input"),
+                        ],
+                      }, "context7"),
                     ],
                   }, "domain-inputs"),
                 ],
@@ -3878,12 +3903,11 @@ react_jsx_runtime.jsxs("div", {
                       }),
                     ],
                   }),
-                  // T0: DeepSeek 官方抓取（可选）+ 自定义兼容抓取网关（高级，默认折叠）
+                  // T0: DeepSeek 官方抓取（可选）
                   (() => {
                     const fetchTrimmed = String(deepseekFetchUrl ?? "").trim();
                     const fetchEnabled = fetchTrimmed !== "";
                     const isCustomFetchUrl = fetchEnabled && !OFFICIAL_DEEPSEEK_FETCH_RE.test(fetchTrimmed);
-                    const fetchGatewayCount = (isCustomFetchUrl ? 1 : 0) + (String(deepseekFetchKey ?? "").trim() !== "" ? 1 : 0);
                     return react_jsx_runtime.jsxs("div", {
                       className: "dshfs-segment",
                       children: [
@@ -3921,56 +3945,6 @@ react_jsx_runtime.jsxs("div", {
                           ],
                         }),
                         react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.deepseekFetchToggleHint }),
-                        react_jsx_runtime.jsxs("div", {
-                          className: "dshfs-fetchNestedFold",
-                          children: [
-                            react_jsx_runtime.jsxs("div", {
-                              className: "dshfs-rowHead dshfs-foldHead",
-                              onClick: () => setFetchGatewayOpen((open) => !open),
-                              children: [
-                                react_jsx_runtime.jsxs("div", {
-                                  className: "dshfs-label dshfs-labelRow",
-                                  children: [
-                                    react_jsx_runtime.jsx(HintCard, { text: t.fetchGatewayHint, children: t.fetchGatewayTitle }),
-                                    fetchGatewayCount > 0
-                                      ? react_jsx_runtime.jsx("span", { className: "dshfs-badge dshfs-badgeKey", children: t.customGatewaysConfigured(fetchGatewayCount) })
-                                      : null,
-                                  ],
-                                }, "label"),
-                                react_jsx_runtime.jsx("div", {
-                                  className: "dshfs-foldActions",
-                                  onClick: (event) => event.stopPropagation(),
-                                  children: react_jsx_runtime.jsxs("button", {
-                                    type: "button",
-                                    className: "dshfs-toolToggle" + (fetchGatewayOpen ? " is-open" : ""),
-                                    "aria-expanded": fetchGatewayOpen,
-                                    onClick: () => setFetchGatewayOpen((open) => !open),
-                                    children: [
-                                      fetchGatewayOpen ? t.runtimeCollapse : t.runtimeExpand,
-                                      react_jsx_runtime.jsx("span", { className: "dshfs-toolChevron", "aria-hidden": true, children: "▾" }, "ch"),
-                                    ],
-                                  }, "toggle"),
-                                }, "actions"),
-                              ],
-                            }, "head"),
-                            fetchGatewayOpen
-                              ? react_jsx_runtime.jsxs("div", {
-                                  className: "dshfs-engineSettings",
-                                  children: [
-                                    engineSettingField("deepseekFetchUrl", t.deepseekFetchUrlLabel, fetchTrimmed === "https://api.deepseek.com/v1/tools" ? "" : deepseekFetchUrl, setDeepseekFetchUrl, {
-                                      placeholder: "http://127.0.0.1:3000/v1",
-                                      hint: t.deepseekFetchUrlHint,
-                                    }),
-                                    engineSettingField("deepseekFetchKey", t.deepseekFetchKeyLabel, deepseekFetchKey, setDeepseekFetchKey, {
-                                      type: "password",
-                                      placeholder: "API key",
-                                      hint: t.deepseekFetchKeyHint,
-                                    }),
-                                  ],
-                                }, "body")
-                              : null,
-                          ],
-                        }),
                       ],
                     }, "fetchTierT0");
                   })(),
@@ -4313,6 +4287,62 @@ react_jsx_runtime.jsxs("div", {
                       }),
                     ],
                   }),
+                  // 独立高级卡片：自定义兼容抓取网关（与「路由」页底部对称，默认折叠）
+                  (() => {
+                    const fetchTrimmed = String(deepseekFetchUrl ?? "").trim();
+                    const isCustomFetchUrl = fetchTrimmed !== "" && !OFFICIAL_DEEPSEEK_FETCH_RE.test(fetchTrimmed);
+                    const fetchGatewayCount = (isCustomFetchUrl ? 1 : 0) + (String(deepseekFetchKey ?? "").trim() !== "" ? 1 : 0);
+                    return react_jsx_runtime.jsxs("div", {
+                      className: "dshfs-segment",
+                      children: [
+                        react_jsx_runtime.jsxs("div", {
+                          className: "dshfs-rowHead dshfs-foldHead",
+                          onClick: () => setFetchGatewayOpen((open) => !open),
+                          children: [
+                            react_jsx_runtime.jsxs("div", {
+                              className: "dshfs-label dshfs-labelRow",
+                              children: [
+                                react_jsx_runtime.jsx(HintCard, { text: t.fetchGatewayHint, children: t.fetchGatewayTitle }),
+                                fetchGatewayCount > 0
+                                  ? react_jsx_runtime.jsx("span", { className: "dshfs-badge dshfs-badgeKey", children: t.customGatewaysConfigured(fetchGatewayCount) })
+                                  : null,
+                              ],
+                            }, "label"),
+                            react_jsx_runtime.jsx("div", {
+                              className: "dshfs-foldActions",
+                              onClick: (event) => event.stopPropagation(),
+                              children: react_jsx_runtime.jsxs("button", {
+                                type: "button",
+                                className: "dshfs-toolToggle" + (fetchGatewayOpen ? " is-open" : ""),
+                                "aria-expanded": fetchGatewayOpen,
+                                onClick: () => setFetchGatewayOpen((open) => !open),
+                                children: [
+                                  fetchGatewayOpen ? t.runtimeCollapse : t.runtimeExpand,
+                                  react_jsx_runtime.jsx("span", { className: "dshfs-toolChevron", "aria-hidden": true, children: "▾" }, "ch"),
+                                ],
+                              }, "toggle"),
+                            }, "actions"),
+                          ],
+                        }, "head"),
+                        fetchGatewayOpen
+                          ? react_jsx_runtime.jsxs("div", {
+                              className: "dshfs-engineSettings",
+                              children: [
+                                engineSettingField("deepseekFetchUrl", t.deepseekFetchUrlLabel, fetchTrimmed === "https://api.deepseek.com/v1/tools" ? "" : deepseekFetchUrl, setDeepseekFetchUrl, {
+                                  placeholder: "http://127.0.0.1:3000/v1",
+                                  hint: t.deepseekFetchUrlHint,
+                                }),
+                                engineSettingField("deepseekFetchKey", t.deepseekFetchKeyLabel, deepseekFetchKey, setDeepseekFetchKey, {
+                                  type: "password",
+                                  placeholder: "API key",
+                                  hint: t.deepseekFetchKeyHint,
+                                }),
+                              ],
+                            }, "body")
+                          : null,
+                      ],
+                    }, "customFetchGateway");
+                  })(),
                 ],
               }),
               // 子页 2：性能、搜索代理、凭据存储与平台搜索（分三张卡片）

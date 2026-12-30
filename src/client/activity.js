@@ -5,7 +5,7 @@ import { getOpenInSidebarBrowser } from "./state.js";
 import { el, isPageHidden, onPageVisible, activityAgo, activityFailureLabel, activitySkipLabel, ActivitySwitchBar } from "./activity_shared.js";
 // Keep SessionPolicyView imported before DeepResearchView so Rollup emits them in that order.
 import { SessionPolicyView } from "./session_policy_view.js";
-import { DeepResearchView, getLastKnownDrStatus, setLastKnownDrStatus } from "./deep_research_view.js";
+import { DeepResearchView, getLastKnownDrInstalled, setLastKnownDrStatus } from "./deep_research_view.js";
 import { useConfirmDialog } from "./confirm_dialog.js";
 
 function ActivityEngines({ record, t }) {
@@ -269,7 +269,7 @@ function ActivityBody(props) {
   // 词元视图默认只渲染前 ACT_TOKEN_FOLD 个估算词元；超出时显示折叠条和「展开全部」，
   // 不让长文本悄悄少掉一截。换一条记录就回到默认上限。
   const [tokenLimit, setTokenLimit] = react.useState(ACT_TOKEN_FOLD);
-  const [showResearch, setShowResearch] = react.useState(() => getLastKnownDrStatus()?.installed === true);
+  const [showResearch, setShowResearch] = react.useState(() => getLastKnownDrInstalled());
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog();
 
   // Only show the 3rd "Deep research" tab when the extension is actually installed.

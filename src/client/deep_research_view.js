@@ -6,11 +6,32 @@ import { useConfirmDialog } from "./confirm_dialog.js";
 
 const DR_POLL_ACTIVE_MS = 2000;
 const DR_POLL_IDLE_MS = 12000;
-// 记住最近一次已确认状态，切回标签页时不再先闪回「未安装」再跳回「已就绪」。
+// 记住最近一次已确认状态，切回标签页或重载后不再先闪回两页 /「未安装」。
+const DR_INSTALLED_KEY = "dsh-free-search:dr-installed";
+const readPersistedDrInstalled = () => {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(DR_INSTALLED_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const writePersistedDrInstalled = (installed) => {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(DR_INSTALLED_KEY, installed ? "1" : "0");
+    }
+  } catch {}
+};
 let lastKnownDrStatus = null;
 const getLastKnownDrStatus = () => lastKnownDrStatus;
+const getLastKnownDrInstalled = () => (
+  lastKnownDrStatus ? lastKnownDrStatus.installed === true : readPersistedDrInstalled()
+);
 const setLastKnownDrStatus = (value) => {
-  if (value && typeof value === "object") lastKnownDrStatus = value;
+  if (value && typeof value === "object") {
+    lastKnownDrStatus = value;
+    writePersistedDrInstalled(value.installed === true);
+  }
 };
 
 // 右栏「深度研究」页：状态提示、研究轮数、查看实时阶段与历史报告。
@@ -31,7 +52,7 @@ function DeepResearchView({ t }) {
 
   const applyStatus = react.useCallback((value) => {
     if (!value) return;
-    lastKnownDrStatus = value;
+    setLastKnownDrStatus(value);
     const nextJobs = Array.isArray(value.jobs) ? value.jobs : [];
     runningRef.current = nextJobs.some((j) => j.status === "running");
     setStatus(value);
@@ -494,4 +515,4 @@ function DeepResearchView({ t }) {
   });
 }
 
-export { DeepResearchView, getLastKnownDrStatus, setLastKnownDrStatus };
+export { DeepResearchView, getLastKnownDrStatus, getLastKnownDrInstalled, setLastKnownDrStatus };

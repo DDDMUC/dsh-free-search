@@ -234,8 +234,8 @@ const css = [
   ".dshfs-extList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px}",
   ".dshfs-extList .dshfs-extRow{max-width:none}",
   "@media (max-width:640px){.dshfs-extList{grid-template-columns:1fr}}",
-  // 数据源 key：与扩展清单一致，宽屏一行两个，窄屏回落一行一个。
-  ".dshfs-dataGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px;max-width:720px}",
+  // 数据源 key：自适应列宽铺满可用宽度（宽屏自动并排 3 列，窄屏回落一行一个）。
+  ".dshfs-dataGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 12px;margin-top:4px;width:100%}",
   "@media (max-width:640px){.dshfs-dataGrid{grid-template-columns:1fr}}",
   ".dshfs-extGroupTitle{font-size:12px;font-weight:600;color:#6e6e73}",
   // 可安装是一条带框的单行：左边名称（详情在悬停卡片里），右边按钮。
@@ -406,9 +406,8 @@ const css = [
     ".dshfs-fetchStepTitle{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;font-size:13px;font-weight:600;color:#1d1d1f}",
     ".dshfs-fetchGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px 12px}",
     ".dshfs-fetchGridTriple{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:10px 12px}",
-    ".dshfs-fetchNestedFold{margin-top:4px;padding-top:8px;border-top:1px dashed rgba(0,0,0,.09)}",
     ".dshfs-fetchToggleRow{display:flex;align-items:center;flex-wrap:wrap;gap:10px;min-width:0}",
-    "@media (prefers-color-scheme: dark){.dshfs-fetchIntro{border-color:rgba(10,132,255,.28);background:rgba(10,132,255,.10);color:#e5e5e7}.dshfs-fetchStepTitle{color:#f5f5f7}.dshfs-fetchNestedFold{border-top-color:rgba(255,255,255,.10)}}",
+    "@media (prefers-color-scheme: dark){.dshfs-fetchIntro{border-color:rgba(10,132,255,.28);background:rgba(10,132,255,.10);color:#e5e5e7}.dshfs-fetchStepTitle{color:#f5f5f7}}",
     "@media (max-width: 780px){.dshfs-fetchGrid,.dshfs-fetchGridTriple{grid-template-columns:minmax(0,1fr)}}",
   ".dshfs-priorityActions{display:flex;align-items:center;gap:4px;flex:none}",
   ".dshfs-priorityBtn{width:30px;height:28px;padding:0;font-size:14px}",
