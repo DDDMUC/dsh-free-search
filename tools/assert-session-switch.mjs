@@ -114,6 +114,9 @@ try {
     assert.match(serverSrc, /const allowOmit = requestedOmit === true && \(keepOmit \|\| !started\);/);
     assert.match(serverSrc, /agentTools\.restrict\(\{ deny \}\)/);
     assert.match(serverSrc, /globalToolsSvc\.get\(name\) !== undefined/);
+    assert.match(serverSrc, /name:\s*"free-search:engines",\s*order:\s*500,\s*interpolate:\s*false,\s*text:\s*""/);
+    assert.match(serverSrc, /if \(sessionSwitch\.shouldOmit\(sid\)\) \{\s*disposeSwitchContext\(sid\);\s*return;\s*\}/);
+    assert.match(serverSrc, /for \(const sid of \[\.\.\.mutedPromptShadows\.keys\(\)\]\) disposePromptShadow\(sid\);/);
   });
 
   check("Tools & Prompts settings UI displays read-only tri-lingual switch reminder previews", () => {

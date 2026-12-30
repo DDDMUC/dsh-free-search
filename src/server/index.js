@@ -2048,11 +2048,18 @@ function apply(ctx, config) {
   const turnBudgetGuard = createTurnBudgetGuard();
   let globalToolsSvc = null;
   const toolRestrictions = new Map(); // sid -> { agent, denyKey, dispose }
+  const mutedPromptShadows = new Map(); // sid -> { agent, dispose }
   const switchContexts = new Map(); // sid -> { agent, text, dispose }
   const disposeToolRestriction = (sid) => {
     const entry = toolRestrictions.get(sid);
     if (!entry) return;
     toolRestrictions.delete(sid);
+    try { entry.dispose(); } catch {}
+  };
+  const disposePromptShadow = (sid) => {
+    const entry = mutedPromptShadows.get(sid);
+    if (!entry) return;
+    mutedPromptShadows.delete(sid);
     try { entry.dispose(); } catch {}
   };
   const disposeSwitchContext = (sid) => {
@@ -2164,10 +2171,45 @@ function apply(ctx, config) {
       logger.warn(`free-search: could not restrict tools for muted session (${error instanceof Error ? error.message : String(error)})`);
     }
   };
+  // First-turn persistent mute omits both online tool schemas and the plugin's
+  // global `free-search:engines` prompt section via an agent-scoped empty shadow.
+  const syncSessionPromptShadow = (sid, agentHint = null) => {
+    if (sid === "") return;
+    if (!sessionSwitch.shouldOmit(sid)) {
+      disposePromptShadow(sid);
+      return;
+    }
+    const agentsSvc = typeof ctx.get === "function" ? ctx.get("agents") : null;
+    const agent = agentHint ?? (agentsSvc && typeof agentsSvc.get === "function" ? agentsSvc.get(sid) : null);
+    const sp = agent?.ctx?.systemPrompt;
+    if (!sp || typeof sp.section !== "function") return;
+    const existing = mutedPromptShadows.get(sid);
+    if (existing && existing.agent === agent) return;
+    disposePromptShadow(sid);
+    try {
+      const dispose = sp.section({
+        name: "free-search:engines",
+        order: 500,
+        interpolate: false,
+        text: "",
+      });
+      if (typeof dispose === "function") {
+        mutedPromptShadows.set(sid, { agent, dispose });
+      }
+    } catch (error) {
+      logger.warn(`free-search: could not shadow prompt section for muted session (${error instanceof Error ? error.message : String(error)})`);
+    }
+  };
   // One-shot switch reminder injected via DSH's runtime-context slot (tail <system-reminder>),
   // emitted only when the switch state actually changes — never touching systemPrompt.section.
   const syncSessionSwitchContext = (sid, agentHint = null) => {
     if (sid === "") return;
+    // Skip the reminder when first-turn persistent mute omits tools and shadows
+    // the prompt section, leaving zero injected characters from free-search.
+    if (sessionSwitch.shouldOmit(sid)) {
+      disposeSwitchContext(sid);
+      return;
+    }
     const notice = sessionSwitch.getNotice(sid);
     if (!notice) {
       disposeSwitchContext(sid);
@@ -2212,6 +2254,7 @@ function apply(ctx, config) {
         };
       }
       syncSessionToolRestriction(sid);
+      syncSessionPromptShadow(sid);
       syncSessionSwitchContext(sid);
       return { ok: true, value: { ...sessionSwitch.get(sid), hasStarted: hasSessionStarted(sid) } };
     },
@@ -2252,6 +2295,7 @@ function apply(ctx, config) {
         return { ok: false, code: "web-access-rejected", message: "sessionId and valid mode (off|turn|session) or engine switch are required" };
       }
       syncSessionToolRestriction(sid);
+      syncSessionPromptShadow(sid);
       syncSessionSwitchContext(sid);
       return { ok: true, value: { ...next, hasStarted: started } };
     },
@@ -3345,11 +3389,13 @@ function apply(ctx, config) {
             sessionSwitch.onTurnEnd(sid, { nextTurn: endedTurn + 1, fallbackEngine: current().provider || autoDefaultProvider });
             turnBudgetGuard.onTurnEnd(sid);
             syncSessionToolRestriction(sid);
+            syncSessionPromptShadow(sid);
             syncSessionSwitchContext(sid);
             return;
           }
           if (sid !== "" && event?.type === "turn/start") {
             syncSessionToolRestriction(sid);
+            syncSessionPromptShadow(sid);
             syncSessionSwitchContext(sid);
             return;
           }
@@ -3357,6 +3403,7 @@ function apply(ctx, config) {
           if (!isPromptSourceKind(kind)) return;
           if (sid === "") return;
           syncSessionToolRestriction(sid);
+          syncSessionPromptShadow(sid);
           syncSessionSwitchContext(sid);
           rememberSessionContext({
             sessionId: sid,
@@ -3380,6 +3427,7 @@ function apply(ctx, config) {
       return () => {
         if (globalToolsSvc === sctx.tools) globalToolsSvc = null;
         for (const sid of [...toolRestrictions.keys()]) disposeToolRestriction(sid);
+        for (const sid of [...mutedPromptShadows.keys()]) disposePromptShadow(sid);
         for (const sid of [...switchContexts.keys()]) disposeSwitchContext(sid);
       };
     }, "free-search: web access tool restrictions");
