@@ -1,7 +1,7 @@
 // Client module (settings); edit here and run `npm run build`.
 import { bridgeUrl, NS, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeExtensions, bridgeExtensionsInstall, bridgeExtensionsRemove, bridgeExtensionsProgress } from "./bridge.js";
 import { tt, savedUiLang, sidebarEntryController, slashCommandsController, composerSwitcherController, activityPanelController, subscribeUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
-import { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, TAB_ITEMS, tabOfSection, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails } from "./copy.js";
+import { PLUGIN_VERSION, SOURCE_COUNTS, PLUGIN_REPO_URL, NAV_ITEMS, TAB_ITEMS, tabOfSection, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails } from "./copy.js";
 import { renderImageSearchSection } from "./image_tab.js";
 import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
 import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
@@ -2698,6 +2698,24 @@ function FreeSearchCard(props) {
                           style: { width: `${Math.round(100 * enabledEngineCount / Math.max(1, allEngineIds.length))}%` },
                         }),
                       }),
+                      (() => {
+                        const officialExtSet = new Set(SOURCE_COUNTS.extensionIds ?? []);
+                        const installedExtensions = externalEngines.filter((engine) => officialExtSet.has(engine.id)).length;
+                        const extraExtensions = externalEngines.filter((engine) => !officialExtSet.has(engine.id)).length;
+                        const total = SOURCE_COUNTS.total + extraExtensions;
+                        return react_jsx_runtime.jsx("span", {
+                          className: "dshfs-statNote",
+                          children: react_jsx_runtime.jsx(HintCard, {
+                            text: t.overviewAllSourcesHint({
+                              ...SOURCE_COUNTS,
+                              total,
+                              installedExtensions,
+                              extraExtensions,
+                            }),
+                            children: t.overviewAllSources(total),
+                          }),
+                        });
+                      })(),
                     ],
                   }),
                   react_jsx_runtime.jsxs("button", {

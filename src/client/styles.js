@@ -336,6 +336,8 @@ const css = [
   ".dshfs-statValue{font-size:16px;line-height:1.3;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
   ".dshfs-statBar{display:block;height:3px;border-radius:999px;overflow:hidden;background:rgba(120,120,128,.2);margin-top:3px}",
   ".dshfs-statBar>span{display:block;height:100%;border-radius:inherit;background:#0071e3}",
+  ".dshfs-statNote{font-size:11px;line-height:1.35;color:#6e6e73;margin-top:2px}",
+  "@media (prefers-color-scheme: dark){.dshfs-statNote{color:#a1a1a6}}",
   ".dshfs-statMore{align-self:flex-start;font-size:11px;font-weight:600;color:#0071e3}",
   "@media (prefers-color-scheme: dark){.dshfs-statMore{color:#0a84ff}}",
   "@media (max-width: 900px){.dshfs-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}",

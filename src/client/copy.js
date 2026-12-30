@@ -8,6 +8,7 @@ import { DOMAIN_ENGINE_IDS } from "../../lib/domain_meta.js";
 import { MULTI_RESULTS_DEFAULT } from "../../lib/search_tiers.js";
 
 const PLUGIN_VERSION = __PLUGIN_VERSION__;
+const SOURCE_COUNTS = __SOURCE_COUNTS__;
 const PLUGIN_REPO_URL = "https://github.com/DDDMUC/dsh-free-search";
 // 右侧浮动目录（#85）：条目顺序即页面顺序，anchor 是页面里对应 field 的 id。
 const NAV_ITEMS = [
@@ -166,4 +167,4 @@ const buildToolDetails = (lang) => Object.fromEntries(
 // 位置编辑的幂等记录：一次编辑只允许移动一次。用模块级 Set 而不是
 // useRef —— 移动会让这一行整个重新挂载，组件内的任何状态都会重置。
 
-export { PLUGIN_VERSION, PLUGIN_REPO_URL, NAV_ITEMS, TAB_ITEMS, tabOfSection, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails };
+export { PLUGIN_VERSION, SOURCE_COUNTS, PLUGIN_REPO_URL, NAV_ITEMS, TAB_ITEMS, tabOfSection, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails };

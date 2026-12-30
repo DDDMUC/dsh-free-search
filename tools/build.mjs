@@ -87,7 +87,70 @@ function compactStylesSource(code) {
   });
 }
 
-function clientPlugin(version) {
+async function computeSourceCounts() {
+  const [
+    { ALL_ENGINES },
+    { SERP_ENGINE_IDS },
+    { INSTALLABLE_ENGINES },
+    platformMod,
+    { IMAGE_ENGINE_IDS },
+    { ENGINES: DOMAIN_ENGINES },
+  ] = await Promise.all([
+    import(pathToFileURL(path.join(libDir, "engine_meta.js")).href),
+    import(pathToFileURL(path.join(libDir, "serp_meta.js")).href),
+    import(pathToFileURL(path.join(libDir, "external_engines.js")).href),
+    import(pathToFileURL(path.join(libDir, "platform_engines.js")).href),
+    import(pathToFileURL(path.join(libDir, "image_engines.js")).href),
+    import(pathToFileURL(path.join(libDir, "domain_engines.js")).href),
+  ]);
+
+  const builtinSet = new Set(ALL_ENGINES);
+  const builtin = ALL_ENGINES.length;
+  const builtinSerp = SERP_ENGINE_IDS.length;
+  const builtinBase = builtin - builtinSerp;
+  const extensionIds = INSTALLABLE_ENGINES.map((entry) => entry.id);
+  const extensions = extensionIds.length;
+  const platforms = Object.keys(platformMod.PLATFORMS).length;
+  // Video sources not already counted under PLATFORMS (youtube/vimeo overlap).
+  const videoOnly = ["searchBingVideos", "searchDdgVideos"].filter(
+    (name) => typeof platformMod[name] === "function",
+  ).length;
+  const image = IMAGE_ENGINE_IDS.length;
+
+  const domainKeys = Object.keys(DOMAIN_ENGINES);
+  const domain = domainKeys.filter(
+    (id) => !builtinSet.has(id) && id !== "scholar" && id !== "registries",
+  ).length;
+
+  const domainSrc = fs.readFileSync(path.join(libDir, "domain_engines.js"), "utf8");
+  const regHintsBlock = /const\s+REG_HINTS\s*=\s*\[([\s\S]*?)\];/.exec(domainSrc)?.[1] ?? "";
+  const registries = (regHintsBlock.match(/\[\s*"[^"]+"\s*,/g) ?? []).length;
+
+  const upstreamSrc = fs.readFileSync(path.join(libDir, "fetch_upstream.js"), "utf8");
+  const fetchOnly = /\bfunction\s+fetchViaCrawl4ai\b/.test(upstreamSrc) ? 1 : 0;
+
+  const scholarSrc = fs.readFileSync(path.join(libDir, "scholar_fulltext.js"), "utf8");
+  const scholarOnly = /ar5iv\.labs\.arxiv\.org/.test(scholarSrc) ? 1 : 0;
+
+  const total = builtin + extensions + platforms + videoOnly + image + domain + registries + fetchOnly + scholarOnly;
+  return {
+    total,
+    builtin,
+    builtinBase,
+    builtinSerp,
+    extensions,
+    extensionIds,
+    platforms,
+    videoOnly,
+    image,
+    domain,
+    registries,
+    fetchOnly,
+    scholarOnly,
+  };
+}
+
+function clientPlugin(version, sourceCounts) {
   return {
     name: "free-search-client-define",
     transform(code, id) {
@@ -95,6 +158,9 @@ function clientPlugin(version) {
       let next = code;
       if (next.includes("__PLUGIN_VERSION__")) {
         next = next.replace(/\b__PLUGIN_VERSION__\b/g, JSON.stringify(version));
+      }
+      if (next.includes("__SOURCE_COUNTS__")) {
+        next = next.replace(/\b__SOURCE_COUNTS__\b/g, JSON.stringify(sourceCounts));
       }
       if (path.basename(id) === "styles.js") {
         next = compactStylesSource(next);
@@ -131,7 +197,8 @@ function wrapClientBundle(body) {
   ].join("\n");
 }
 
-export async function buildClient({ version = readPackage().version } = {}) {
+export async function buildClient({ version = readPackage().version, sourceCounts } = {}) {
+  const counts = sourceCounts ?? await computeSourceCounts();
   const bundle = await rollup({
     input: clientEntry,
     external: ["react", "react-dom", "react/jsx-runtime"],
@@ -140,7 +207,7 @@ export async function buildClient({ version = readPackage().version } = {}) {
       if (warning.code === "UNUSED_EXTERNAL_IMPORT" && !process.env.DEBUG_BUILD) return;
       console.warn(`[build:client] ${warning.code ?? "WARN"}: ${warning.message}`);
     },
-    plugins: [clientPlugin(version)],
+    plugins: [clientPlugin(version, counts)],
   });
   try {
     const { output } = await bundle.generate({
