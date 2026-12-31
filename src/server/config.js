@@ -237,6 +237,7 @@ function externalEngineStatus() {
     requiresKey: Array.isArray(engine.requiresKey) ? engine.requiresKey.slice() : [],
     packageName: engine.packageName ?? null,
     link: engine.link ?? null,
+    version: typeof engine.version === "string" && engine.version.trim() !== "" ? engine.version.trim() : null,
     status: "ready",
   }));
 }

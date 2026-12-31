@@ -8,6 +8,7 @@
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
+    "./mcp": "./lib/mcp_server.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -19,6 +20,7 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "test": "node tools/run-assertions.mjs",
+    "test:changed": "node tools/run-assertions.mjs --changed",
     "test:e2e": "node tools/e2e/run.mjs",
     "prepack": "node tools/assert-package-files.mjs"
   },

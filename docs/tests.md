@@ -3,14 +3,17 @@
 所有离线断言都在 `tools/assert-*.mjs` 中，无网络依赖：
 
 ```sh
-npm test          # 离线断言（并行进程池）
+npm test          # 离线断言（并行进程池，全量）
+npm run test:changed # 只运行受当前 git 改动影响的断言（本地开发；push/发版前仍跑 npm test）
 npm run test:e2e  # Playwright 离线浏览器 E2E（需 Chromium）
 npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 ```
 
-当前全量：**189 个脚本，2596 项检查**（master）。
+`test:changed` 根据改动文件与断言脚本的依赖关系选择脚本（直接引用路径、`join/resolve`、basename 读取、import 传递闭包、`readdirSync` 目录扫描）；改动 `src/**` 或客户端共享模块时先自动 `npm run build`，并把 `lib/client.js` / `lib/index.js` 作为受影响产物。想看会跑哪些脚本而不执行：`node tools/run-assertions.mjs --changed --list`。
 
-`npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发约 4，可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
+当前全量：**207 个脚本，2740 项检查**（master）。
+
+`npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发 `min(8, CPU 数 - 1)`（至少 1），可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
 ```sh
 node tools/assert-keyed-extensions.mjs
@@ -32,7 +35,7 @@ node tools/assert-parallel-ask.mjs
 - **MCP**：`assert-mcp.mjs`（协议协商、16 工具 schema、显式付费引擎、错误处理）、`assert-mcp-response-cap.mjs`、`assert-parallel-mcp.mjs`、`assert-mcp-extensions.mjs`。
 - **图片搜索（image_search）**：`assert-image-search.mjs`（16 条：JPEG/PNG/GIF/WebP 文件头与尺寸识别、图片 URL/本地文件/base64 输入校验、`region` 相对坐标校验、`text_to_image` / `image_to_image` 请求体组装与 count 夹取、响应图片字段与图文 `content` 映射、HTTP 401/402/429/503/400（内容审核）错误分类、DSH 工具注册/提示词/工具箱与三语文案、MCP 暴露与路由）；`assert-image-engines.mjs`（16 条：图片引擎目录与别名、百度识图 `window.cardData` 括号解析与同源/相似结果映射、multipart 上传体、URL/本地文件两种上传流程与失败分类、trace.moe 去重映射/字节 POST 与 URL GET/配额与错误、`auto` 有 key 用 DeepSeek、无 key 走百度识图兜底、DeepSeek 401/402/429 回退并附注而 5xx 不回退、以文搜图与 `region`/`need_content` 必须有 key、显式引擎能力校验、`tracemoe` 仅显式选中、三语工具文案与 MCP engine enum）。
 - **本地文件搜索**：`assert-local-file-search.mjs`（8 条：只读遍历、忽略隐藏/依赖/敏感/二进制/超大文件、glob、正则/大小写、上下文、条数截断与取消）；`assert-mcp.mjs` 覆盖 MCP 调用。
-- **抓取与安全**：`assert-fetch-*.mjs`、`assert-fetch-ssrf*.mjs`、`assert-fetch-proxy*.mjs`、`assert-fetch-pdf.mjs`、`assert-fetch-chain.mjs`、`assert-parallel-ask.mjs`（9 条）、`assert-parallel-fetch.mjs`（11 条）、`assert-github-prefix.mjs`（5 条：GitHub 前缀白名单/重写/还原、配置与设置页接线）、`assert-moli-browser.mjs`（19 条：T1 短正文回退不受 Parallel 开关拦截、Moli 启动参数/守卫代理防绕过/profile 与 TMP 清理/超时与取消、backend 接线）、`assert-engine-attempt-timeout.mjs`（10 条：单引擎超时上限自动/显式值、假死无视 signal 时按预算内超时回退下一引擎并短冷却、冷却恢复、总预算耗尽与调用方取消不误记冷却、`fallbackOn` 拦截、设置接线）。
+- **抓取与安全**：`assert-fetch-*.mjs`、`assert-fetch-ssrf*.mjs`、`assert-fetch-proxy*.mjs`、`assert-fetch-pdf.mjs`、`assert-fetch-chain.mjs`、`assert-fetch-cache.mjs`（5 条：`web_fetch` 成功抓取写入共享正文缓存并记录请求/最终 URL、失败与过短页面不写、缓存写失败不影响抓取、DSH 与 MCP 接线）、`assert-parallel-ask.mjs`（9 条）、`assert-parallel-fetch.mjs`（11 条）、`assert-github-prefix.mjs`（5 条：GitHub 前缀白名单/重写/还原、配置与设置页接线）、`assert-moli-browser.mjs`（19 条：T1 短正文回退不受 Parallel 开关拦截、Moli 启动参数/守卫代理防绕过/profile 与 TMP 清理/超时与取消、backend 接线）、`assert-engine-attempt-timeout.mjs`（10 条：单引擎超时上限自动/显式值、假死无视 signal 时按预算内超时回退下一引擎并短冷却、冷却恢复、总预算耗尽与调用方取消不误记冷却、`fallbackOn` 拦截、设置接线）。
 - **学术**：`assert-scholar-*.mjs`、`assert-dblp-challenge.mjs`、`assert-domain-*.mjs`、`assert-vertical.mjs`。
 - **设置页与提示词**：`assert-prompt-*.mjs`、`assert-tool-language.mjs`、`assert-tool-detail-preview.mjs`、`assert-ui-locale.mjs`、`assert-mobile-layout.mjs`、`assert-multikey-layout.mjs` 等。
 - **打包与发布**：`assert-package-files.mjs` 检查 `files` 白名单不会漏掉被 import 的模块；`assert-upgrade-version.mjs`、`assert-upgrade-version.mjs`、`tools/release.mjs` 覆盖版本升级。

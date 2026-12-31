@@ -379,8 +379,12 @@ const css = [
   ".dshfs-extNameLink:hover{text-decoration:underline;text-underline-offset:2px}",
   ".dshfs-extNameLink:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(0,113,227,.3);border-radius:5px}",
   // 引擎扩展 / 工具扩展：同一行里只加一个小角标，不另开分组。
+  ".dshfs-extVer{flex:none;font-size:11px;line-height:1;color:#6e6e73;font-variant-numeric:tabular-nums;white-space:nowrap}",
   ".dshfs-extKind{flex:none;font-size:11px;line-height:1;padding:3px 7px;border-radius:999px;background:rgba(0,0,0,.06);color:#6e6e73;white-space:nowrap}",
-  "@media (prefers-color-scheme: dark){.dshfs-extKind{background:rgba(255,255,255,.1);color:#c7c7cc}}",
+  ".dshfs-extTagFree{background:rgba(52,199,89,.12);color:#15803d}",
+  ".dshfs-extTagKey{background:rgba(255,149,0,.14);color:#b45309}",
+  ".dshfs-extTagExplicit{background:rgba(124,58,237,.12);color:#6d28d9}",
+  "@media (prefers-color-scheme: dark){.dshfs-extVer{color:#a1a1a6}.dshfs-extKind{background:rgba(255,255,255,.1);color:#c7c7cc}.dshfs-extTagFree{background:rgba(48,209,88,.18);color:#6ee7a0}.dshfs-extTagKey{background:rgba(251,191,36,.18);color:#fcd34d}.dshfs-extTagExplicit{background:rgba(167,139,250,.18);color:#c4b5fd}}",
   // 卸载按钮与「安装」同处行尾：装了是卸载，没装是安装。
   // 用 .dshfs-btn.dshfs-extRemoveBtn 提高特异性：.dshfs-btn 在后面定义，
   // 单类名会被它的 height/padding 盖掉。

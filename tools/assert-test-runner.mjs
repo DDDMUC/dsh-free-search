@@ -15,9 +15,11 @@ await check("defaultJobs respects DSH_TEST_JOBS and clamps invalid values", () =
   assert.equal(defaultJobs({ DSH_TEST_JOBS: "1" }, 8), 1);
   assert.equal(defaultJobs({ DSH_TEST_JOBS: "6" }, 8), 6);
   assert.equal(defaultJobs({ DSH_TEST_JOBS: "2.9" }, 8), 2);
-  assert.equal(defaultJobs({ DSH_TEST_JOBS: "abc" }, 8), 4);
-  assert.equal(defaultJobs({ DSH_TEST_JOBS: "0" }, 8), 4);
-  assert.equal(defaultJobs({}, 8), 4);
+  assert.equal(defaultJobs({ DSH_TEST_JOBS: "abc" }, 8), 7);
+  assert.equal(defaultJobs({ DSH_TEST_JOBS: "0" }, 8), 7);
+  assert.equal(defaultJobs({}, 8), 7);
+  assert.equal(defaultJobs({}, 10), 8);
+  assert.equal(defaultJobs({}, 16), 8);
   assert.equal(defaultJobs({}, 1), 1);
   assert.equal(defaultJobs({}, 2), 1);
 });

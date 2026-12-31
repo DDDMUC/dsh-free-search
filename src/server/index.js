@@ -17,6 +17,7 @@ import { registerParallelFetchTool } from "../../lib/parallel_fetch_tool.js";
 import { DOMAIN_CREDENTIALS } from "../../lib/domain_engines.js";
 import { PLATFORMS, searchPlatform, searchBingVideos, searchDdgVideos, searchYoutube, searchVimeo, xSearchPrompt, grokItemsFromStdout, parseGrokResponse, isInProgressPlaceholder, resolveGrokCommand, probeGrokStatus, xSourcesFromItems, searchGithub, searchV2ex, searchBilibili, searchReddit, searchHackerNews, searchStackOverflow, searchWikipedia, searchNpm } from "../../lib/platform_engines.js";
 import { createFetchProvider } from "../../lib/fetch_provider.js";
+import { put as cachePagePut } from "../../lib/cache.js";
 import { setActiveSearchProxy, setSearchProxyResolver, proxyFetch } from "../../lib/proxy_fetch.js";
 import { setConfiguredFetchProxy } from "../../lib/proxy.js";
 import { fetchWeather, formatWeather, sanitizeWeatherResult, WEATHER_OUTPUT_SCHEMA } from "../../lib/weather.js";
@@ -2517,6 +2518,8 @@ function apply(ctx, config) {
       return mode;
     },
     allowedCidrs: () => current().allowFakeIpCidrs ?? [],
+    // web_fetch 正文写入 research / cache_search 共用缓存（lib/cache.js；best effort）。
+    cachePut: cachePagePut,
     // #124：自定义 DeepSeek 兼容抓取端点；key 留空时依次复用工具 key、搜索 key。
     deepseekFetch: async () => ({
       baseUrl: current().deepseekFetchBaseUrl ?? "",

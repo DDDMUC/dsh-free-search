@@ -150,7 +150,26 @@ async function computeSourceCounts() {
   };
 }
 
-function clientPlugin(version, sourceCounts) {
+function computeExtensionVersions() {
+  const packagesDir = path.join(root, "packages");
+  if (!fs.existsSync(packagesDir)) return {};
+  const entries = [];
+  for (const dirent of fs.readdirSync(packagesDir, { withFileTypes: true })) {
+    if (!dirent.isDirectory()) continue;
+    const manifestPath = path.join(packagesDir, dirent.name, "package.json");
+    if (!fs.existsSync(manifestPath)) continue;
+    try {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      if (typeof manifest?.name === "string" && manifest.name.trim() !== "" && typeof manifest?.version === "string" && manifest.version.trim() !== "") {
+        entries.push([manifest.name.trim(), manifest.version.trim()]);
+      }
+    } catch {}
+  }
+  entries.sort((a, b) => a[0].localeCompare(b[0]));
+  return Object.fromEntries(entries);
+}
+
+function clientPlugin(version, sourceCounts, extensionVersions) {
   return {
     name: "free-search-client-define",
     transform(code, id) {
@@ -161,6 +180,9 @@ function clientPlugin(version, sourceCounts) {
       }
       if (next.includes("__SOURCE_COUNTS__")) {
         next = next.replace(/\b__SOURCE_COUNTS__\b/g, JSON.stringify(sourceCounts));
+      }
+      if (next.includes("__EXTENSION_VERSIONS__")) {
+        next = next.replace(/\b__EXTENSION_VERSIONS__\b/g, JSON.stringify(extensionVersions));
       }
       if (path.basename(id) === "styles.js") {
         next = compactStylesSource(next);
@@ -197,8 +219,9 @@ function wrapClientBundle(body) {
   ].join("\n");
 }
 
-export async function buildClient({ version = readPackage().version, sourceCounts } = {}) {
+export async function buildClient({ version = readPackage().version, sourceCounts, extensionVersions } = {}) {
   const counts = sourceCounts ?? await computeSourceCounts();
+  const extVersions = extensionVersions ?? computeExtensionVersions();
   const bundle = await rollup({
     input: clientEntry,
     external: ["react", "react-dom", "react/jsx-runtime"],
@@ -207,7 +230,7 @@ export async function buildClient({ version = readPackage().version, sourceCount
       if (warning.code === "UNUSED_EXTERNAL_IMPORT" && !process.env.DEBUG_BUILD) return;
       console.warn(`[build:client] ${warning.code ?? "WARN"}: ${warning.message}`);
     },
-    plugins: [clientPlugin(version, counts)],
+    plugins: [clientPlugin(version, counts, extVersions)],
   });
   try {
     const { output } = await bundle.generate({

@@ -199,7 +199,7 @@ const ENGINE_COST_GROUPS = [
   {
     id: "serp",
     color: "#8e8e93",
-    label: { zh: "网页抓取", en: "Page scraping" },
+    label: { zh: "网页抓取（免 KEY）", en: "Page scraping (No key)" },
     match: (id) => SERP_ENGINE_IDS.includes(id),
   },
 ];

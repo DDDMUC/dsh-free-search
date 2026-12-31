@@ -174,10 +174,11 @@ Search engine test:
 
 #### 检索正文缓存（cache_search）
 
-`cache_search` 全文检索 `research` 抓过的正文，用来"回头看之前查到什么"，不必重新抓取。
+`cache_search` 全文检索 `research` 与 `web_fetch` 抓过的正文，用来"回头看之前查到什么"，不必重新抓取。
 
 - **参数**：`query`（检索词）、`limit`（返回条数上限，默认 8，最大 20）。
 - **返回**：`url` / `title` / `excerpt` / `fetched_at`，同样包在 `<untrusted-web-content>` 内。
+- **写入来源**：`research` 抓取的正文、MCP research 的正文，以及 DSH / MCP 的 `web_fetch` 成功抓取且正文不少于 300 字的页面都会 best-effort 写入同一个缓存（同时按请求 URL 和最终 URL 记录）。`web_fetch` 本身仍实时联网抓取，不会直接返回旧缓存；它的写入结果可被 `research`（按新鲜度判断）复用或被 `cache_search` 检索。失败、空正文、过短页面不写入；缓存写失败不影响抓取。
 - **存储位置与清理**：默认写入 `~/.cache/dsh-free-search/research.db`，可用环境变量 `RESEARCH_CACHE_DIR` 换成别的目录（指向备份盘、或想随项目走时用）。**清理方式**：删除该目录即可，没有后台任务残留、没有注册表项。缓存 7 天后过期，查询时惰性清理，过期行不占检索结果。
 - **`node:sqlite` 不可用时降级**：无法加载 `node:sqlite` 时缓存整体禁用（no-op）——`research` 正常运行，`cache_search` 返回空数组，插件不会因此报错。`node:sqlite` 自 v22.13.0 / v23.4.0 起免 flag；22.5–22.12 需以 `--experimental-sqlite` 启动，否则同样走 no-op。
 

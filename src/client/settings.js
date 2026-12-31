@@ -1,7 +1,7 @@
 // Client module (settings); edit here and run `npm run build`.
 import { bridgeUrl, NS, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeExtensions, bridgeExtensionsInstall, bridgeExtensionsRemove, bridgeExtensionsProgress } from "./bridge.js";
 import { tt, savedUiLang, sidebarEntryController, slashCommandsController, composerSwitcherController, activityPanelController, subscribeUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
-import { PLUGIN_VERSION, SOURCE_COUNTS, PLUGIN_REPO_URL, NAV_ITEMS, TAB_ITEMS, tabOfSection, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails } from "./copy.js";
+import { PLUGIN_VERSION, SOURCE_COUNTS, EXTENSION_VERSIONS, PLUGIN_REPO_URL, NAV_ITEMS, TAB_ITEMS, tabOfSection, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails } from "./copy.js";
 import { renderImageSearchSection } from "./image_tab.js";
 import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
 import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
@@ -4861,8 +4861,12 @@ react_jsx_runtime.jsxs("div", {
                           const removingJob = job && job.verb === "remove";
                           const missingKey = installed && names.some((name) => extensions.keysConfigured?.[name] !== true);
                           const kindLabel = entry.kind === "research" ? t.extToolKind : t.extEngineKind;
+                          const rawVersion = (typeof entry.version === "string" && entry.version.trim())
+                            || EXTENSION_VERSIONS[entry.packageName]
+                            || "";
+                          const extVersion = rawVersion ? (rawVersion.startsWith("v") ? rawVersion : "v" + rawVersion) : "";
                           const detail = [
-                            entry.packageName,
+                            extVersion ? entry.packageName + " · " + extVersion : entry.packageName,
                             kindLabel,
                             t.extKeyHint(names),
                             activeUiLocale === "zh" ? entry.description?.zh : entry.description?.en,
@@ -4884,21 +4888,34 @@ react_jsx_runtime.jsxs("div", {
                             {
                               className: "dshfs-extRow",
                               children: [
-                                react_jsx_runtime.jsx("div", {
+                                react_jsx_runtime.jsxs("div", {
                                   className: "dshfs-extMain",
-                                  children: react_jsx_runtime.jsx(HintCard, {
-                                    text: detail,
-                                    children: entry.link
-                                      ? react_jsx_runtime.jsx("a", {
-                                          className: "dshfs-priorityName dshfs-extNameLink",
-                                          href: entry.link,
-                                          target: "_blank",
-                                          rel: "noopener noreferrer",
-                                          children: name,
-                                        }, "name")
-                                      : react_jsx_runtime.jsx("span", { className: "dshfs-priorityName", children: name }, "name"),
-                                  }),
+                                  children: [
+                                    react_jsx_runtime.jsx(HintCard, {
+                                      text: detail,
+                                      children: entry.link
+                                        ? react_jsx_runtime.jsx("a", {
+                                            className: "dshfs-priorityName dshfs-extNameLink",
+                                            href: entry.link,
+                                            target: "_blank",
+                                            rel: "noopener noreferrer",
+                                            children: name,
+                                          }, "name")
+                                        : react_jsx_runtime.jsx("span", { className: "dshfs-priorityName", children: name }, "name"),
+                                    }, "hint"),
+                                    extVersion
+                                      ? react_jsx_runtime.jsx("span", { className: "dshfs-extVer", children: extVersion }, "ver")
+                                      : null,
+                                  ],
                                 }),
+                                entry.kind === "engine" && names.length > 0
+                                  ? react_jsx_runtime.jsx("span", { className: "dshfs-extKind dshfs-extTagKey", children: t.extTagKey }, "tag-key")
+                                  : entry.kind === "engine"
+                                    ? react_jsx_runtime.jsx("span", { className: "dshfs-extKind dshfs-extTagFree", children: t.extTagFree }, "tag-free")
+                                    : null,
+                                entry.kind === "engine" && entry.explicitOnly === true
+                                  ? react_jsx_runtime.jsx("span", { className: "dshfs-extKind dshfs-extTagExplicit", children: t.extTagExplicit }, "tag-explicit")
+                                  : null,
                                 react_jsx_runtime.jsx("span", { className: "dshfs-extKind", children: kindLabel }, "kind"),
                                 installed && names.length > 0
                                   ? react_jsx_runtime.jsx("span", {

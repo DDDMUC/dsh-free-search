@@ -8,7 +8,7 @@ export function defaultJobs(env = process.env, cpus = typeof os.availableParalle
     const parsed = Math.floor(Number(raw));
     if (Number.isFinite(parsed) && parsed >= 1) return parsed;
   }
-  return Math.min(4, Math.max(1, (Number(cpus) || 1) - 1));
+  return Math.min(8, Math.max(1, (Number(cpus) || 1) - 1));
 }
 
 export function runPool(tasks, limit) {

@@ -54,7 +54,7 @@ assert.equal(
 checks += 1;
 
 // entry points must be published too
-for (const target of [pkg.main, pkg.exports?.["."], pkg.exports?.["./client"], pkg.dsh?.bundle?.patch]) {
+for (const target of [pkg.main, pkg.exports?.["."], pkg.exports?.["./client"], pkg.exports?.["./mcp"], pkg.dsh?.bundle?.patch]) {
   if (typeof target !== "string") continue;
   const normalised = path.posix.normalize(target.replace(/^\.\//, ""));
   assert(covered.has(normalised), `entry point "${target}" is not covered by files`);

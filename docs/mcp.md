@@ -22,6 +22,12 @@ Claude Desktop 配置示例：
 
 Server 不监听端口，协议消息走 stdout，诊断日志走 stderr。
 
+也可以作为库直接嵌入 Node 程序，不需要加载设置页前端 bundle：
+
+```js
+import { createMcpHandler } from "dsh-free-search/mcp";
+```
+
 ## 工具
 
 共 16 个工具：
