@@ -96,6 +96,13 @@ await check("configured providers are queried read-only and normalized; unconfig
     assert.equal(serialized.includes(secret), false, "quota response must not leak API keys");
   }
   assert.equal(serialized.includes("hidden@example.test"), false, "raw provider payloads are not passed through");
+
+  resetQuotaCache();
+  const singleCalls = [];
+  const single = await queryQuotaStatus({ resolveKey: resolveKeys(), fetchImpl: fetchStub(singleCalls), now: () => 1_800_000_000_000, provider: "serpapi" });
+  assert.equal(single.engines.length, 1, "a per-provider request returns only that engine");
+  assert.equal(single.engines[0].id, "serpapi");
+  assert.equal(singleCalls.length, 1, "a per-provider request only calls that provider endpoint");
 });
 
 await check("results are cached for five minutes, force bypasses cache, and a key change invalidates it", async () => {
@@ -161,7 +168,12 @@ await check("the quota bridge route, client tab and API wiring exist", () => {
   assert.match(activity, /QuotaView/);
   assert.match(activity, /tab === "quota"/);
   assert.match(shared, /\{ id: "quota", label: t\.tabQuota \}/);
-  assert.match(view, /bridgeQuota\(\{ force \}\)/);
+  assert.match(view, /bridgeQuota\(\{ force, provider: meta\.id \}\)/);
+  assert.match(view, /quotaPlaceholders/);
+  assert.match(view, /status: "loading"/);
+  assert.match(view, /dsfs-quota-skeleton/);
+  assert.match(clientBridge, /body\.provider = provider/);
+  assert.match(index, /provider: typeof body\?\.provider === "string"/);
   assert.match(settings, /QuotaView/);
   assert.match(settings, /"data-dsh-tab": "quota"/);
   assert.match(settings, /id: "dshfs-anchor-quota"/);

@@ -2416,6 +2416,7 @@ function apply(ctx, config) {
             try {
               const value = await queryQuotaStatus({
                 force: body?.force === true,
+                provider: typeof body?.provider === "string" ? body.provider : "",
                 fetchImpl: proxyFetch,
                 resolveKey: async (provider) => {
                   if (provider.id === "you") return await resolveYoucomKey();

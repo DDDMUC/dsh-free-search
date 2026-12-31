@@ -128,6 +128,9 @@
         },
       });
     }
+    if (endpoint === "extensions-update") {
+      return jsonResponse({ ok: true, value: { packageName: body?.packageName, message: "updated" } });
+    }
     if (endpoint === "extensions-install") {
       const pkg = body?.packageName;
       const index = state.extensions.installable.findIndex((entry) => entry.packageName === pkg);
@@ -205,19 +208,24 @@
       });
     }
     if (endpoint === "quota") {
-      return jsonResponse({
-        ok: true,
-        value: state.quota ?? {
-          checkedAt: "2026-12-31T00:00:00Z",
-          engines: [
-            { id: "serpapi", label: "SerpApi", status: "ok", field: "serpapiApiKey", cost: "key", link: "https://serpapi.com", remaining: 42, limit: 250, used: 208, unit: "searches", resetAt: "2027-01-04", plan: "Developer", detail: "extra credits: 2", updatedAt: "2026-12-31T00:00:00Z" },
-            { id: "tavily", label: "Tavily", status: "unconfigured", field: "tavilyApiKey", cost: "optional", link: "https://app.tavily.com/home" },
-            { id: "linkup", label: "Linkup", status: "unconfigured", field: "LINKUP_API_KEY", cost: "key", link: "https://app.linkup.so" },
-          ],
-        },
-      });
+      if (state.quotaDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, state.quotaDelayMs));
+      const quotaValue = state.quota ?? {
+        checkedAt: "2026-12-31T00:00:00Z",
+        engines: [
+          { id: "serpapi", label: "SerpApi", status: "ok", field: "serpapiApiKey", cost: "key", link: "https://serpapi.com", remaining: 42, limit: 250, used: 208, unit: "searches", resetAt: "2027-01-04", plan: "Developer", detail: "extra credits: 2", updatedAt: "2026-12-31T00:00:00Z" },
+          { id: "searchapi", label: "SearchApi", status: "unconfigured", field: "searchapiApiKey", cost: "key", link: "https://www.searchapi.io" },
+          { id: "serpbase", label: "SerpBase", status: "unconfigured", field: "serpbaseApiKey", cost: "key", link: "https://serpbase.dev" },
+          { id: "tavily", label: "Tavily", status: "unconfigured", field: "tavilyApiKey", cost: "optional", link: "https://app.tavily.com/home" },
+          { id: "firecrawl", label: "Firecrawl", status: "unconfigured", field: "firecrawlApiKey", cost: "optional", link: "https://www.firecrawl.dev" },
+          { id: "you", label: "You.com", status: "unconfigured", field: "youcomApiKey", cost: "optional", link: "https://you.com/platform/api-keys" },
+          { id: "linkup", label: "Linkup", status: "unconfigured", field: "LINKUP_API_KEY", cost: "key", link: "https://app.linkup.so" },
+        ],
+      };
+      const provider = typeof body?.provider === "string" ? body.provider : "";
+      const engines = provider ? quotaValue.engines.filter((entry) => entry.id === provider) : quotaValue.engines;
+      return jsonResponse({ ok: true, value: { ...quotaValue, engines } });
     }
-    if (endpoint === "check-update") return jsonResponse({ ok: false, message: "offline" });
+    if (endpoint === "check-update") return jsonResponse(state.checkUpdate ?? { ok: false, message: "offline" });
     if (endpoint === "doctor") return jsonResponse({ ok: true, value: { text: `dsh-free-search ${PACKAGE_VERSION}\nnode 22.0.0` } });
     if (endpoint === "diagnostics") {
       return jsonResponse({

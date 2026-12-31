@@ -14,7 +14,8 @@ import {
   LEGACY_EXTERNAL_KEY_FIELDS,
 } from "../../lib/external_engines.js";
 import { INSTALLABLE_RESEARCH, discoverResearchProviders, installableResearch } from "../../lib/external_research.js";
-import { installStatus, isValidPackageName, startInstall, startRemove, resolvePnpm, pnpmInvocation } from "../../lib/external_install.js";
+import { installStatus, isValidPackageName, startInstall, startUpdate, startRemove, resolvePnpm, pnpmInvocation } from "../../lib/external_install.js";
+import { checkExtensionUpdates } from "../../lib/extension_updates.js";
 import { autoInstallMigrations, isPackageInstalled, readMigrationManifest } from "../../lib/engine_migrations.js";
 import { ALL_ENGINES, KEYLESS_ENGINES, KEY_REQUIRED_ENGINES, OPTIONAL_KEY_ENGINES, SETUP_REQUIRED_ENGINES, ENGINE_CAPABILITIES, TIME_ENGINES, EXPLICIT_ONLY_ENGINES, DEFAULT_FALLBACK_ORDER, FALLBACK_CATALOG, DEFAULT_CHAIN_ENABLED, fallbackCatalogWith } from "../../lib/engine_meta.js";
 import { rememberSecret, redactSecrets, environmentSecrets } from "../../lib/redact.js";
@@ -226,12 +227,21 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
       }
     },
     async checkUpdate() {
-      const latest = await fetchLatestVersion();
+      if (typeof extensions.ready === "function") {
+        try { await extensions.ready(); } catch {}
+      }
+      const installed = extensions.installed ? extensions.installed() : [];
+      const researchInstalled = extensions.researchInstalled ? extensions.researchInstalled() : [];
+      const [latest, extensionUpdates] = await Promise.all([
+        fetchLatestVersion(),
+        checkExtensionUpdates({ installed, researchInstalled }),
+      ]);
       if (latest === null) {
         return {
           ok: false,
           code: "update-check-failed",
           message: "could not reach the npm registry (network/proxy) - check your connection",
+          extensions: extensionUpdates,
         };
       }
       const cmp = compareVersions(latest, PACKAGE_VERSION);
@@ -247,6 +257,7 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
           // 可一键升级：npm 真安装时 true；本地 link 开发模式 false（升级请 git pull 源码）
           installable: mode !== null && !mode.isLink,
           installMode: mode?.isLink ? "link" : mode !== null ? "registry" : "unknown",
+          extensions: extensionUpdates,
         },
       };
     },
@@ -628,6 +639,48 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
       if (extensions.rescan) await extensions.rescan();
       return { ok: true, value: { packageName, ...result, engines: extensions.installed ? extensions.installed() : [] } };
     },
+    // 更新一个已安装的扩展包到 npm 最新版。
+    // 只认「当前确实装着的包名」：不从客户端接受新包安装，第三方扩展也能更新。
+    async extensionsUpdate(request) {
+      const packageName = typeof request?.packageName === "string" ? request.packageName.trim() : "";
+      const installed = extensions.installed ? extensions.installed() : [];
+      const researchInstalled = extensions.researchInstalled ? extensions.researchInstalled() : [];
+      const known =
+        installed.some((engine) => engine.packageName === packageName) ||
+        researchInstalled.some((provider) => provider.packageName === packageName);
+      if (!known) {
+        return {
+          ok: false,
+          code: "not-installed",
+          message: `"${packageName}" is not an installed extension package`,
+        };
+      }
+      const profileDir = extensions.profileDir ? extensions.profileDir() : null;
+      if (profileDir === null) {
+        return { ok: false, code: "install-not-found", message: "could not locate a dsh profile to update in" };
+      }
+      const beforeVersion =
+        installed.find((engine) => engine.packageName === packageName)?.version ??
+        researchInstalled.find((provider) => provider.packageName === packageName)?.version ??
+        "";
+      const result = await startUpdate({ profileDir, packageName, dshHome: dshHomeDir() });
+      if (!result.ok) return result;
+      if (extensions.rescan) await extensions.rescan();
+      const afterEngines = extensions.installed ? extensions.installed() : [];
+      const afterResearch = extensions.researchInstalled ? extensions.researchInstalled() : [];
+      const afterVersion =
+        afterEngines.find((engine) => engine.packageName === packageName)?.version ??
+        afterResearch.find((provider) => provider.packageName === packageName)?.version ??
+        "";
+      if (beforeVersion && afterVersion && compareVersions(afterVersion, beforeVersion) <= 0) {
+        return {
+          ok: false,
+          code: "update-noop",
+          message: `package manager finished but ${packageName} is still ${afterVersion} (expected a newer version)`,
+        };
+      }
+      return { ok: true, value: { packageName, ...result, engines: afterEngines } };
+    },
     // 卸载一个扩展包。
     //
     // 只认「当前确实装着的包名」：客户端传什么都不作数。装着的定义是
@@ -900,6 +953,7 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
       },
     },
     postJsonRoute("extensions-install", "install-rejected", (body) => handlers.extensionsInstall(body)),
+    postJsonRoute("extensions-update", "update-rejected", (body) => handlers.extensionsUpdate(body)),
     postJsonRoute("extensions-remove", "remove-rejected", (body) => handlers.extensionsRemove(body)),
     {
       kind: "exact",

@@ -118,8 +118,9 @@ check("the setting only governs search engines", () => {
     const text = fs.readFileSync(new URL(file, root), "utf8");
     assert.doesNotMatch(text, /from "\/\.\/proxy_fetch\.js"|from "\/\.\.\/proxy_fetch\.js"/, `${file} must not use the search proxy`);
   }
-  const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
-  assert.match(index, /await fetch\(NPM_REGISTRY_URL/, "the update check stays on the platform fetch");
+  const npmVersion = fs.readFileSync(new URL("lib/npm_version.js", root), "utf8");
+  assert.match(npmVersion, /await fetchImpl\(npmPackageLatestUrl/, "the update check stays on the platform fetch");
+  assert.equal(/proxy_fetch/.test(npmVersion), false, "the registry check must not use the search proxy");
 });
 
 check("the config key and the settings field exist", () => {

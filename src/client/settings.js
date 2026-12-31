@@ -1,5 +1,5 @@
 // Client module (settings); edit here and run `npm run build`.
-import { bridgeUrl, NS, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeExtensions, bridgeExtensionsInstall, bridgeExtensionsRemove, bridgeExtensionsProgress } from "./bridge.js";
+import { bridgeUrl, NS, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeExtensions, bridgeExtensionsInstall, bridgeExtensionsUpdate, bridgeExtensionsRemove, bridgeExtensionsProgress } from "./bridge.js";
 import { tt, savedUiLang, sidebarEntryController, slashCommandsController, composerSwitcherController, activityPanelController, subscribeUiLocale, localeId, hostLocale, resolveUiLocale, getUiLocale, adoptUiLang, panelLabel } from "./i18n.js";
 import { PLUGIN_VERSION, SOURCE_COUNTS, EXTENSION_VERSIONS, PLUGIN_REPO_URL, NAV_ITEMS, TAB_ITEMS, tabOfSection, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails } from "./copy.js";
 import { renderImageSearchSection } from "./image_tab.js";
@@ -112,6 +112,7 @@ function FreeSearchCard(props) {
     installProfile: null,
   });
   const [installJobs, setInstallJobs] = react.useState({});
+  const [extensionUpdates, setExtensionUpdates] = react.useState({});
   const [deepResearchTimeoutMin, setDeepResearchTimeoutMin] = react.useState("60");
   const [deepResearchSubagents, setDeepResearchSubagents] = react.useState("4");
   const [deepResearchReportDir, setDeepResearchReportDir] = react.useState("");
@@ -941,6 +942,55 @@ function FreeSearchCard(props) {
     }
   };
 
+  const updateExtension = async (packageName) => {
+    setInstallJobs((prev) => ({ ...prev, [packageName]: { stage: "resolution", imported: 0, message: "", verb: "update" } }));
+    let polling = true;
+    const poll = async () => {
+      while (polling) {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        if (!polling) return;
+        try {
+          const status = await bridgeExtensionsProgress(packageName);
+          if (status && status.ok && status.value) {
+            setInstallJobs((prev) => ({ ...prev, [packageName]: { ...prev[packageName], ...status.value, verb: prev[packageName]?.verb ?? "update" } }));
+          }
+        } catch {}
+      }
+    };
+    poll();
+    try {
+      const result = await bridgeExtensionsUpdate(packageName);
+      polling = false;
+      if (result && result.ok) {
+        setInstallJobs((prev) => {
+          const next = { ...prev };
+          delete next[packageName];
+          return next;
+        });
+        setExtensionUpdates((prev) => {
+          if (!prev[packageName]) return prev;
+          const next = { ...prev };
+          delete next[packageName];
+          return next;
+        });
+        invalidateSettingsCache();
+        await loadExtensions();
+        await load();
+      } else {
+        setInstallJobs((prev) => ({
+          ...prev,
+          [packageName]: { stage: "failed", imported: 0, message: (result && result.message) || "update failed", verb: "update" },
+        }));
+      }
+    } catch (error) {
+      polling = false;
+      setInstallJobs((prev) => ({
+        ...prev,
+        [packageName]: { stage: "failed", imported: 0, message: String((error && error.message) || error), verb: "update" },
+      }));
+    }
+  };
+
   // 卸载一个扩展包。与安装共用同一份 job 状态，界面复用同一条进度行。
   //
   // 二次确认：卸载会让这个引擎立刻从搜索链、语言池和工具 schema 里消失，
@@ -962,6 +1012,12 @@ function FreeSearchCard(props) {
         // installable，留下的 done 状态会让新出现的「安装」行一直显示
         // 「已卸载，正在重新加载引擎…」。删掉它。
         setInstallJobs((prev) => {
+          const next = { ...prev };
+          delete next[packageName];
+          return next;
+        });
+        setExtensionUpdates((prev) => {
+          if (!prev[packageName]) return prev;
           const next = { ...prev };
           delete next[packageName];
           return next;
@@ -1397,12 +1453,26 @@ function FreeSearchCard(props) {
     setSaveError("");
     try {
       const result = await bridgeCheckUpdate();
+      const extensionList = Array.isArray(result?.value?.extensions)
+        ? result.value.extensions
+        : Array.isArray(result?.extensions) ? result.extensions : [];
+      const updateMap = {};
+      for (const item of extensionList) {
+        if (!item || typeof item.packageName !== "string") continue;
+        updateMap[item.packageName] = {
+          current: typeof item.current === "string" ? item.current : "",
+          latest: typeof item.latest === "string" ? item.latest : "",
+          hasUpdate: item.hasUpdate === true,
+        };
+      }
+      setExtensionUpdates(updateMap);
       if (result.ok && result.value && typeof result.value.current === "string" && typeof result.value.latest === "string") {
         setUpdateInfo({ ok: true, ...result.value });
       } else {
         setUpdateInfo({ ok: false });
       }
     } catch {
+      setExtensionUpdates({});
       setUpdateInfo({ ok: false });
     } finally {
       setCheckingUpdate(false);
@@ -4881,24 +4951,54 @@ react_jsx_runtime.jsxs("div", {
                 id: "dshfs-anchor-extensions",
                 "data-dsh-section": "extensions",
                 children: [
-                  react_jsx_runtime.jsx("div", {
-                    className: "dshfs-label",
-                    children: react_jsx_runtime.jsx(HintCard, {
-                      text: t.extHint,
-                      // 只有真的读到过才显示计数；读不到时的 0/0 是假的。
-                      children:
-                        extensions.status === "ready"
-                          ? `${engineEnableLabel(
-                              t.extEngineKind,
-                              extensions.installed.length,
-                              extensions.installed.length + installableEngines.length,
-                            )} · ${engineEnableLabel(
-                              t.extToolKind,
-                              researchInstalled.length,
-                              researchInstalled.length + installableResearch.length,
-                            )}`
-                          : t.extLabel,
-                    }),
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-extHead",
+                    children: [
+                      react_jsx_runtime.jsx("div", {
+                        className: "dshfs-label",
+                        children: react_jsx_runtime.jsx(HintCard, {
+                          text: t.extHint,
+                          // 只有真的读到过才显示计数；读不到时的 0/0 是假的。
+                          children:
+                            extensions.status === "ready"
+                              ? `${engineEnableLabel(
+                                  t.extEngineKind,
+                                  extensions.installed.length,
+                                  extensions.installed.length + installableEngines.length,
+                                )} · ${engineEnableLabel(
+                                  t.extToolKind,
+                                  researchInstalled.length,
+                                  researchInstalled.length + installableResearch.length,
+                                )}`
+                              : t.extLabel,
+                        }),
+                      }),
+                      react_jsx_runtime.jsxs("button", {
+                        className: "dshfs-updatePill dshfs-extCheckBtn",
+                        type: "button",
+                        onClick: runCheckUpdate,
+                        disabled: checkingUpdate || upgrading || saving || !ready,
+                        title: t.checkUpdate,
+                        children: [
+                          react_jsx_runtime.jsx("svg", {
+                            className: "dshfs-updateIcon",
+                            viewBox: "0 0 16 16",
+                            width: 14,
+                            height: 14,
+                            "aria-hidden": "true",
+                            children: react_jsx_runtime.jsx("path", {
+                              d: "M8 2.2v6.4M5.2 6.4 8 9.2l2.8-2.8M3 10.8v1.4c0 .9.7 1.6 1.6 1.6h6.8c.9 0 1.6-.7 1.6-1.6v-1.4",
+                              fill: "none",
+                              stroke: "currentColor",
+                              strokeWidth: 1.6,
+                              strokeLinecap: "round",
+                              strokeLinejoin: "round",
+                            }),
+                          }),
+                          checkingUpdate ? t.checkingUpdate : t.checkUpdate,
+                        ],
+                      }, "check-update"),
+                    ],
                   }),
                   extensions.status === "loading"
                     ? react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.extLoading })
@@ -4936,6 +5036,10 @@ react_jsx_runtime.jsxs("div", {
                           const running = job && (job.stage === "resolution" || job.stage === "importing");
                           const failedJob = job && job.stage === "failed";
                           const removingJob = job && job.verb === "remove";
+                          const updatingJob = job && job.verb === "update" && running;
+                          const updateState = extensionUpdates[entry.packageName];
+                          const hasUpdate = installed && updateState?.hasUpdate === true && typeof updateState.latest === "string" && updateState.latest.trim() !== "";
+                          const updateVersion = hasUpdate ? (updateState.latest.startsWith("v") ? updateState.latest : "v" + updateState.latest) : "";
                           const missingKey = installed && names.some((name) => extensions.keysConfigured?.[name] !== true);
                           const kindLabel = entry.kind === "research" ? t.extToolKind : t.extEngineKind;
                           const rawVersion = (typeof entry.version === "string" && entry.version.trim())
@@ -4956,7 +5060,7 @@ react_jsx_runtime.jsxs("div", {
                           const progressText = !job
                             ? ""
                             : failedJob
-                              ? (removingJob ? t.extRemoveFailed(job.message || t.extProgressFailed) : t.extInstallFailed(job.message || t.extProgressFailed))
+                              ? (removingJob ? t.extRemoveFailed(job.message || t.extProgressFailed) : updatingJob || job.verb === "update" ? t.extUpdateFailed(job.message || t.extProgressFailed) : t.extInstallFailed(job.message || t.extProgressFailed))
                               : job.stage === "importing"
                                 ? t.extProgressImporting(job.imported ?? 0)
                                 : t.extProgressResolution;
@@ -5000,19 +5104,31 @@ react_jsx_runtime.jsxs("div", {
                                       title: names.map((name) => name + " · " + (extensions.keysConfigured?.[name] ? t.extKeyConfigured : t.extKeyMissing)).join("\n"),
                                     }, "status")
                                   : null,
-                                react_jsx_runtime.jsx("span", {
+                                react_jsx_runtime.jsxs("span", {
                                   className: "dshfs-extAction",
-                                  children: react_jsx_runtime.jsx("button", {
-                                    type: "button",
-                                    className: installed ? "dshfs-btn dshfs-extRemoveBtn" : "dshfs-btn",
-                                    disabled: !ready || saving || running || (!installed && !extensions.canInstall),
-                                    onClick: () => (installed ? removeExtension(entry.packageName, entry.kind === "research") : installExtension(entry.packageName)),
-                                    title: installed ? t.extRemove : t.extInstall,
-                                    children: running
-                                      ? (removingJob ? t.extRemoving : t.extInstalling)
-                                      : (installed ? t.extRemove : t.extInstall),
-                                  }),
-                                }),
+                                  children: [
+                                    hasUpdate
+                                      ? react_jsx_runtime.jsx("button", {
+                                          type: "button",
+                                          className: "dshfs-btn dshfs-extUpdateBtn",
+                                          disabled: !ready || saving || running,
+                                          onClick: () => updateExtension(entry.packageName),
+                                          title: t.extUpdateTo(updateVersion),
+                                          children: updatingJob ? t.extUpdating : t.extUpdateTo(updateVersion),
+                                        }, "update")
+                                      : null,
+                                    react_jsx_runtime.jsx("button", {
+                                      type: "button",
+                                      className: installed ? "dshfs-btn dshfs-extRemoveBtn" : "dshfs-btn",
+                                      disabled: !ready || saving || running || (!installed && !extensions.canInstall),
+                                      onClick: () => (installed ? removeExtension(entry.packageName, entry.kind === "research") : installExtension(entry.packageName)),
+                                      title: installed ? t.extRemove : t.extInstall,
+                                      children: running && !updatingJob
+                                        ? (removingJob ? t.extRemoving : t.extInstalling)
+                                        : (installed ? t.extRemove : t.extInstall),
+                                    }, "main"),
+                                  ],
+                                }, "action"),
                                 progressText
                                   ? react_jsx_runtime.jsx("span", {
                                       className: failedJob ? "dshfs-failed dshfs-extProgressLine" : "dshfs-extProgressLine",

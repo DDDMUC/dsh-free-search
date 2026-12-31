@@ -170,7 +170,7 @@ await check("a missing pnpm is reported as a prerequisite, not a failed install"
   const source = fs.readFileSync(new URL("lib/external_install.js", root), "utf8");
   assert.match(source, /code: "pnpm-missing"/, "a missing pnpm needs its own code");
   assert.match(source, /const resolved = resolvePnpm\(\{ dshHome \}\);/);
-  assert.match(source, /pnpmInvocation\(\[verb, packageName, "--reporter=ndjson"\], process\.platform, resolved\)/, "the verb decides add vs remove");
+  assert.match(source, /pnpmInvocation\(\[verb, target, \.\.\.extraArgs, "--reporter=ndjson"\], process\.platform, resolved\)/, "the verb decides add vs remove and update targets @latest");
   assert.match(source, /export async function startRemove\(/, "removal shares the job runner");
   assert.match(source, /export async function startInstall\(\{ profileDir, packageName, timeoutMs = INSTALL_TIMEOUT_MS, dshHome \}\)/, "dshHome must be threaded through");
   // The cmd.exe fallback reports a missing pnpm as a shell message with exit 1;

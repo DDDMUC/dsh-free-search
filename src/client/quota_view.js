@@ -2,6 +2,7 @@
 import { bridgeQuota, bridgeCredentialsSet } from "./bridge.js";
 import { el } from "./activity_shared.js";
 import { ENGINE_COST_GROUPS, engineCostGroup } from "./catalog.js";
+import { QUOTA_PROVIDERS as QUOTA_PROVIDER_META } from "../../lib/quota_providers.js";
 
 const fmtValue = (value, unit) => {
   if (value === null || value === undefined) return "—";
@@ -27,11 +28,12 @@ function QuotaCard({ entry, t, locale, onSaved }) {
   const [saving, setSaving] = react.useState(false);
   const [saveError, setSaveError] = react.useState("");
   const ok = entry?.status === "ok";
+  const loadingCard = entry?.status === "loading";
   const costGroup = quotaCostGroup(entry);
   const costText = quotaCostLabel(entry, locale);
   const link = safeLink(entry?.link);
   const field = typeof entry?.field === "string" ? entry.field : "";
-  const configured = entry?.status !== "unconfigured";
+  const configured = entry?.status === "ok" || entry?.status === "error";
   const saveKey = async () => {
     const value = draft.trim();
     if (!field || !value || saving) return;
@@ -92,7 +94,9 @@ function QuotaCard({ entry, t, locale, onSaved }) {
               !ok
                 ? el("span", {
                     className: "dsfs-quota-status",
-                    children: entry?.status === "unconfigured" ? t.quotaUnconfigured : t.quotaError,
+                    children: loadingCard
+                      ? t.quotaRefreshing
+                      : entry?.status === "unconfigured" ? t.quotaUnconfigured : t.quotaError,
                   })
                 : null,
               link
@@ -109,6 +113,15 @@ function QuotaCard({ entry, t, locale, onSaved }) {
           }),
         ],
       }),
+      loadingCard
+        ? el("div", {
+            className: "dsfs-quota-skeletonWrap",
+            children: [
+              el("span", { className: "dsfs-quota-skeleton" }),
+              el("span", { className: "dsfs-quota-skeleton dsfs-quota-skeletonShort" }),
+            ],
+          })
+        : null,
       ok
         ? el("div", {
             className: "dsfs-quota-main",
@@ -172,8 +185,19 @@ function QuotaCard({ entry, t, locale, onSaved }) {
   }, entry?.id);
 }
 
+const quotaPlaceholders = () =>
+  QUOTA_PROVIDER_META.map((provider) => ({
+    id: provider.id,
+    label: provider.label,
+    status: "loading",
+    field: provider.field,
+    cost: provider.cost,
+    link: provider.link,
+  }));
+
 function QuotaView({ t, className, locale }) {
-  const [data, setData] = react.useState(null);
+  const [engines, setEngines] = react.useState(quotaPlaceholders);
+  const [checkedAt, setCheckedAt] = react.useState("");
   const [loading, setLoading] = react.useState(true);
   const [error, setError] = react.useState("");
   const aliveRef = react.useRef(true);
@@ -183,22 +207,42 @@ function QuotaView({ t, className, locale }) {
     const seq = ++seqRef.current;
     setLoading(true);
     setError("");
-    bridgeQuota({ force })
-      .then((result) => {
-        if (!aliveRef.current || seq !== seqRef.current) return;
-        if (result?.ok) {
-          setData(result.value);
-          setError("");
-        } else {
-          setError(String(result?.message ?? t.quotaError));
-        }
-      })
-      .catch((err) => {
-        if (aliveRef.current && seq === seqRef.current) setError(String(err?.message ?? err));
-      })
-      .finally(() => {
-        if (aliveRef.current && seq === seqRef.current) setLoading(false);
-      });
+    let pending = QUOTA_PROVIDER_META.length;
+    const settle = () => {
+      pending -= 1;
+      if (pending <= 0 && aliveRef.current && seq === seqRef.current) setLoading(false);
+    };
+    const markEntry = (id, update) => {
+      setEngines((prev) => prev.map((item) => (item.id === id ? { ...item, ...update } : item)));
+    };
+    if (pending === 0) {
+      setLoading(false);
+      return;
+    }
+    for (const meta of QUOTA_PROVIDER_META) {
+      bridgeQuota({ force, provider: meta.id })
+        .then((result) => {
+          if (!aliveRef.current || seq !== seqRef.current) return;
+          if (!result?.ok) {
+            markEntry(meta.id, { status: "error", error: String(result?.message ?? t.quotaError) });
+            return;
+          }
+          const list = Array.isArray(result.value?.engines) ? result.value.engines : [];
+          const entry = list.find((item) => item?.id === meta.id) ?? list[0];
+          if (!entry) {
+            markEntry(meta.id, { status: "error", error: t.quotaError });
+            return;
+          }
+          setEngines((prev) => prev.map((item) => (item.id === meta.id ? entry : item)));
+          if (result.value?.checkedAt) setCheckedAt(String(result.value.checkedAt));
+        })
+        .catch((err) => {
+          if (aliveRef.current && seq === seqRef.current) {
+            markEntry(meta.id, { status: "error", error: String(err?.message ?? err ?? t.quotaError) });
+          }
+        })
+        .finally(settle);
+    }
   };
 
   react.useEffect(() => {
@@ -207,8 +251,7 @@ function QuotaView({ t, className, locale }) {
     return () => { aliveRef.current = false; };
   }, []);
 
-  const engines = Array.isArray(data?.engines) ? data.engines : [];
-  const updated = String(data?.checkedAt ?? "");
+  const updated = String(checkedAt ?? "");
   let updatedText = "";
   if (updated) {
     const date = new Date(updated);
@@ -230,7 +273,6 @@ function QuotaView({ t, className, locale }) {
           }),
         ],
       }),
-      el("p", { className: "dsfs-quota-hint", children: t.quotaHint }),
       error ? el("p", { className: "dsfs-quota-error", children: error }) : null,
       el("div", {
         className: "dsfs-quota-grid",

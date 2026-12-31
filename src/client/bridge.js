@@ -159,7 +159,10 @@ async function bridgeActivityClear(sessionId = "") {      const response = await
 
 // 右栏「额度」页：只读查询已配置引擎的账户/用量接口；force=true 绕过服务端短缓存。
 async function bridgeQuota(options = {}) {
-  const response = await bridgeRead("quota", JSON.stringify({ force: options?.force === true }));
+  const body = { force: options?.force === true };
+  const provider = typeof options?.provider === "string" ? options.provider.trim().toLowerCase() : "";
+  if (provider) body.provider = provider;
+  const response = await bridgeRead("quota", JSON.stringify(body));
   return readBridgeJson(response, "quota");
 }
 
@@ -240,6 +243,15 @@ async function bridgeExtensionsInstall(packageName) {
   return readBridgeJson(response, "extensions-install");
 }
 
+async function bridgeExtensionsUpdate(packageName) {
+  const response = await fetch(bridgeUrl("extensions-update"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ packageName }),
+  });
+  return readBridgeJson(response, "extensions-update");
+}
+
 /**
  * Read a bridge response, tolerating a non-JSON body.
  *
@@ -279,4 +291,4 @@ async function bridgeExtensionsProgress(packageName) {
 }
 
 
-export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeWebAccess, bridgeWebAccessSet, bridgeQuota, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeDeepResearchDelete, bridgeDeepResearchReveal, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };
+export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeWebAccess, bridgeWebAccessSet, bridgeQuota, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeDeepResearchDelete, bridgeDeepResearchReveal, bridgeExtensions, bridgeExtensionsInstall, bridgeExtensionsUpdate, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };

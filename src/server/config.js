@@ -11,6 +11,7 @@ import { stripLoneSurrogates, truncateText, sanitizeSource, sanitizeSources, san
 import { classifyIntent, preferForIntent } from "../../lib/intent.js";
 import { searchYoucom, resolveYoucomApiKey } from "../../lib/engines/you.js";
 import { PACKAGE_VERSION } from "../../lib/package_version.js";
+import { fetchPackageLatestVersion } from "../../lib/npm_version.js";
 
 // rc.1: settings moved into the profile-owned plugin Config. The namespace is the
 // composition entry id (the `web-search-free` row the bundle's cordis.patch.yml
@@ -478,24 +479,7 @@ const PLUGIN_REPO_URL = "https://github.com/DDDMUC/dsh-free-search";
 
 // 查询 npm registry 的最新版本；失败返回 null（网络/代理问题不阻塞设置页）
 async function fetchLatestVersion(signal) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
-  const onAbort = () => controller.abort();
-  signal?.addEventListener("abort", onAbort);
-  try {
-    const response = await fetch(NPM_REGISTRY_URL, {
-      headers: { accept: "application/json", "user-agent": "deepseek-harness/free-search" },
-      signal: controller.signal,
-    });
-    if (!response.ok) return null;
-    const data = await response.json();
-    return typeof data.version === "string" ? data.version : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", onAbort);
-  }
+  return await fetchPackageLatestVersion("dsh-free-search", { signal });
 }
 
 // 读某个 profile 里实际装着的版本（读不到返回 null）。#163：升级要以它为准，

@@ -266,9 +266,17 @@ try {
     await page.locator('.dshfs-tabItem[data-dsh-section="behavior"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "behavior");
     assert.ok(await page.locator("#dshfs-anchor-behavior").isVisible());
+    await page.evaluate(() => { window.__E2E__.state.quotaDelayMs = 500; });
     await page.locator('.dshfs-tabItem[data-dsh-section="quota"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "quota");
     await page.waitForSelector("#dshfs-anchor-quota .dsfs-quota-card", { timeout: 10000 });
+    assert.equal(await page.locator("#dshfs-anchor-quota .dsfs-quota-card").count(), 7);
+    const immediateQuotaText = await page.locator("#dshfs-anchor-quota").innerText();
+    assert.match(immediateQuotaText, /SerpApi/);
+    assert.match(immediateQuotaText, /查询中/);
+    await page.waitForFunction(() => document.querySelector("#dshfs-anchor-quota")?.innerText.includes("42"), null, { timeout: 10000 });
+    await page.waitForFunction(() => !document.querySelector("#dshfs-anchor-quota")?.innerText.includes("查询中"), null, { timeout: 10000 });
+    await page.evaluate(() => { window.__E2E__.state.quotaDelayMs = 0; });
     const settingsQuotaText = await page.locator("#dshfs-anchor-quota").innerText();
     assert.match(settingsQuotaText, /SerpApi/);
     assert.match(settingsQuotaText, /需 KEY/);
@@ -299,7 +307,8 @@ try {
       const calls = window.__E2E__.state.requests.filter((r) => r.endpoint === "quota");
       return calls[calls.length - 1]?.body;
     });
-    assert.deepEqual(lastQuotaBody, { force: true });
+    assert.equal(lastQuotaBody.force, true);
+    assert.equal(typeof lastQuotaBody.provider, "string");
     assert.equal(await keyInput.inputValue(), "");
     await page.locator('.dshfs-tabItem[data-dsh-section="extensions"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "extensions");
@@ -311,6 +320,51 @@ try {
     await page.locator('.dshfs-overview button[aria-controls="dshfs-anchor-performance"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "fetch");
     assert.ok(await page.locator("#dshfs-cache-ttl-input").isVisible());
+    await page.close();
+  });
+
+  await scenario("check update reports installed extension updates and updates a row in place", async () => {
+    const page = await newPage();
+    await page.evaluate(() => {
+      window.__E2E__.state.checkUpdate = {
+        ok: true,
+        value: {
+          current: "1.8.2",
+          latest: "1.8.2",
+          hasUpdate: false,
+          installable: false,
+          installMode: "link",
+          extensions: [{ packageName: "dsh-free-search-engine-brave", current: "0.1.0", latest: "9.9.9", hasUpdate: true }],
+        },
+      };
+    });
+    await page.evaluate(() => window.__E2E__.mount({
+      mode: "standalone",
+      locale: "zh",
+      extensions: {
+        installed: [{
+          packageName: "dsh-free-search-engine-brave",
+          id: "brave",
+          label: { zh: "Brave Search", en: "Brave Search" },
+          requiresKey: ["BRAVE_API_KEY"],
+          link: "https://api-dashboard.search.brave.com",
+        }],
+        installable: [],
+      },
+    }));
+    await page.waitForSelector(".dshfs-tabs", { timeout: 15000 });
+    await page.locator('.dshfs-tabItem[data-dsh-section="extensions"]').click();
+    const row = page.locator(".dshfs-extRow").filter({ hasText: "Brave Search" });
+    await row.waitFor({ timeout: 10000 });
+    const extCheckBtn = page.locator(".dshfs-extCheckBtn");
+    assert.equal(await extCheckBtn.innerText(), "检查更新");
+    assert.equal(await page.locator(".dshfs-diagActions button").filter({ hasText: /^检查更新$/ }).count(), 1);
+    await extCheckBtn.click();
+    await row.locator(".dshfs-extUpdateBtn").waitFor({ timeout: 10000 });
+    assert.match(await row.locator(".dshfs-extUpdateBtn").innerText(), /更新到 v9\.9\.9/);
+    await row.locator(".dshfs-extUpdateBtn").click();
+    await page.waitForFunction(() => window.__E2E__.endpoints().includes("extensions-update"), null, { timeout: 10000 });
+    await page.waitForFunction(() => !document.querySelector(".dshfs-extUpdateBtn"), null, { timeout: 10000 });
     await page.close();
   });
 
@@ -406,6 +460,7 @@ try {
     await page.locator(".dsfs-act-topbar button").filter({ hasText: /^额度$/ }).click();
     await page.waitForFunction(() => window.__E2E__.endpoints().includes("quota"), null, { timeout: 10000 });
     await page.waitForSelector(".dsfs-quota-card", { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector(".dsfs-act")?.innerText.includes("42"), null, { timeout: 10000 });
     const quotaText = await page.locator(".dsfs-act").innerText();
     assert.match(quotaText, /SerpApi/);
     assert.match(quotaText, /需 KEY/);
