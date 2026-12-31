@@ -66,7 +66,7 @@ await check("toolbox off: the tool list and prompt are unchanged", () => {
   assert.deepEqual([...tools.keys()], TOOL_IDS, "default ask mode registers every TOOL_ID, parallel_fetch included");
   assert.equal(tools.has("extra_search"), false);
   assert.equal(prompt.includes("extra_search"), false);
-  assert.ok(prompt.includes("call research when"));
+  assert.ok(prompt.includes("调用 research"));
   assert.equal(load({ toolbox: false }).prompt, prompt);
   // Explicit off mode omits parallel_fetch.
   const off = load({ parallelFetch: "off" });
@@ -150,7 +150,7 @@ await check("toolbox prompt drops the hidden tool lines and points research at e
   for (const tool of TOOLBOX_TOOLS) assert.equal(prompt.includes(`- ${tool} `), false, tool);
   assert.ok(prompt.includes("- advanced_search "));
   assert.ok(prompt.includes("- extra_search "));
-  assert.ok(prompt.includes("call extra_search mode research when"));
+  assert.ok(prompt.includes("调用 extra_search 的 research 模式"));
   const zh = composeInjectedPrompt({ provider: "ddg", toolbox: true, promptToolsLang: "zh", lang: "zh" });
   assert.equal(zh.includes("调用 research"), false);
 });

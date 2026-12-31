@@ -962,10 +962,10 @@ await check("prompt preview uses the shared builder for tier, pools, ceiling and
       .filter((n) => n.props.readOnly === true)
       .map((n) => String(n.props.value ?? ""));
     assert.ok(areas.length >= 3, "state / constraints / display previews should render");
-    assert.match(areas[0], /^Enabled engines: /);
+    assert.match(areas[0], /^已启用引擎：/);
     assert.equal(areas[0].includes("Current mode:"), false);
     assert.equal(areas[0].includes("Multi Search runs"), false);
-    assert.match(areas[1], /call extra_search mode research when/);
+    assert.match(areas[1], /调用 extra_search 的 research 模式/);
   } finally { await r.close(); }
 });
 
@@ -980,12 +980,12 @@ await check("toolbox toggle is exposed in the tools segment and saves", async ()
     const previewAreas = () => r.card.root.findAllByType("textarea")
       .filter((n) => n.props.readOnly === true)
       .map((n) => String(n.props.value ?? ""));
-    assert.doesNotMatch(previewAreas()[1], /call extra_search mode research when/);
+    assert.doesNotMatch(previewAreas()[1], /调用 extra_search 的 research 模式/);
 
     await act(async () => box.props.onChange({ target: { checked: true } }));
     await act(async () => saveButton(r.card).props.onClick());
     assert.equal(f.config.toolbox, true);
-    assert.match(previewAreas()[1], /call extra_search mode research when/);
+    assert.match(previewAreas()[1], /调用 extra_search 的 research 模式/);
   } finally { await r.close(); }
 });
 

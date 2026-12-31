@@ -84,8 +84,8 @@ try {
     }
     assert.equal(
       guard.checkTool("s-turn", "web_search", {}, "fr")?.reason,
-      guard.checkTool("s-turn", "web_search", {}, "en")?.reason,
-      "unknown lang falls back to en"
+      guard.checkTool("s-turn", "web_search", {}, "zh")?.reason,
+      "unknown lang falls back to zh"
     );
   });
 

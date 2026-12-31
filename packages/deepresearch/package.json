@@ -1,6 +1,6 @@
 {
   "name": "dsh-free-search-research-deepresearch",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Deep Research provider for dsh-free-search: a host-agent research loop with cited Markdown reports.",
   "type": "module",
   "main": "lib/provider.js",

@@ -195,7 +195,7 @@ const Config = z.object({
   // UI 语言（zh/en）；为空或 auto 时跟随 DSH 界面语言，与搜索 lang 和提示词语言独立。
   uiLang: z.string().default("").volatile(),
   // 注入给模型的提示词/工具描述语言（en/zh）。默认 en；与 uiLang、搜索结果语言互相独立。
-  promptLanguage: z.string().default("en").volatile(),
+  promptLanguage: z.string().default("zh").volatile(),
   // #102：提示词分三段（状态 / 工具 / 约束），每段第 1 页是内置页、第 2 页起是用户页；当前页即注入内容。
   promptStatePages: z.array(z.string()).default([]).volatile(),
   promptStateIndex: z.number().default(0).volatile(),

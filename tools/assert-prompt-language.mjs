@@ -14,12 +14,16 @@ const check = (name, fn) => {
   console.log(`  ok  ${name}`);
 };
 
-check("unknown or empty promptLanguage falls back to en", () => {
-  assert.equal(promptLanguageOf({}), "en");
-  assert.equal(promptLanguageOf({ promptLanguage: "" }), "en");
+check("unknown or empty promptLanguage falls back to zh", () => {
+  assert.equal(promptLanguageOf({}), "zh");
+  assert.equal(promptLanguageOf({ promptLanguage: "" }), "zh");
   assert.equal(promptLanguageOf({ promptLanguage: "zh" }), "zh");
   assert.equal(promptLanguageOf({ promptLanguage: " ZH " }), "zh");
-  assert.equal(promptLanguageOf({ promptLanguage: "fr" }), "en");
+  assert.equal(promptLanguageOf({ promptLanguage: "zh-TW" }), "zh-TW");
+  assert.equal(promptLanguageOf({ promptLanguage: "zh_Hant" }), "zh-TW");
+  assert.equal(promptLanguageOf({ promptLanguage: "en" }), "en");
+  assert.equal(promptLanguageOf({ promptLanguage: "ru" }), "ru");
+  assert.equal(promptLanguageOf({ promptLanguage: "fr" }), "zh");
 });
 
 check("all 14 tools have en and zh descriptions plus params", () => {
@@ -109,7 +113,7 @@ check("source files use the shared copy instead of inline strings", () => {
   assert.equal(idx.includes('"Test every configured web search engine'), false);
   assert.equal(res.includes('"One-call research: search via smart'), false);
   assert.equal(vert.includes('"Direct lookup in a vertical source'), false);
-  assert.match(idx, /promptLanguage: z\.string\(\)\.default\("en"\)\.volatile\(\)/);
+  assert.match(idx, /promptLanguage: z\.string\(\)\.default\("zh"\)\.volatile\(\)/);
 });
 
 check("localizedEffect re-registers only when the language changes", () => {

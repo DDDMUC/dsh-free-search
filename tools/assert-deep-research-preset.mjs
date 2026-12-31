@@ -63,10 +63,8 @@ await check("apply registers an additive prompt section without stripping prompt
   assert.equal(sections[0].complete, undefined);
   assert.match(sections[0].text, /# Custom\n1\. Verify\./);
   assert.doesNotMatch(sections[0].text, /Default budget is/i);
-  assert.match(sections[0].text, /ask_user_question/);
-  assert.match(sections[0].text, /create_goal/);
-  assert.match(sections[0].text, /present/);
-  assert.match(sections[0].text, /up to 2 subagents in parallel/);
+  assert.match(sections[0].text, /Constraints:/);
+  assert.match(sections[0].text, /up to 2 at a time/);
   assert.equal(suppressed, false);
   assert.equal(restricted, false);
   cleanups[0]();
@@ -148,11 +146,11 @@ await check("apply filters unrelated plugin/MCP sections while keeping DSH core,
 
 await check("prompt section respects subagents=0 and default methods fallback", () => {
   const text = buildDeepResearchPromptSection({ subagents: 0, rounds: 99 });
-  assert.match(text, /# Deep research method/);
+  assert.match(text, /Draft one comprehensive plan first/);
   assert.doesNotMatch(text, /round budget|Default budget is|\b10 round/i);
   assert.match(text, /ask_user_question/);
   assert.match(text, /create_goal/);
-  assert.match(text, /Do NOT paste the full report body into chat by default/);
+  assert.match(text, /Do NOT paste the full report into chat by default/);
   assert.match(text, /Do not dispatch subagents/);
   assert.match(text, /## Sources/);
 });
@@ -292,12 +290,12 @@ await check("registerDeepResearchPreset syncs lifecycle on install, settings cha
     "register:2:deep-research:Deep Research:2",
   ]);
 
-  // Flipping to a user page (index 3) triggers clean unregister + register.
+  // Flipping to a user page (index 4, after zh/zh-TW/en/ru) triggers clean unregister + register.
   cfg = {
     promptToolsLang: "en",
     deepResearchSubagents: 2,
     deepResearchPromptPages: ["# My custom user page prompt"],
-    deepResearchPromptIndex: 3,
+    deepResearchPromptIndex: 4,
   };
   settingsHandler("free-search");
   await flush();
@@ -328,39 +326,54 @@ await check("registerDeepResearchPreset syncs lifecycle on install, settings cha
 });
 
 await check("prompt section supports zh/en/ru and preserves custom extension methods", () => {
+  const en = buildDeepResearchPromptSection({ lang: "en", subagents: 4 });
+  assert.ok(en.startsWith("Agent preset mode: Deep Research\n"));
+  assert.match(en, /Draft one comprehensive plan first/);
+  assert.match(en, /at least two levels/);
+  assert.match(en, /ONLY two options: "Revise plan" and "Start research"/);
   const zh = buildDeepResearchPromptSection({ lang: "zh", subagents: 4 });
-  assert.match(zh, /# 深度研究方法/);
+  assert.ok(zh.startsWith("Agent预设模式：深度研究\n\n###### 用户要求调研/研究等时，按以下步骤执行：\n"));
+  assert.match(zh, /1\. \*\*先拟定唯一全面方案。\*\*/);
+  assert.match(zh, /调研方案应早于本地和云端调研。/);
+  assert.match(zh, /3\. \*\*设置目标。\*\*/);
   assert.doesNotMatch(zh, /默认预算为/);
+  assert.match(zh, /至少两层深度/);
   assert.match(zh, /ask_user_question/);
-  assert.match(zh, /开始调研/);
+  assert.match(zh, /「修改方案」/);
+  assert.match(zh, /「开始研究」/);
+  assert.match(zh, /选项\*\*只能有两个\*\*/);
   assert.match(zh, /create_goal/);
   assert.match(zh, /present/);
-  assert.match(zh, /默认不在对话中输出报告全文/);
-  assert.match(zh, /最多可按子问题并行派发 4 个子代理/);
+  assert.match(zh, /默认不在对话输出报告全文/);
+  assert.match(zh, /最多同时派发 4 个/);
   const zhOff = buildDeepResearchPromptSection({ lang: "zh", subagents: 0 });
   assert.match(zhOff, /不要派发子代理/);
   const ru = buildDeepResearchPromptSection({ lang: "ru", subagents: 3 });
-  assert.match(ru, /# Метод глубокого исследования/);
+  assert.ok(ru.startsWith("Режим пресета агента: Глубокое исследование\n"));
+  assert.match(ru, /3\. \*\*Поставьте цель\.\*\*/);
   assert.doesNotMatch(ru, /Бюджет по умолчанию/);
+  assert.match(ru, /ТОЛЬКО два варианта: «Изменить план» и «Начать исследование»/);
   assert.match(ru, /ask_user_question/);
   assert.match(ru, /create_goal/);
   assert.match(ru, /present/);
-  assert.match(ru, /до 3 субагентов/);
+  assert.match(ru, /не более 3 параллельно/);
   const custom = buildDeepResearchPromptSection({ lang: "zh", methodsText: "# Custom\n1. Only custom." });
   assert.match(custom, /# Custom\n1\. Only custom\./);
   assert.match(custom, /执行约束：/);
 });
 
 await check("resolveDeepResearchPromptPage and apply follow the paged prompt contract", () => {
-  const enPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 0 } });
-  const zhPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 1 } });
-  const ruPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 2 } });
-  const userPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: ["  自定义第4页  "], deepResearchPromptIndex: 3 } });
-  const emptyUserPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: ["   "], deepResearchPromptIndex: 3 } });
-  assert.match(enPage.text, /# Deep research method/);
-  assert.match(zhPage.text, /# 深度研究方法/);
-  assert.match(ruPage.text, /# Метод глубокого исследования/);
-  assert.equal(userPage.text, "自定义第4页");
+  const zhPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 0 } });
+  const zhTwPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 1 } });
+  const enPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 2 } });
+  const ruPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 3 } });
+  const userPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: ["  自定义第5页  "], deepResearchPromptIndex: 4 } });
+  const emptyUserPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: ["   "], deepResearchPromptIndex: 4 } });
+  assert.match(zhPage.text, /先拟定唯一全面方案/);
+  assert.match(zhTwPage.text, /先擬定唯一全面方案/);
+  assert.match(enPage.text, /Draft one comprehensive plan first/);
+  assert.match(ruPage.text, /Сначала один всесторонний план/);
+  assert.equal(userPage.text, "自定义第5页");
   assert.equal(emptyUserPage.text, "");
 
   const sections = [];
@@ -377,26 +390,23 @@ await check("resolveDeepResearchPromptPage and apply follow the paged prompt con
   };
   apply(ctx, { promptText: userPage.text });
   assert.equal(sections.length, 1);
-  assert.equal(sections[0].text, "自定义第4页");
+  assert.equal(sections[0].text, "自定义第5页");
   apply(ctx, { promptText: emptyUserPage.text });
   assert.equal(sections.length, 1, "empty user page injects no prompt section");
 });
 
-await check("settings UI renders a default-collapsed paged prompt card (built-in 1-3 readOnly, 4+ editable)", () => {
+await check("settings UI renders deep-research prompt via shared renderPromptSegment with optional fold only", () => {
   const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
   assert.match(client, /const \[drPromptOpen, setDrPromptOpen\] = react\.useState\(false\);/);
+  assert.equal(client.includes("renderDeepResearchPresetSegment"), false, "reuses shared renderPromptSegment directly");
   assert.match(client, /deepResearchPromptPages/);
   assert.match(client, /deepResearchPromptIndex/);
-  assert.match(client, /researchInstalled\.length > 0 \? renderDeepResearchPresetSegment\(\) : null/);
-  const start = client.indexOf("const renderDeepResearchPresetSegment = () => {");
-  const end = client.indexOf("const renderPromptSegment = (segment) => {", start);
-  assert.ok(start > 0 && end > start, "renderDeepResearchPresetSegment found");
-  const card = client.slice(start, end);
-  assert.match(card, /renderPromptPager\(drSegment\)/, "uses shared pager control for editable prompt card");
-  assert.match(card, /readOnly: kind !== "user"/, "keeps built-in pages 1-3 read-only and page 4+ editable");
-  assert.equal(card.includes("runtimeLangButtons"), false, "does not use read-only lang toggle buttons on editable card");
-  assert.match(client, /# 深度研究方法/);
-  assert.match(client, /# Метод глубокого исследования/);
+  assert.match(client, /fold: \{ open: drPromptOpen, setOpen: setDrPromptOpen \}/);
+  assert.match(client, /renderPromptSegment\(promptSegments\[2\]\),\s*\n\s*researchInstalled\.length > 0 \? renderPromptSegment\(deepResearchPromptSegment\) : null,/);
+  assert.match(client, /renderPromptPager\(segment\)/);
+  assert.match(client, /readOnly: kind !== "user"/);
+  assert.match(client, /先拟定唯一全面方案/);
+  assert.match(client, /Поставьте цель/);
   assert.match(client, /runtimeDeepResearchPreset: "深度研究预设提示词"/);
 });
 

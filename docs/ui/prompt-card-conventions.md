@@ -13,11 +13,11 @@
 - **适用场景**：允许用户自定义内容并实际注入的系统提示词段（例如「当前状态」「约束规则」「结果展示」「深度研究预设提示词」）。
 - **交互形态**：
   - 卡片右上角使用 `dshfs-pager` 翻页器（`‹` / `当前页 / 总页数` / `›` / `+` / `−`）。
-  - **第 1–3 页（索引 `0` / `1` / `2`）固定为内置 `en` / `zh` / `ru`**，`textarea` 设 `readOnly: true` **不可编辑**，`−` 按钮禁用；内置页由实时配置生成、不写入配置文件，随插件更新自动同步。
-  - **第 4 页及后续（索引 `3+`）为用户自定义页**：点击 `+` 新增空白页，点击 `−` 删除当前自定义页，`textarea` 可自由编辑并随设置保存。
+  - **第 1–4 页（索引 `0` / `1` / `2` / `3`）固定为内置 `zh`（简）/ `zh-TW`（繁）/ `en`（英）/ `ru`（俄）**，`textarea` 设 `readOnly: true` **不可编辑**，`−` 按钮禁用；默认索引 `0` 注入简体中文。内置页由实时配置生成、不写入配置文件，随插件更新自动同步。
+  - **第 5 页及后续（索引 `4+`）为用户自定义页**：点击 `+` 新增空白页，点击 `−` 删除当前自定义页，`textarea` 可自由编辑并随设置保存。
   - **生效规则**：**当前停留的页码（`index`）直接决定实际注入的提示词**；停留在空页面表示该段不注入。
 - **实现复用**：统一复用 [prompt_i18n.js](../../lib/prompt_i18n.js) 导出的：
-  - `PROMPT_BUILTIN_LANGS` (`["en", "zh", "ru"]`)
+  - `PROMPT_BUILTIN_LANGS` (`["zh", "zh-TW", "en", "ru"]`)
   - `normalizePromptPages(pages)`
   - `promptPageCount(pages)`
   - `normalizePromptPageIndex(index, pageCount)`
@@ -29,7 +29,7 @@
   - `promptConstraintsPages` / `promptConstraintsIndex`
   - `promptDisplayPages` / `promptDisplayIndex`
   - `deepResearchPromptPages` / `deepResearchPromptIndex`
-- **UI 组件**：尽量复用 `src/client/settings.js` 的 `dshfs-pager` / `dshfs-textarea` 样式与 `renderPromptSegment` 契约；如需默认折叠（如仅在安装某扩展后出现的「深度研究预设提示词」），折叠态只显示标题、作用域徽章与「展开」按钮，展开态显示翻页器与 `<textarea>`。
+- **UI 组件与排布**：所有开放编辑卡片统一直接复用 `src/client/settings.js` 的 `renderPromptSegment(segment)` 与 `renderPromptPager(segment)`，统一排在页面上半部的可编辑区（`当前状态` / `工具清单` / `约束规则` / `结果展示`），与下半部的只读 `[中][EN][RU]` 卡片分区排布。常规卡片保持常驻展开（不加折叠按钮）；仅条件显隐的扩展预设卡片（如仅在安装深度研究扩展后出现的「深度研究预设提示词」）通过 `segment.fold` 支持默认折叠。
 
 ## 禁忌
 

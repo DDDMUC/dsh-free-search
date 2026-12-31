@@ -15,7 +15,7 @@ const check = (name, fn) => {
 check("这句话挂在三个分段的标题上（悬停卡片）", () => {
   // 三段共用同一个 renderPromptSegment：标题处出现一次 HintCard
   const seg = client.slice(client.indexOf("const renderPromptSegment"), client.indexOf("const title = panelLabel"));
-  assert.match(seg, /react_jsx_runtime\.jsx\(HintCard, \{ text: t\.promptHint, children: segment\.title \}\)/, "segment title must use the hint card");
+  assert.match(seg, /react_jsx_runtime\.jsx\(HintCard, \{ text: segment\.hint \?\? t\.promptHint, children: segment\.title \}\)/, "segment title must use the hint card");
 });
 
 check("不再有悬在三段上方的独立段落", () => {

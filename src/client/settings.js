@@ -1745,22 +1745,39 @@ function FreeSearchCard(props) {
   };
   const blocksEn = buildBlocksForLang(promptConfig, "en", promptContext);
   const blocksZh = buildBlocksForLang(promptConfig, "zh", promptContext);
+  const blocksZhTW = buildBlocksForLang(promptConfig, "zh-TW", promptContext);
   const blocksRu = buildBlocksForLang(promptConfig, "ru", promptContext);
-  // 与服务端 toolLanguageOf 同一规则：显式 promptToolsLang > 界面语言 > en。
+  // 与服务端 toolLanguageOf 同一规则：显式 promptToolsLang > 界面语言 > zh（简体中文）。
   // 设置页要用同一个值预览，否则界面显示的和真正注入的不一样。
   // 界面语言取 resolveUiLocale(uiLang, hostLanguage)，"跟随应用"时用宿主 locale。
   const uiLangNow = resolveUiLocale(uiLang, hostLanguage);
   const uiId = localeId(uiLangNow);
-  const toolsLang = ["zh", "en", "ru"].includes(promptToolsLang)
+  const toolsLang = ["zh", "zh-TW", "en", "ru"].includes(promptToolsLang)
     ? promptToolsLang
-    : (["zh", "en", "ru"].includes(uiId) ? uiId : "en");
+    : (["zh", "zh-TW", "en", "ru"].includes(uiId) ? uiId : "zh");
   const toolLines = systemCopy(toolsLang).toolLines;
   const toolDetails = buildToolDetails(toolsLang);
   const promptSegments = [
-    { key: "state", title: t.segState, builtins: { en: blocksEn.state, zh: blocksZh.state, ru: blocksRu.state }, pages: promptStatePages, setPages: setPromptStatePages, index: promptStateIndex, setIndex: setPromptStateIndex },
-    { key: "constraints", title: t.segConstraints, builtins: { en: blocksEn.constraints, zh: blocksZh.constraints, ru: blocksRu.constraints }, pages: promptConstraintsPages, setPages: setPromptConstraintsPages, index: promptConstraintsIndex, setIndex: setPromptConstraintsIndex },
-    { key: "display", title: t.segDisplay, builtins: { en: blocksEn.display, zh: blocksZh.display, ru: blocksRu.display }, pages: promptDisplayPages, setPages: setPromptDisplayPages, index: promptDisplayIndex, setIndex: setPromptDisplayIndex },
+    { key: "state", title: t.segState, builtins: { zh: blocksZh.state, "zh-TW": blocksZhTW.state, en: blocksEn.state, ru: blocksRu.state }, pages: promptStatePages, setPages: setPromptStatePages, index: promptStateIndex, setIndex: setPromptStateIndex },
+    { key: "constraints", title: t.segConstraints, builtins: { zh: blocksZh.constraints, "zh-TW": blocksZhTW.constraints, en: blocksEn.constraints, ru: blocksRu.constraints }, pages: promptConstraintsPages, setPages: setPromptConstraintsPages, index: promptConstraintsIndex, setIndex: setPromptConstraintsIndex },
+    { key: "display", title: t.segDisplay, builtins: { zh: blocksZh.display, "zh-TW": blocksZhTW.display, en: blocksEn.display, ru: blocksRu.display }, pages: promptDisplayPages, setPages: setPromptDisplayPages, index: promptDisplayIndex, setIndex: setPromptDisplayIndex },
   ];
+  const deepResearchPromptSegment = {
+    key: "deepResearchPresetPrompt",
+    title: t.runtimeDeepResearchPreset,
+    hint: t.runtimeDeepResearchPresetHint,
+    builtins: {
+      zh: buildDeepResearchPromptSection({ lang: "zh", rounds: DEEP_RESEARCH_DEFAULT_ROUNDS, subagents: clampDeepResearchSubagents(deepResearchSubagents) }),
+      "zh-TW": buildDeepResearchPromptSection({ lang: "zh-TW", rounds: DEEP_RESEARCH_DEFAULT_ROUNDS, subagents: clampDeepResearchSubagents(deepResearchSubagents) }),
+      en: buildDeepResearchPromptSection({ lang: "en", rounds: DEEP_RESEARCH_DEFAULT_ROUNDS, subagents: clampDeepResearchSubagents(deepResearchSubagents) }),
+      ru: buildDeepResearchPromptSection({ lang: "ru", rounds: DEEP_RESEARCH_DEFAULT_ROUNDS, subagents: clampDeepResearchSubagents(deepResearchSubagents) }),
+    },
+    pages: deepResearchPromptPages,
+    setPages: setDeepResearchPromptPages,
+    index: Math.max(0, Math.min(deepResearchPromptIndex, PROMPT_PAGE_COUNT - 1 + deepResearchPromptPages.length)),
+    setIndex: setDeepResearchPromptIndex,
+    fold: { open: drPromptOpen, setOpen: setDrPromptOpen },
+  };
   // 工具段的每一行：勾选框决定给不给模型，框里的句子只读，跟着语言开关走。
   const renderToolRow = (toolId) => {
     const on = !disabledTools.includes(toolId);
@@ -2067,73 +2084,62 @@ function FreeSearchCard(props) {
     }, "pager");
   };
 
-  const renderDeepResearchPresetSegment = () => {
-    const builtins = {
-      en: buildDeepResearchPromptSection({ lang: "en", rounds: DEEP_RESEARCH_DEFAULT_ROUNDS, subagents: clampDeepResearchSubagents(deepResearchSubagents) }),
-      zh: buildDeepResearchPromptSection({ lang: "zh", rounds: DEEP_RESEARCH_DEFAULT_ROUNDS, subagents: clampDeepResearchSubagents(deepResearchSubagents) }),
-      ru: buildDeepResearchPromptSection({ lang: "ru", rounds: DEEP_RESEARCH_DEFAULT_ROUNDS, subagents: clampDeepResearchSubagents(deepResearchSubagents) }),
-    };
-    const total = PROMPT_PAGE_COUNT + deepResearchPromptPages.length;
-    const activeIndex = Math.max(0, Math.min(deepResearchPromptIndex, total - 1));
-    const kind = activeIndex < PROMPT_PAGE_COUNT ? "builtin-" + PROMPT_PAGE_LANGS[activeIndex] : "user";
-    const drSegment = {
-      key: "deepResearchPresetPrompt",
-      title: t.runtimeDeepResearchPreset,
-      builtins,
-      pages: deepResearchPromptPages,
-      setPages: setDeepResearchPromptPages,
-      index: activeIndex,
-      setIndex: setDeepResearchPromptIndex,
-    };
+  const renderPromptSegment = (segment) => {
+    const fold = segment.fold;
+    const isFoldable = Boolean(fold);
+    const isOpen = !isFoldable || fold.open;
+    const kind = segment.index < PROMPT_PAGE_COUNT ? "builtin-" + PROMPT_PAGE_LANGS[segment.index] : "user";
     const textAt = (index) => {
-      if (index < PROMPT_PAGE_COUNT) return builtins[PROMPT_PAGE_LANGS[index]] ?? "";
-      return deepResearchPromptPages[index - PROMPT_PAGE_COUNT] ?? "";
+      if (index < PROMPT_PAGE_COUNT) return segment.builtins[PROMPT_PAGE_LANGS[index]] ?? "";
+      return segment.pages[index - PROMPT_PAGE_COUNT] ?? "";
     };
+    const toggleBtn = isFoldable
+      ? react_jsx_runtime.jsxs("button", {
+          type: "button",
+          className: "dshfs-toolToggle" + (isOpen ? " is-open" : ""),
+          "aria-expanded": isOpen,
+          onClick: () => fold.setOpen((open) => !open),
+          children: [
+            isOpen ? t.runtimeCollapse : t.runtimeExpand,
+            react_jsx_runtime.jsx("span", { className: "dshfs-toolChevron", "aria-hidden": true, children: "▾" }, "ch"),
+          ],
+        }, "toggle")
+      : null;
     return react_jsx_runtime.jsxs("div", {
       className: "dshfs-segment",
       children: [
         react_jsx_runtime.jsxs("div", {
-          className: "dshfs-rowHead dshfs-foldHead",
-          onClick: () => setDrPromptOpen((open) => !open),
+          className: isFoldable ? "dshfs-rowHead dshfs-foldHead" : "dshfs-rowHead",
+          onClick: isFoldable ? () => fold.setOpen((open) => !open) : undefined,
           children: [
             react_jsx_runtime.jsxs("div", {
               className: "dshfs-label dshfs-labelRow",
               children: [
-                react_jsx_runtime.jsx(HintCard, { text: t.runtimeDeepResearchPresetHint, children: t.runtimeDeepResearchPreset }),
+                react_jsx_runtime.jsx(HintCard, { text: segment.hint ?? t.promptHint, children: segment.title }),
                 scopeBadge("sys"),
               ],
-            }, "label"),
-            react_jsx_runtime.jsxs("div", {
-              className: "dshfs-foldActions",
-              onClick: (event) => event.stopPropagation(),
-              children: [
-                drPromptOpen ? renderPromptPager(drSegment) : null,
-                react_jsx_runtime.jsxs("button", {
-                  type: "button",
-                  className: "dshfs-toolToggle" + (drPromptOpen ? " is-open" : ""),
-                  "aria-expanded": drPromptOpen,
-                  onClick: () => setDrPromptOpen((open) => !open),
-                  children: [
-                    drPromptOpen ? t.runtimeCollapse : t.runtimeExpand,
-                    react_jsx_runtime.jsx("span", { className: "dshfs-toolChevron", "aria-hidden": true, children: "▾" }, "ch"),
-                  ],
-                }, "toggle"),
-              ],
-            }, "actions"),
+            }),
+            isFoldable
+              ? react_jsx_runtime.jsxs("div", {
+                  className: "dshfs-foldActions",
+                  onClick: (event) => event.stopPropagation(),
+                  children: [isOpen ? renderPromptPager(segment) : null, toggleBtn],
+                }, "actions")
+              : renderPromptPager(segment),
           ],
-        }, "head"),
-        drPromptOpen
+        }),
+        isOpen
           ? react_jsx_runtime.jsx("textarea", {
               className: "dshfs-textarea",
               rows: 12,
               spellCheck: false,
               readOnly: kind !== "user",
               placeholder: t.promptPlaceholder,
-              value: textAt(activeIndex),
+              value: textAt(segment.index),
               disabled: !ready || saving,
               onChange: (e) => {
-                const at = activeIndex - PROMPT_PAGE_COUNT;
-                setDeepResearchPromptPages((prev) => {
+                const at = segment.index - PROMPT_PAGE_COUNT;
+                segment.setPages((prev) => {
                   const next = prev.slice();
                   next[at] = e.target.value;
                   return next;
@@ -2142,55 +2148,8 @@ function FreeSearchCard(props) {
                 setFailed(false);
                 setSaveError("");
               },
-            }, "body")
+            })
           : null,
-      ],
-    }, "deepResearchPresetPrompt");
-  };
-
-  const renderPromptSegment = (segment) => {
-    const kind = segment.index < PROMPT_PAGE_COUNT ? "builtin-" + PROMPT_PAGE_LANGS[segment.index] : "user";
-    const textAt = (index) => {
-      if (index < PROMPT_PAGE_COUNT) return segment.builtins[PROMPT_PAGE_LANGS[index]] ?? "";
-      return segment.pages[index - PROMPT_PAGE_COUNT] ?? "";
-    };
-    return react_jsx_runtime.jsxs("div", {
-      className: "dshfs-segment",
-      children: [
-        react_jsx_runtime.jsxs("div", {
-          className: "dshfs-rowHead",
-          children: [
-            react_jsx_runtime.jsxs("div", {
-              className: "dshfs-label dshfs-labelRow",
-              children: [
-                react_jsx_runtime.jsx(HintCard, { text: t.promptHint, children: segment.title }),
-                scopeBadge("sys"),
-              ],
-            }),
-            renderPromptPager(segment),
-          ],
-        }),
-        react_jsx_runtime.jsx("textarea", {
-          className: "dshfs-textarea",
-          rows: 12,
-          spellCheck: false,
-          readOnly: kind !== "user",
-          placeholder: t.promptPlaceholder,
-          value: textAt(segment.index),
-          disabled: !ready || saving,
-          onChange: (e) => {
-            const at = segment.index - PROMPT_PAGE_COUNT;
-            segment.setPages((prev) => {
-              const next = prev.slice();
-              next[at] = e.target.value;
-              return next;
-            });
-            setDirty(true);
-            setFailed(false);
-            setSaveError("");
-          },
-        }),
-
       ],
     }, segment.key);
   };
@@ -4822,6 +4781,7 @@ react_jsx_runtime.jsxs("div", {
                   renderToolsSegment(),
                   renderPromptSegment(promptSegments[1]),
                   renderPromptSegment(promptSegments[2]),
+                  researchInstalled.length > 0 ? renderPromptSegment(deepResearchPromptSegment) : null,
                   renderConfidenceSegment(),
                   renderFallbackSegment(),
                   renderShellSegment(),
@@ -4829,7 +4789,6 @@ react_jsx_runtime.jsxs("div", {
                   renderWebAccessDeniedSegment(),
                   renderTurnBudgetDeniedSegment(),
                   renderSwitchNoticeSegment(),
-                  researchInstalled.length > 0 ? renderDeepResearchPresetSegment() : null,
                 ],
               }),
               }),

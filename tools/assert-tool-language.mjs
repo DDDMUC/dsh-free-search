@@ -25,11 +25,11 @@ const check = (name, fn) => {
 
 check("toolLanguageOf 是唯一的语言来源", () => {
   assert.match(pi, /export function toolLanguageOf\(cfg\) \{/);
-  // 优先级：显式 promptToolsLang > uiLang > en
+  // 优先级：显式 promptToolsLang > uiLang > zh
   const fn = pi.slice(pi.indexOf("export function toolLanguageOf"), pi.indexOf("export function localizedEffect"));
   assert.match(fn, /cfg\?\.promptToolsLang/, "explicit promptToolsLang wins");
   assert.match(fn, /cfg\?\.uiLang/, "uiLang is the fallback");
-  assert.match(fn, /return "en";/, "defaults to en");
+  assert.match(fn, /return "zh";/, "defaults to zh");
 });
 
 check("所有工具注册都改用 toolLanguageOf", () => {
@@ -40,15 +40,15 @@ check("所有工具注册都改用 toolLanguageOf", () => {
 
 check("工具段摘要与运行时文案同源", () => {
   assert.match(builder, /const toolsLang = toolLanguageOf\(cfg\);/);
-  assert.match(index, /const noteLang = [^;]*toolLanguageOf\(/);
+  assert.match(index, /const resolvedToolLang = [^;]*toolLanguageOf\(/);
 });
 
 check("客户端预览与服务端同一规则", () => {
   const block = client.slice(client.indexOf("const uiLangNow = resolveUiLocale(uiLang, hostLanguage);"), client.indexOf("const promptSegments = ["));
-  assert.match(block, /const toolsLang = \["zh", "en", "ru"\]\.includes\(promptToolsLang\)/);
+  assert.match(block, /const toolsLang = \["zh", "zh-TW", "en", "ru"\]\.includes\(promptToolsLang\)/);
   assert.ok(
-    block.includes('["zh", "en", "ru"].includes(uiId) ? uiId : "en"'),
-    "falls back to the visible UI language",
+    block.includes('["zh", "zh-TW", "en", "ru"].includes(uiId) ? uiId : "zh"'),
+    "falls back to the visible UI language, then zh",
   );
 });
 
@@ -56,7 +56,7 @@ check("界面上没有那个下拉了", () => {
   assert.equal((client.match(/t\.promptLangLabel/g) ?? []).length, 0, "the picker is gone");
   assert.equal((client.match(/t\.promptLangHint/g) ?? []).length, 0, "its hint is gone");
   // 但字段还在（旧配置不报错），也不再被写死
-  assert.match(index, /promptLanguage: z\.string\(\)\.default\("en"\)\.volatile\(\)/);
+  assert.match(index, /promptLanguage: z\.string\(\)\.default\("zh"\)\.volatile\(\)/);
   assert.equal((client.match(/op: "set", path: \["promptLanguage"\]/g) ?? []).length, 0, "client no longer overwrites it");
 });
 

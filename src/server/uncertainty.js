@@ -18,8 +18,11 @@ const UNCERTAINTY_NOTES = {
 };
 
 function assessUncertainty({ sources = [], timeRange = false, note: rawNote = "", lang, promptLanguage, promptToolsLang } = {}) {
-  // 运行时文案与工具说明同一套语言：界面是中文就看中文，不必再依赖一个单独的下拉。
-  const noteLang = outputLanguage(lang) === "zh" || toolLanguageOf({ promptLanguage, promptToolsLang: promptToolsLang }) === "zh" ? "zh" : "en";
+  // 运行时文案与工具说明同一套语言；显式传了 lang 且未传 promptToolsLang 时按 lang 回退（#92）。
+  const resolvedToolLang = promptToolsLang ? toolLanguageOf({ promptLanguage, promptToolsLang }) : "";
+  const noteLang = resolvedToolLang
+    ? (resolvedToolLang === "zh" || resolvedToolLang === "zh-TW" ? "zh" : "en")
+    : outputLanguage(lang);
   const note = (key) => UNCERTAINTY_NOTES[key][noteLang];
   const list = Array.isArray(sources) ? sources : [];
   const notes = [];

@@ -147,7 +147,6 @@ const css = [
   ".dshfs-runtimeLine{margin:3px 0;padding:5px 9px;border-radius:8px;background:rgba(0,0,0,.03);font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#6e6e73;white-space:pre-wrap;word-break:break-word}",
   ".dshfs-foldHead{cursor:pointer;user-select:none;align-items:center}",
   ".dshfs-foldActions{display:flex;align-items:center;gap:8px;flex:none}",
-  ".dshfs-drPromptPre{margin:8px 0 0;padding:10px 12px;line-height:1.58}",
   "@media (prefers-color-scheme: dark){.dshfs-runtimeLine{background:rgba(255,255,255,.05);color:#a1a1a6}}",
   "@media (prefers-color-scheme: dark){.dshfs-toolToggle{background:transparent;color:#8e8e93}.dshfs-toolToggle:hover:not(:disabled){background:rgba(255,255,255,.08);color:#f5f5f7}.dshfs-toolToggle.is-open{background:rgba(10,132,255,.14);color:#0a84ff}.dshfs-toolBody{border-color:rgba(255,255,255,.09);background:rgba(255,255,255,.03)}.dshfs-toolParam{border-top-color:rgba(255,255,255,.09)}.dshfs-toolParamName{color:#0a84ff}.dshfs-toolParamType{background:rgba(255,255,255,.06);color:#a1a1a6}.dshfs-toolParamText{color:#a1a1a6}}",
   "@media (prefers-color-scheme: dark){.dshfs-toolLine{border-color:rgba(255,255,255,.09);background:rgba(255,255,255,.03);color:#a1a1a6}}",
