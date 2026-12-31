@@ -152,6 +152,7 @@ await check("the quota bridge route, client tab and API wiring exist", () => {
   const shared = fs.readFileSync(new URL("../src/client/activity_shared.js", import.meta.url), "utf8");
   const view = fs.readFileSync(new URL("../src/client/quota_view.js", import.meta.url), "utf8");
   const settings = fs.readFileSync(new URL("../src/client/settings.js", import.meta.url), "utf8");
+  const styles = fs.readFileSync(new URL("../src/client/styles.js", import.meta.url), "utf8");
   assert.match(bridge, /BRIDGE_PREFIX\}\/quota/);
   assert.match(index, /queryQuotaStatus\(\{/);
   assert.match(index, /fetchImpl: proxyFetch/);
@@ -175,6 +176,10 @@ await check("the quota bridge route, client tab and API wiring exist", () => {
   assert.match(view, /type: "password"/);
   assert.match(view, /dsfs-quota-keyInput/);
   assert.match(view, /dsfs-quota-keySave/);
+  assert.match(view, /dsfs-quota-grid/);
+  assert.match(styles, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(styles, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(styles, /grid-template-columns:minmax\(0,1fr\)/);
   assert.match(view, /onSaved: \(\) => load\(true\)/);
   assert.match(bridge, /QUOTA_CREDENTIAL_REFS/);
   assert.match(bridge, /KEY_REF_MAP\[key\] \?\? QUOTA_CREDENTIAL_REFS\[key\]/);

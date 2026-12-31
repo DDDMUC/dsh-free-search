@@ -232,7 +232,10 @@ function QuotaView({ t, className, locale }) {
       }),
       el("p", { className: "dsfs-quota-hint", children: t.quotaHint }),
       error ? el("p", { className: "dsfs-quota-error", children: error }) : null,
-      ...engines.map((entry) => el(QuotaCard, { entry, t, locale, onSaved: () => load(true) }, entry?.id)),
+      el("div", {
+        className: "dsfs-quota-grid",
+        children: engines.map((entry) => el(QuotaCard, { entry, t, locale, onSaved: () => load(true) }, entry?.id)),
+      }),
       updatedText ? el("p", { className: "dsfs-quota-updated", children: t.quotaUpdated.replace("{t}", updatedText) }) : null,
     ],
   });
