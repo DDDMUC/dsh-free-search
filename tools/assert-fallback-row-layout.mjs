@@ -16,16 +16,18 @@ const check = (name, fn) => {
 check("rows without settings still render the button cell", () => {
   const start = client.indexOf("const renderEngineSettingsButton = (id) => {");
   assert.ok(start > 0, "button renderer not found");
-  const end = client.indexOf("\n      };", start);
-  const block = client.slice(start, end);
+  const endMatch = /\n\s*\};/.exec(client.slice(start));
+  const end = endMatch ? start + endMatch.index : -1;
+  const block = client.slice(start, end > start ? end : start + 2000);
   assert.equal(/return null;/.test(block), false, "no early bail-out any more");
   assert.match(block, /visibility: "hidden"/);
 });
 
 check("the placeholder is inert", () => {
   const start = client.indexOf("const renderEngineSettingsButton = (id) => {");
-  const end = client.indexOf("\n      };", start);
-  const block = client.slice(start, end);
+  const endMatch = /\n\s*\};/.exec(client.slice(start));
+  const end = endMatch ? start + endMatch.index : -1;
+  const block = client.slice(start, end > start ? end : start + 2000);
   assert.match(block, /aria-hidden/);
   assert.match(block, /tabIndex: hasSettings \? undefined : -1/);
   assert.match(block, /if \(!hasSettings\) return;/);

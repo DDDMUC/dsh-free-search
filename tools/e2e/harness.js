@@ -204,6 +204,19 @@
         },
       });
     }
+    if (endpoint === "quota") {
+      return jsonResponse({
+        ok: true,
+        value: state.quota ?? {
+          checkedAt: "2026-12-31T00:00:00Z",
+          engines: [
+            { id: "serpapi", label: "SerpApi", status: "ok", field: "serpapiApiKey", cost: "key", link: "https://serpapi.com", remaining: 42, limit: 250, used: 208, unit: "searches", resetAt: "2027-01-04", plan: "Developer", detail: "extra credits: 2", updatedAt: "2026-12-31T00:00:00Z" },
+            { id: "tavily", label: "Tavily", status: "unconfigured", field: "tavilyApiKey", cost: "optional", link: "https://app.tavily.com/home" },
+            { id: "linkup", label: "Linkup", status: "unconfigured", field: "LINKUP_API_KEY", cost: "key", link: "https://app.linkup.so" },
+          ],
+        },
+      });
+    }
     if (endpoint === "check-update") return jsonResponse({ ok: false, message: "offline" });
     if (endpoint === "doctor") return jsonResponse({ ok: true, value: { text: `dsh-free-search ${PACKAGE_VERSION}\nnode 22.0.0` } });
     if (endpoint === "diagnostics") {

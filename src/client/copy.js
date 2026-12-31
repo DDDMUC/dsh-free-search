@@ -30,6 +30,7 @@ const TAB_ITEMS = [
   { id: "routing", sections: ["routing", "fallback", "pools", "keyfailover"] },
   { id: "behavior", sections: ["behavior"] },
   { id: "fetch", sections: ["fetch", "performance"] },
+  { id: "quota", sections: ["quota"] },
   { id: "extensions", sections: ["extensions", "diagnostics"] },
 ];
 const tabOfSection = (id) => {

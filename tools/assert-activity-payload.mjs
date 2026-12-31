@@ -228,7 +228,7 @@ check("the panel shows the entry only when a payload summary exists", () => {
   const blockEnd = blockStart < 0 ? -1 : client.indexOf("\n    };", blockStart);
   assert.ok(blockStart > 0 && blockEnd > blockStart, "ACTIVITY_LABELS block not found");
   const block = client.slice(blockStart, blockEnd);
-  const locales = [...block.matchAll(/^ {6}([a-z]{2}): \{/gm)].map((m) => m[1]);
+  const locales = [...block.matchAll(/^\s*([a-z]{2}): \{/gm)].map((m) => m[1]);
   assert.ok(locales.length >= 2, `unexpected locale list: ${locales.join(", ")}`);
   for (const key of ["modelSaw", "payloadTitle", "payloadEmpty", "payloadMissing", "truncatedNote", "tokensTab", "tokensApprox", "rawTab", "notInLine", "lineNote", "charsUnit", "payloadScope", "foldNote", "foldAll", "extraContexts", "contextsN", "noTextOnlyContexts"]) {
     const found = (client.match(new RegExp("\\b" + key + ": ", "g")) ?? []).length;

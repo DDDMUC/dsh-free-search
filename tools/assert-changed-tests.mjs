@@ -1,4 +1,5 @@
 // Regression checks for dependency-based `--changed` assertion selection (tools/changed_tests.mjs).
+// changed-deps: self-only
 import assert from "node:assert/strict";
 import {
   buildRepoIndex,
@@ -29,6 +30,7 @@ const repoFiles = [
   "src/server/index.js",
   "tools/assert-a.mjs",
   "tools/assert-b.mjs",
+  "tools/assert-deep.mjs",
   "tools/assert-client.mjs",
   "tools/assert-scan.mjs",
   "tools/assert-helper-read.mjs",
@@ -50,6 +52,7 @@ const sources = {
   "src/server/index.js": 'import { config } from "./config.js";\nexport { config };',
   "tools/assert-a.mjs": 'import { a } from "../lib/index.js";\nconsole.log(a);',
   "tools/assert-b.mjs": 'import fs from "node:fs";\nfs.readFileSync(new URL("../lib/b.js", import.meta.url), "utf8");',
+  "tools/assert-deep.mjs": 'import { a } from "../lib/a.js";\nconsole.log(a);',
   "tools/assert-client.mjs": 'import fs from "node:fs";\nfs.readFileSync(new URL("lib/client.js", new URL("../", import.meta.url)), "utf8");',
   "tools/assert-scan.mjs": 'import fs from "node:fs";\nfs.readdirSync(new URL("../lib", import.meta.url));',
   "tools/assert-helper-read.mjs":
@@ -86,23 +89,40 @@ check("relative imports and repo-root paths resolve to repo files", () => {
   assert.equal(resolveRepoPath("lib/a.js", "tools", index)?.path, "lib/a.js");
 });
 
-check("import closure follows static imports; plain file reads do not recurse", () => {
-  const closure = importClosure({ roots: ["lib/index.js"], index, readFile });
-  assert.deepEqual([...closure].sort(), ["lib/a.js", "lib/b.js", "lib/c.js", "lib/index.js"]);
+check("import closure follows normal modules but treats generated entry bundles as a facade", () => {
+  const entry = importClosure({ roots: ["lib/index.js"], index, readFile });
+  assert.deepEqual([...entry], ["lib/index.js"], "do not pull the whole import graph through lib/index.js");
+  const closure = importClosure({ roots: ["lib/a.js"], index, readFile });
+  assert.deepEqual([...closure].sort(), ["lib/a.js", "lib/b.js", "lib/c.js"]);
   const reader = extractScriptDependencies("assert-b.mjs", sources["tools/assert-b.mjs"], index, { readFile });
   assert.ok(reader.files.has("lib/b.js"));
   assert.equal(reader.files.has("lib/c.js"), false, "reading b.js as text must not pull in b.js's imports");
 });
 
-check("changing a deeply imported module selects importers and helper readers", () => {
+check("self-only pragma isolates fixture strings from repository dependencies", () => {
+  const fixture = '// changed-deps: self-only\nconst x = fs.readdirSync("lib");\nreadFileSync("lib/client.js");';
+  const deps = extractScriptDependencies("assert-self.mjs", fixture, index, { readFile });
+  assert.deepEqual([...deps.files], ["tools/assert-self.mjs"]);
+  assert.equal(deps.broad, false);
+  assert.equal(deps.dirs.size, 0);
+});
+
+check("changing a deeply imported module selects direct importers and helper readers", () => {
   const plan = select(["lib/c.js"]);
-  assert.deepEqual(plan.selected, ["assert-a.mjs", "assert-scan.mjs", "assert-helper-read.mjs"]);
+  assert.deepEqual(plan.selected, ["assert-deep.mjs", "assert-scan.mjs", "assert-helper-read.mjs"]);
   assert.equal(plan.needsBuild, false);
 });
 
-check("changing an intermediate module selects its direct reader and transitive importers", () => {
+check("changing an intermediate module ignores whole-entry importers but selects direct readers", () => {
   const plan = select(["lib/b.js"]);
-  assert.deepEqual(plan.selected, ["assert-a.mjs", "assert-b.mjs", "assert-scan.mjs"]);
+  assert.deepEqual(plan.selected, ["assert-b.mjs", "assert-deep.mjs", "assert-scan.mjs"]);
+  assert.equal(plan.selected.includes("assert-a.mjs"), false, "assert-a only imports the lib/index.js facade");
+});
+
+check("changing lib/index.js itself still selects scripts that import the entry bundle", () => {
+  const plan = select(["lib/index.js"]);
+  assert.ok(plan.selected.includes("assert-a.mjs"));
+  assert.equal(plan.selected.includes("assert-deep.mjs"), false);
 });
 
 check("client sources map to lib/client.js and require a build", () => {

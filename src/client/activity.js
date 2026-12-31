@@ -5,6 +5,7 @@ import { getOpenInSidebarBrowser } from "./state.js";
 import { el, isPageHidden, onPageVisible, activityAgo, activityFailureLabel, activitySkipLabel, ActivitySwitchBar } from "./activity_shared.js";
 // Keep SessionPolicyView imported before DeepResearchView so Rollup emits them in that order.
 import { SessionPolicyView } from "./session_policy_view.js";
+import { QuotaView } from "./quota_view.js";
 import { DeepResearchView, getLastKnownDrInstalled, setLastKnownDrStatus } from "./deep_research_view.js";
 import { useConfirmDialog } from "./confirm_dialog.js";
 
@@ -397,6 +398,13 @@ function ActivityBody(props) {
     return el("div", {
       className: "dsfs-act",
       children: [switchBar(), el(SessionPolicyView, { sessionId, t }, "session")],
+    });
+  }
+
+  if (tab === "quota") {
+    return el("div", {
+      className: "dsfs-act",
+      children: [switchBar(), el(QuotaView, { t, locale: activeLive }, "quota")],
     });
   }
 

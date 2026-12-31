@@ -15,7 +15,8 @@ const check = (name, fn) => {
 const keyInputBlock = () => {
   const start = client.indexOf("const renderEngineKeyInput = (id) => {");
   if (start < 0) return "";
-  const end = client.indexOf("\n      };", start);
+  const endMatch = /\n\s*\};/.exec(client.slice(start));
+  const end = endMatch ? start + endMatch.index : client.length;
   return client.slice(start, end);
 };
 

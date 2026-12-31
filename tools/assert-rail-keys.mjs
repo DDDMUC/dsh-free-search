@@ -19,7 +19,7 @@ const tabsBlock = () => {
   return end < 0 ? "" : source.slice(start, end);
 };
 
-check("the 6 top-level tabs render from TAB_ITEMS with item.id keys", () => {
+check("the 7 top-level tabs render from TAB_ITEMS with item.id keys", () => {
   const block = tabsBlock();
   assert.ok(block.length > 0, "tabs block not found");
   assert.match(block, /TAB_ITEMS\.map\(\(item\) =>/);

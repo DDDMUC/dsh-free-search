@@ -31,6 +31,11 @@ export const CLIENT_SOURCE_COUNT_FILES = [
 
 export const BUILD_SCRIPT = "tools/build.mjs";
 
+// Generated entry bundles re-export the whole plugin. Treat them as a facade:
+// importing lib/index.js depends on the bundle itself, not on every lib module
+// it happens to import (those are picked up by their own direct importers).
+export const ENTRY_BUNDLES = new Set(["lib/index.js", "lib/client.js"]);
+
 const asSlash = (value) => String(value ?? "").replace(/\\/g, "/");
 
 export function toPosix(value) {
@@ -123,6 +128,7 @@ export function importClosure({ roots = [], index, readFile } = {}) {
     const file = queue.pop();
     if (seen.has(file)) continue;
     seen.add(file);
+    if (ENTRY_BUNDLES.has(file)) continue;
     if (!/\.(?:mjs|cjs|js|jsx|ts|tsx)$/.test(file)) continue;
     let source = "";
     try {
@@ -156,6 +162,10 @@ export function extractScriptDependencies(scriptName, source, index, { readFile 
   const dirs = new Set();
   let broad = false;
   const code = String(source ?? "");
+
+  // Explicit opt-out for self-contained tests (e.g. selector tests whose fixture
+  // strings would otherwise look like references to real repo files).
+  if (/\/\/\s*changed-deps:\s*self-only\b/.test(code)) return { files, dirs, broad };
 
   // Imported modules pull in their own import closure.
   const importRoots = new Set();

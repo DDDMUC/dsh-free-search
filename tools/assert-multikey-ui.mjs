@@ -29,8 +29,9 @@ check("the backend splits multi-key input three ways", () => {
 check("the engine key input is a textarea, not a single-line password field", () => {
   const start = client.indexOf("const renderEngineKeyInput = (id) => {");
   assert.ok(start > 0, "renderEngineKeyInput not found");
-  const end = client.indexOf("\n      };", start);
-  const block = client.slice(start, end);
+  const endMatch = /\n\s*\};/.exec(client.slice(start));
+  const end = endMatch ? start + endMatch.index : -1;
+  const block = client.slice(start, end > start ? end : start + 4000);
   assert.match(block, /jsx\("textarea"/, "multi-key entry needs a textarea");
   assert.equal(/type: "password"/.test(block), false, "a password input hides the multi-key support");
   assert.match(block, /rows: 2/);

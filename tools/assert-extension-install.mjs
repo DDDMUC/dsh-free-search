@@ -543,7 +543,8 @@ await check("the external key field lives in the fallback chain", async () => {
   // 能识别外部引擎并按它的 requiresKey 渲染多 key textarea。
   const at = client.indexOf("const renderEngineKeyInput = (id) =>");
   assert.ok(at > 0, "renderEngineKeyInput exists");
-  const end = client.indexOf("\n      };", at);
+  const endMatch = /\n\s*\};/.exec(client.slice(at));
+  const end = endMatch ? at + endMatch.index : -1;
   const block = client.slice(at, end > at ? end : at + 2000);
 
   assert.match(block, /externalEngines\.find\(/, "it recognises external engines");

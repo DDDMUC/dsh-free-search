@@ -157,6 +157,12 @@ async function bridgeActivityClear(sessionId = "") {      const response = await
   return response.json();
 }
 
+// 右栏「额度」页：只读查询已配置引擎的账户/用量接口；force=true 绕过服务端短缓存。
+async function bridgeQuota(options = {}) {
+  const response = await bridgeRead("quota", JSON.stringify({ force: options?.force === true }));
+  return readBridgeJson(response, "quota");
+}
+
 // #248：右栏「本会话」页：当前会话来源、命中规则、排除引擎与本会话手动覆盖。
 async function bridgeSessionPolicy(sessionId = "") {
   const response = await bridgeRead("session-policy", JSON.stringify({ sessionId }));
@@ -273,4 +279,4 @@ async function bridgeExtensionsProgress(packageName) {
 }
 
 
-export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeWebAccess, bridgeWebAccessSet, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeDeepResearchDelete, bridgeDeepResearchReveal, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };
+export { BRIDGE_PATH, bridgeUrl, NS, bridgeRead, bridgeRestoreProvider, bridgeCheckUpdate, bridgeDoctor, bridgeDiagnostics, sharedDescribePromise, readSettingsOnce, invalidateSettingsCache, bridgeDescribe, bridgeMutate, bridgeRawSearch, bridgeCredentialsStatus, bridgeCredentialsSet, bridgeCredentialsUnset, bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeSessionPolicy, bridgeSessionPolicySet, bridgeWebAccess, bridgeWebAccessSet, bridgeQuota, bridgeDeepResearchStatus, bridgeDeepResearchStart, bridgeDeepResearchCancel, bridgeDeepResearchRead, bridgeDeepResearchDelete, bridgeDeepResearchReveal, bridgeExtensions, bridgeExtensionsInstall, readBridgeJson, bridgeExtensionsRemove, bridgeExtensionsProgress };

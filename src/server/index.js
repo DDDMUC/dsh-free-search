@@ -17,7 +17,8 @@ import { registerParallelFetchTool } from "../../lib/parallel_fetch_tool.js";
 import { DOMAIN_CREDENTIALS } from "../../lib/domain_engines.js";
 import { PLATFORMS, searchPlatform, searchBingVideos, searchDdgVideos, searchYoutube, searchVimeo, xSearchPrompt, grokItemsFromStdout, parseGrokResponse, isInProgressPlaceholder, resolveGrokCommand, probeGrokStatus, xSourcesFromItems, searchGithub, searchV2ex, searchBilibili, searchReddit, searchHackerNews, searchStackOverflow, searchWikipedia, searchNpm } from "../../lib/platform_engines.js";
 import { createFetchProvider } from "../../lib/fetch_provider.js";
-import { put as cachePagePut } from "../../lib/cache.js";
+import { put as cachePagePut, getFresh as cachePageGetFresh } from "../../lib/cache.js";
+import { queryQuotaStatus } from "../../lib/quota_status.js";
 import { setActiveSearchProxy, setSearchProxyResolver, proxyFetch } from "../../lib/proxy_fetch.js";
 import { setConfiguredFetchProxy } from "../../lib/proxy.js";
 import { fetchWeather, formatWeather, sanitizeWeatherResult, WEATHER_OUTPUT_SCHEMA } from "../../lib/weather.js";
@@ -168,6 +169,8 @@ const Config = z.object({
   blockedDomains: z.array(z.string()).default([]).volatile(),
   cache: z.boolean().default(true).volatile(), // 单 query 结果缓存开关（防限流/省额度）
   cacheTtl: z.number().default(5).volatile(), // 缓存时长（分钟），0-5 可配置（使用处再 clamp）
+  // web_fetch 短 TTL 读缓存（分钟）：默认 0 关闭；1-5 开启，只对无查询串的普通 http(s) 页面生效。
+  fetchCacheTtl: z.number().default(0).volatile(),
   // #69 §1：multi 并发引擎上限。0 = 不限制（默认，保持现况：跑整个语言池）。
   // 这是「天花板」不是配额——候选不够就少跑，不会凑数。
   // #69：搜索强度档位。off = 跟随 provider 设置（默认，升级行为不变）；
@@ -2408,6 +2411,26 @@ function apply(ctx, config) {
         { query: querySessionPolicy, set: setSessionPolicyOverride },
         deepResearchBridge,
         webAccessBridge,
+        {
+          query: async (body = {}) => {
+            try {
+              const value = await queryQuotaStatus({
+                force: body?.force === true,
+                fetchImpl: proxyFetch,
+                resolveKey: async (provider) => {
+                  if (provider.id === "you") return await resolveYoucomKey();
+                  if (provider.id === "linkup") {
+                    return await resolveApiKey(provider.env, LEGACY_EXTERNAL_KEY_FIELDS[provider.env] ?? null, true);
+                  }
+                  return await resolveApiKey(provider.env, provider.settings ?? null, true);
+                },
+              });
+              return { ok: true, value };
+            } catch (error) {
+              return { ok: false, code: "quota-failed", message: error instanceof Error ? error.message : String(error) };
+            }
+          },
+        },
       );
       // 逐条交给 fiber，而不是先 .map 成数组再返回清理函数。
       //
@@ -2520,6 +2543,11 @@ function apply(ctx, config) {
     allowedCidrs: () => current().allowFakeIpCidrs ?? [],
     // web_fetch 正文写入 research / cache_search 共用缓存（lib/cache.js；best effort）。
     cachePut: cachePagePut,
+    cacheGet: cachePageGetFresh,
+    cacheReadMaxAgeMs: () => {
+      const minutes = Number(current().fetchCacheTtl ?? 0);
+      return Number.isFinite(minutes) && minutes > 0 ? Math.min(minutes, 5) * 60 * 1000 : 0;
+    },
     // #124：自定义 DeepSeek 兼容抓取端点；key 留空时依次复用工具 key、搜索 key。
     deepseekFetch: async () => ({
       baseUrl: current().deepseekFetchBaseUrl ?? "",

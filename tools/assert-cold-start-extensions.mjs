@@ -182,6 +182,9 @@ await check("delayed extensions on cold start keep all 42 engines across routing
   });
   const rendered = await f.mount();
   try {
+    const routingTab = rendered.card.root.findAll((node) => node.type === "button" && node.props["data-dsh-section"] === "routing")[0];
+    assert.ok(routingTab, "routing tab exists");
+    await act(async () => routingTab.props.onClick());
     const fallbackRows = rendered.card.root.findAll((node) => node.type === "div" && node.props["data-dsh-engine-row"]);
     assert.equal(fallbackRows.length, FULL_IDS.length, `expected ${FULL_IDS.length} fallback rows (requests=${f.requests.join(",")})`);
     for (const id of EXT_IDS) {
@@ -222,6 +225,9 @@ await check("failed extensions request on cold start still preserves saved exten
   });
   const rendered = await f.mount();
   try {
+    const routingTab = rendered.card.root.findAll((node) => node.type === "button" && node.props["data-dsh-section"] === "routing")[0];
+    assert.ok(routingTab, "routing tab exists");
+    await act(async () => routingTab.props.onClick());
     const fallbackRows = rendered.card.root.findAll((node) => node.type === "div" && node.props["data-dsh-engine-row"]);
     assert.equal(fallbackRows.length, ALL_ENGINES.length, "renders known built-in rows while extensions metadata is unavailable");
     const firstSwitch = rendered.card.root.findAll((node) => node.type === "button" && node.props.role === "switch")[0];

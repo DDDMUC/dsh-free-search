@@ -5,10 +5,11 @@ import { PLUGIN_VERSION, SOURCE_COUNTS, EXTENSION_VERSIONS, PLUGIN_REPO_URL, NAV
 import { renderImageSearchSection } from "./image_tab.js";
 import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
 import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
-import { recentPositionEdits, ENGINES, engineLabel, engineShortName, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
+import { recentPositionEdits, ENGINES, engineLabel, engineShortName, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, engineCostGroup, engineCostLabel, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
 import { Dropdown, HintCard } from "./components.js";
 import { useConfirmDialog } from "./confirm_dialog.js";
 import { notifyProviderChange } from "./state.js";
+import { QuotaView } from "./quota_view.js";
 import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSearchBudgetMs, normalizeEngineTimeoutMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
 import { TURN_BUDGET_LIMITS, formatTurnBudgetDenial } from "../../lib/turn_budget_meta.js";
 import { DEEP_RESEARCH_DEFAULT_ROUNDS, buildDeepResearchPromptSection, clampDeepResearchSubagents } from "../../lib/deep_research_prompt.js";
@@ -76,6 +77,12 @@ function FreeSearchCard(props) {
   const [showScrollTop, setShowScrollTop] = react.useState(false);
   const [enginesSubTab, setEnginesSubTab] = react.useState("web");
   const [fetchSubTab, setFetchSubTab] = react.useState("chain");
+  // 顶层 Tab 懒挂载：首次切到才渲染，之后保留挂载（display:none）以保存状态。
+  const [visitedTabs, setVisitedTabs] = react.useState(() => ({ [TAB_ITEMS[0].id]: true }));
+  react.useEffect(() => {
+    setVisitedTabs((prev) => (prev[railActive] ? prev : { ...prev, [railActive]: true }));
+  }, [railActive]);
+  const tabMounted = (id) => railActive === id || visitedTabs[id] === true;
   const bodyRef = react.useRef(null);
   const footerRef = react.useRef(null);
   // 程序化跳转（如从概览跳到 Key 自动切换开关）在切完 Tab 后执行一次滚动+聚焦。
@@ -220,6 +227,7 @@ function FreeSearchCard(props) {
   const [degoogKey, setDegoogKey] = react.useState("");
   const [platforms, setPlatforms] = react.useState(["github", "v2ex", "bilibili", "reddit", "hn", "stackoverflow", "wikipedia", "npm", "youtube", "vimeo", "juejin", "douban", "qiita", "x"]);
   const [cacheTtl, setCacheTtl] = react.useState(5);
+  const [fetchCacheTtl, setFetchCacheTtl] = react.useState(0);
   // #69：搜索强度。off = 跟随 provider（默认），fast/balanced = 单引擎，deep = 多引擎。
   const [searchProfile, setSearchProfile] = react.useState("off");
   const [searchBudgetSec, setSearchBudgetSec] = react.useState("0");
@@ -741,6 +749,7 @@ function FreeSearchCard(props) {
           // 关掉的平台全写回去。只有非数组才用默认值。
           setPlatforms(Array.isArray(v.platforms) ? v.platforms : ["github", "v2ex", "bilibili", "reddit", "hn", "stackoverflow", "wikipedia", "npm", "youtube", "vimeo", "juejin", "douban", "qiita", "x"]);
           setCacheTtl(v.cacheTtl === undefined ? 5 : Math.min(Math.max(Number(v.cacheTtl) ?? 5, 0), 5));
+          setFetchCacheTtl(v.fetchCacheTtl === undefined ? 0 : Math.min(Math.max(Number(v.fetchCacheTtl) ?? 0, 0), 5));
           // #69：multi 上限 0 = 不限制（旧行为）；目标成功源数下限 1
           setSearchProfile(normalizeSearchProfile(v.searchProfile));
           setQuotaKeyFailover(v.quotaKeyFailover !== false);
@@ -1179,6 +1188,7 @@ function FreeSearchCard(props) {
     }
     ops.push({ op: "set", path: ["platforms"], value: platforms });
     ops.push({ op: "set", path: ["cacheTtl"], value: Math.min(Math.max(Number(cacheTtl) ?? 5, 0), 5) });
+    ops.push({ op: "set", path: ["fetchCacheTtl"], value: Math.min(Math.max(Number(fetchCacheTtl) ?? 0, 0), 5) });
     ops.push({ op: "set", path: ["searchProfile"], value: normalizeSearchProfile(searchProfile) });
     ops.push({
       op: "set",
@@ -1694,6 +1704,7 @@ function FreeSearchCard(props) {
     routing: t.tabRouting,
     behavior: t.tabBehavior,
     fetch: t.tabFetch,
+    quota: t.tabQuota,
     extensions: t.tabExtensions,
   };
   const selectTab = (id) => {
@@ -2518,9 +2529,23 @@ function FreeSearchCard(props) {
               children: [
                 // The position shown is the real one, not the filtered index.
                 react_jsx_runtime.jsx(PositionInput, { index, length: pool.length, moveTo: (from, to) => movePoolItemTo(setPool, from, to), locked, editScope: poolKey }),
-                react_jsx_runtime.jsx("span", {
+                react_jsx_runtime.jsxs("span", {
                   className: "dshfs-priorityName",
-                  children: `${engineTitle(engine, activeUiLocale)}${isDisabled ? " · " + t.priorityDisabled : ""}`,
+                  children: [
+                    react_jsx_runtime.jsx("span", { className: "dshfs-priorityNameText", children: engineLabel(engine, activeUiLocale) }, "name"),
+                    engineCostLabel(engine, activeUiLocale)
+                      ? react_jsx_runtime.jsxs("span", {
+                          className: "dshfs-priorityTag",
+                          children: [
+                            react_jsx_runtime.jsx("span", { className: "dshfs-costDot", style: { background: engineCostGroup(engine)?.color ?? "#8e8e93" } }, "dot"),
+                            react_jsx_runtime.jsx("span", { children: engineCostLabel(engine, activeUiLocale) }, "text"),
+                          ],
+                        }, "tag")
+                      : null,
+                    isDisabled
+                      ? react_jsx_runtime.jsx("span", { className: "dshfs-priorityTag dshfs-priorityTagMuted", children: t.priorityDisabled }, "disabled")
+                      : null,
+                  ],
                 }),
                 react_jsx_runtime.jsxs("span", {
                   className: "dshfs-priorityActions",
@@ -2669,7 +2694,7 @@ function FreeSearchCard(props) {
                 ),
               }),
               // Tab 1: 引擎与 Key（网页搜索 / 图片搜索 / 数据源）
-              react_jsx_runtime.jsxs("div", {
+              tabMounted("engines") ? react_jsx_runtime.jsxs("div", {
                 className: "dshfs-tabPane" + (railActive === "engines" ? " dshfs-tabPaneActive" : ""),
                 role: "tabpanel",
                 "data-dsh-tab": "engines",
@@ -2959,9 +2984,9 @@ react_jsx_runtime.jsxs("div", {
               }),
               }),
                 ],
-              }),
+              }) : null,
               // Tab 3: 路由（回退优先级 / Key 故障切换 / 语言池）
-              react_jsx_runtime.jsxs("div", {
+              tabMounted("routing") ? react_jsx_runtime.jsxs("div", {
                 className: "dshfs-tabPane" + (railActive === "routing" ? " dshfs-tabPaneActive" : ""),
                 role: "tabpanel",
                 "data-dsh-tab": "routing",
@@ -3025,9 +3050,23 @@ react_jsx_runtime.jsxs("div", {
                         onDragEnd: () => setDragIndex(null),
                         children: [
                           react_jsx_runtime.jsx(PositionInput, { index, length: fallbackOrder.length, moveTo: moveFallbackEngineTo, locked, editScope: "fallback", chainPosition }),
-                          react_jsx_runtime.jsx("span", {
+                          react_jsx_runtime.jsxs("span", {
                             className: "dshfs-priorityName",
-                            children: `${engineTitle(engine, activeUiLocale)}${isDisabled ? " · " + t.priorityDisabled : ""}`,
+                            children: [
+                              react_jsx_runtime.jsx("span", { className: "dshfs-priorityNameText", children: engineLabel(engine, activeUiLocale) }, "name"),
+                              engineCostLabel(engine, activeUiLocale)
+                                ? react_jsx_runtime.jsxs("span", {
+                                    className: "dshfs-priorityTag",
+                                    children: [
+                                      react_jsx_runtime.jsx("span", { className: "dshfs-costDot", style: { background: engineCostGroup(engine)?.color ?? "#8e8e93" } }, "dot"),
+                                      react_jsx_runtime.jsx("span", { children: engineCostLabel(engine, activeUiLocale) }, "text"),
+                                    ],
+                                  }, "tag")
+                                : null,
+                              isDisabled
+                                ? react_jsx_runtime.jsx("span", { className: "dshfs-priorityTag dshfs-priorityTagMuted", children: t.priorityDisabled }, "disabled")
+                                : null,
+                            ],
                           }),
                           renderKeyStatus(engineId),
                           renderEngineKeyInput(engineId),
@@ -3265,9 +3304,9 @@ react_jsx_runtime.jsxs("div", {
             ],
           }),
                 ],
-              }),
+              }) : null,
               // Tab 4: 行为（域名黑名单 / 安全搜索 / Bing 市场 / 全局开关 / 访问策略 / 会话规则）
-              react_jsx_runtime.jsxs("div", {
+              tabMounted("behavior") ? react_jsx_runtime.jsxs("div", {
                 className: "dshfs-tabPane" + (railActive === "behavior" ? " dshfs-tabPaneActive" : ""),
                 role: "tabpanel",
                 "data-dsh-tab": "behavior",
@@ -3732,9 +3771,9 @@ react_jsx_runtime.jsxs("div", {
                 }),
               }),
                 ],
-              }),
+              }) : null,
               // Tab 4: 抓取与性能
-              react_jsx_runtime.jsxs("div", {
+              tabMounted("fetch") ? react_jsx_runtime.jsxs("div", {
                 className: "dshfs-tabPane" + (railActive === "fetch" ? " dshfs-tabPaneActive" : ""),
                 role: "tabpanel",
                 "data-dsh-tab": "fetch",
@@ -4532,6 +4571,31 @@ react_jsx_runtime.jsxs("div", {
                   }),
                 ],
               }),
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-field",
+                children: [
+                  react_jsx_runtime.jsx("div", {
+                    className: "dshfs-label",
+                    children: react_jsx_runtime.jsx(HintCard, { text: t.fetchCacheTtlHint, children: t.fetchCacheTtl }),
+                  }),
+                  react_jsx_runtime.jsx("input", {
+                    id: "dshfs-fetch-cache-ttl-input",
+                    className: "dshfs-input dshfs-ttl",
+                    type: "number",
+                    min: 0,
+                    max: 5,
+                    step: 1,
+                    value: fetchCacheTtl,
+                    disabled: !ready || saving,
+                    onChange: (e) => {
+                      setFetchCacheTtl(Number(e.target.value));
+                      setDirty(true);
+                      setFailed(false);
+                      setSaveError("");
+                    },
+                  }),
+                ],
+              }),
               // 搜索档位（统一后的单一档位）：路由、默认预算、并发上限和目标源数都由
               // 同一张 SEARCH_TIERS 表驱动；下面三个数字可手动覆盖档位默认值。
               react_jsx_runtime.jsxs("div", {
@@ -4764,9 +4828,9 @@ react_jsx_runtime.jsxs("div", {
                 ],
               }),
                 ],
-              }),
+              }) : null,
               // Tab 2: 工具与提示词
-              react_jsx_runtime.jsx("div", {
+              tabMounted("prompt") ? react_jsx_runtime.jsx("div", {
                 className: "dshfs-tabPane" + (railActive === "prompt" ? " dshfs-tabPaneActive" : ""),
                 role: "tabpanel",
                 "data-dsh-tab": "prompt",
@@ -4791,9 +4855,22 @@ react_jsx_runtime.jsxs("div", {
                   renderSwitchNoticeSegment(),
                 ],
               }),
+              }) : null,
+              // Tab 6: 额度
+              tabMounted("quota") ? react_jsx_runtime.jsx("div", {
+                className: "dshfs-tabPane" + (railActive === "quota" ? " dshfs-tabPaneActive" : ""),
+                role: "tabpanel",
+                "data-dsh-tab": "quota",
+                children:
+              react_jsx_runtime.jsx("div", {
+                className: "dshfs-field dshfs-quotaPane",
+                id: "dshfs-anchor-quota",
+                "data-dsh-section": "quota",
+                children: react_jsx_runtime.jsx(QuotaView, { t, className: "dsfs-quotaSettings", locale: activeUiLocale }),
               }),
-              // Tab 5: 扩展与诊断
-              react_jsx_runtime.jsxs("div", {
+              }) : null,
+              // Tab 7: 扩展与诊断
+              tabMounted("extensions") ? react_jsx_runtime.jsxs("div", {
                 className: "dshfs-tabPane" + (railActive === "extensions" ? " dshfs-tabPaneActive" : ""),
                 role: "tabpanel",
                 "data-dsh-tab": "extensions",
@@ -5259,7 +5336,7 @@ react_jsx_runtime.jsxs("div", {
                 ],
               }),
                 ],
-              }),
+              }) : null,
               failed
                 ? react_jsx_runtime.jsx("div", {
                     className: "dshfs-resultRow",

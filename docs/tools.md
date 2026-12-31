@@ -178,9 +178,14 @@ Search engine test:
 
 - **参数**：`query`（检索词）、`limit`（返回条数上限，默认 8，最大 20）。
 - **返回**：`url` / `title` / `excerpt` / `fetched_at`，同样包在 `<untrusted-web-content>` 内。
-- **写入来源**：`research` 抓取的正文、MCP research 的正文，以及 DSH / MCP 的 `web_fetch` 成功抓取且正文不少于 300 字的页面都会 best-effort 写入同一个缓存（同时按请求 URL 和最终 URL 记录）。`web_fetch` 本身仍实时联网抓取，不会直接返回旧缓存；它的写入结果可被 `research`（按新鲜度判断）复用或被 `cache_search` 检索。失败、空正文、过短页面不写入；缓存写失败不影响抓取。
+- **写入来源**：`research` 抓取的正文、MCP research 的正文，以及 DSH / MCP 的 `web_fetch` 成功抓取且正文不少于 300 字的页面都会 best-effort 写入同一个缓存（同时按请求 URL 和最终 URL 记录）。失败、空正文、过短页面不写入；缓存写失败不影响抓取。
+- **`web_fetch` 短 TTL 读缓存（默认关闭）**：设置页抓取选项 `fetchCacheTtl`（分钟，0–5，默认 0 = 关闭；MCP 用 `MCP_FETCH_CACHE_TTL_MIN`）打开后，`web_fetch` 会在联网前查同一份缓存：仅对 `http(s)`、**无查询串**、无内嵌账号密码的普通页面，且缓存未超过该 TTL（最多 5 分钟）时直接复用正文，返回结果带 `cached: true`（MCP 文本 `Status: 200 (cached)`）。带查询串、需要凭据、失败或过短的页面不会命中；关闭时 `web_fetch` 始终实时抓取。由于上限 5 分钟短于 `research` 的新鲜度窗口，不会绕过 `research` 自身的重新抓取判断。写入结果也可被 `research` 复用或被 `cache_search` 检索。
 - **存储位置与清理**：默认写入 `~/.cache/dsh-free-search/research.db`，可用环境变量 `RESEARCH_CACHE_DIR` 换成别的目录（指向备份盘、或想随项目走时用）。**清理方式**：删除该目录即可，没有后台任务残留、没有注册表项。缓存 7 天后过期，查询时惰性清理，过期行不占检索结果。
 - **`node:sqlite` 不可用时降级**：无法加载 `node:sqlite` 时缓存整体禁用（no-op）——`research` 正常运行，`cache_search` 返回空数组，插件不会因此报错。`node:sqlite` 自 v22.13.0 / v23.4.0 起免 flag；22.5–22.12 需以 `--experimental-sqlite` 启动，否则同样走 no-op。
+
+#### 右栏额度面板（额度）
+
+全局设置页新增顶级「额度」页签（右侧栏 Free Search 面板同款页签也可查看），只读查询已配置 Key 的引擎额度/余额接口：**SerpApi、SearchApi、SerpBase、Tavily、Firecrawl、You.com、Linkup**。面板显示剩余/上限、已用量、重置时间、方案与补充说明，每张卡片可直接填写并保存 Key（输入框不透出已有 Key），左侧显示成本标签、右侧提供控制台链接；查询失败显示错误。只在打开页签时查询一次，也可点「刷新额度」强制重查；服务端缓存 5 分钟，换 Key 自动失效。接口只读，不消耗搜索次数（SerpApi / SerpBase 官方明确免费；其余以平台说明为准），保存 Key 走凭据中心，Key 不会出现在界面或返回数据中。
 
 #### 本地文件搜索（file_search）
 

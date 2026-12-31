@@ -9,8 +9,8 @@ const root = new URL("..", import.meta.url);
 const client = fs.readFileSync(new URL("lib/client.js", root), "utf8");
 const pkg = JSON.parse(fs.readFileSync(new URL("package.json", root), "utf8"));
 
-const TAB_IDS = ["engines", "prompt", "routing", "behavior", "fetch", "extensions"];
-const SECTION_IDS = ["engines", "image", "data", "fallback", "pools", "behavior", "fetch", "performance", "prompt", "extensions", "diagnostics"];
+const TAB_IDS = ["engines", "prompt", "routing", "behavior", "fetch", "quota", "extensions"];
+const SECTION_IDS = ["engines", "image", "data", "fallback", "pools", "behavior", "fetch", "performance", "prompt", "quota", "extensions", "diagnostics"];
 
 let checks = 0;
 const check = (name, fn) => {

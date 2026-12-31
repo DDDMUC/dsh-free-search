@@ -23,6 +23,7 @@ import { searchAnysearch, resetIgnoredAnysearchKey } from "../../lib/engines/any
 import { FREE_SEARCH_NS, BRIDGE_PREFIX, PACKAGE_VERSION, SEARCH_MODES, externalFailures, setExternalEngines, externalEngineStatus, externalDiscoveryFailures, PLUGIN_NPM_URL, PLUGIN_REPO_URL, fetchLatestVersion, installedVersion, compareVersions, detectInstallMode, KEY_REF_MAP, dshHomeDir } from "./config.js";
 import { removeLocalPluginData, removeDeepResearchReports } from "../../lib/restore.js";
 import { resolveReportDir } from "../../lib/deep_research.js";
+import { QUOTA_CREDENTIAL_REFS } from "../../lib/quota_status.js";
 import { autoDefaultProvider } from "./uncertainty.js";
 
 function parseAuthority(authority) {
@@ -192,7 +193,7 @@ function bridgeAuthRejection(request, connection) {
   }
 }
 
-function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfig = () => ({}), doctor = async () => "", connection = () => undefined, extensions = {}, sessionPolicy = {}, deepResearch = {}, webAccess = {}) {
+function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfig = () => ({}), doctor = async () => "", connection = () => undefined, extensions = {}, sessionPolicy = {}, deepResearch = {}, webAccess = {}, quota = {}) {
   const allowlisted = () =>
     settings
       .describe({ redactSecrets: true })
@@ -519,7 +520,7 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
       const credentials = getCredentials();
       if (!credentials) return { ok: false, code: "credentials-unavailable", message: "credentials service is not available" };
       const { key, value } = request ?? {};
-      const ref = KEY_REF_MAP[key];
+      const ref = KEY_REF_MAP[key] ?? QUOTA_CREDENTIAL_REFS[key];
       if (!ref) return { ok: false, code: "credentials-rejected", message: `unknown credential key "${key}"` };
       if (typeof value !== "string" || value.trim().length === 0) {
         return { ok: false, code: "credentials-rejected", message: "value is required" };
@@ -538,7 +539,7 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
       const credentials = getCredentials();
       if (!credentials) return { ok: false, code: "credentials-unavailable", message: "credentials service is not available" };
       const { key } = request ?? {};
-      const ref = KEY_REF_MAP[key];
+      const ref = KEY_REF_MAP[key] ?? QUOTA_CREDENTIAL_REFS[key];
       if (!ref) return { ok: false, code: "credentials-rejected", message: `unknown credential key "${key}"` };
       try {
         await credentials.unset(ref);
@@ -865,6 +866,16 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
       },
     },
     postJsonRoute("web-access-set", "web-access-rejected", wiredCall(webAccess, "set", "web-access-unavailable", "web access guard is not wired")),
+    // 右栏「额度」页：只读查询已配置引擎的账户/用量接口，不写入任何状态。
+    {
+      kind: "exact",
+      path: `${BRIDGE_PREFIX}/quota`,
+      handler: async (req, res) => {
+        if (!guard(req, res)) return;
+        const body = (await readJsonBody(req)) ?? {};
+        writeJson(res, 200, await wiredCall(quota, "query", "quota-unavailable", "quota lookup is not wired")(body));
+      },
+    },
     // 右栏「深度研究」页：状态/报告列表、后台启动、取消、读取、删除、本地打开报告。
     {
       kind: "exact",

@@ -246,12 +246,12 @@ try {
     await page.close();
   });
 
-  await scenario("6 top-level tabs switch instantly and Image Search exposes SauceNAO & Vision keys", async () => {
+  await scenario("7 top-level tabs switch instantly and Image Search exposes SauceNAO & Vision keys", async () => {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
     await page.waitForSelector(".dshfs-tabs", { timeout: 15000 });
     const tabLabels = await page.locator(".dshfs-tabItem").allInnerTexts();
-    assert.deepEqual(tabLabels, ["引擎与 Key", "工具与提示词", "路由", "行为", "抓取与性能", "扩展与诊断"]);
+    assert.deepEqual(tabLabels, ["引擎与 Key", "工具与提示词", "路由", "行为", "抓取与性能", "额度", "扩展与诊断"]);
     await page.locator(".dshfs-subtabItem", { hasText: "图片搜索" }).click();
     const imgText = await page.locator("#dshfs-anchor-image").innerText();
     assert.match(imgText, /SauceNAO API Key/);
@@ -266,9 +266,45 @@ try {
     await page.locator('.dshfs-tabItem[data-dsh-section="behavior"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "behavior");
     assert.ok(await page.locator("#dshfs-anchor-behavior").isVisible());
+    await page.locator('.dshfs-tabItem[data-dsh-section="quota"]').click();
+    assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "quota");
+    await page.waitForSelector("#dshfs-anchor-quota .dsfs-quota-card", { timeout: 10000 });
+    const settingsQuotaText = await page.locator("#dshfs-anchor-quota").innerText();
+    assert.match(settingsQuotaText, /SerpApi/);
+    assert.match(settingsQuotaText, /需 KEY/);
+    assert.match(settingsQuotaText, /控制台/);
+    assert.match(settingsQuotaText, /42/);
+    assert.match(settingsQuotaText, /未配置/);
+    assert.doesNotMatch(settingsQuotaText, /undefined/);
+    const quotaLink = page.locator("#dshfs-anchor-quota .dsfs-quota-card").first().locator(".dsfs-quota-link");
+    assert.equal(await quotaLink.getAttribute("href"), "https://serpapi.com");
+    assert.equal(await quotaLink.getAttribute("target"), "_blank");
+    assert.equal(await quotaLink.getAttribute("rel"), "noopener noreferrer");
+    const linkupCard = page.locator("#dshfs-anchor-quota .dsfs-quota-card").filter({ hasText: "Linkup" });
+    const linkupText = await linkupCard.innerText();
+    assert.match(linkupText, /需 KEY/);
+    assert.doesNotMatch(linkupText, /免 KEY/);
+    assert.equal(await linkupCard.locator(".dsfs-quota-link").getAttribute("href"), "https://app.linkup.so");
+
+    // 直接在额度卡片里填 Key 并保存：先写入凭据中心，再强制刷新额度
+    const keyInput = linkupCard.locator(".dsfs-quota-keyInput");
+    assert.equal(await keyInput.getAttribute("type"), "password");
+    await keyInput.fill("lk-test-key");
+    const quotaCallsBefore = await page.evaluate(() => window.__E2E__.state.requests.filter((r) => r.endpoint === "quota").length);
+    await linkupCard.locator(".dsfs-quota-keySave").click();
+    await page.waitForFunction((n) => window.__E2E__.state.requests.filter((r) => r.endpoint === "quota").length > n, quotaCallsBefore, { timeout: 10000 });
+    const savedCreds = await page.evaluate(() => window.__E2E__.state.requests.filter((r) => r.endpoint === "credentials-set").map((r) => r.body));
+    assert.deepEqual(savedCreds[savedCreds.length - 1], { key: "LINKUP_API_KEY", value: "lk-test-key" });
+    const lastQuotaBody = await page.evaluate(() => {
+      const calls = window.__E2E__.state.requests.filter((r) => r.endpoint === "quota");
+      return calls[calls.length - 1]?.body;
+    });
+    assert.deepEqual(lastQuotaBody, { force: true });
+    assert.equal(await keyInput.inputValue(), "");
     await page.locator('.dshfs-tabItem[data-dsh-section="extensions"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "extensions");
     assert.ok(await page.locator("#dshfs-anchor-diagnostics").isVisible());
+    assert.equal(await page.locator("#dshfs-anchor-quota").isVisible(), false);
     assert.equal(await page.locator("#dshfs-anchor-engines").isVisible(), false);
     await page.locator('.dshfs-tabItem[data-dsh-section="engines"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "engines");
@@ -365,6 +401,18 @@ try {
 
     const settingsHref = await page.locator(".dsfs-act-settingsLink").getAttribute("href");
     assert.equal(settingsHref, "#/panel/dsh-free-search/behavior");
+
+    // 额度页：读取账户接口并展示剩余/上限与未配置状态
+    await page.locator(".dsfs-act-topbar button").filter({ hasText: /^额度$/ }).click();
+    await page.waitForFunction(() => window.__E2E__.endpoints().includes("quota"), null, { timeout: 10000 });
+    await page.waitForSelector(".dsfs-quota-card", { timeout: 10000 });
+    const quotaText = await page.locator(".dsfs-act").innerText();
+    assert.match(quotaText, /SerpApi/);
+    assert.match(quotaText, /需 KEY/);
+    assert.match(quotaText, /控制台/);
+    assert.match(quotaText, /42/);
+    assert.match(quotaText, /未配置/);
+    assert.doesNotMatch(quotaText, /undefined/);
 
     // 切回搜索动态
     await page.locator(".dsfs-act-topbar button").filter({ hasText: /^搜索动态$/ }).click();

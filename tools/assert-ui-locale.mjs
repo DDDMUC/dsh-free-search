@@ -35,6 +35,11 @@ const text = (node) => {
   if (Array.isArray(node)) return node.map(text).join(" ");
   return text(node.children);
 };
+const openTab = async (card, id) => {
+  const tab = card.root.findAllByType("button").find((node) => node.props["data-dsh-section"] === id);
+  assert.ok(tab, `tab ${id} is rendered`);
+  await act(async () => tab.props.onClick());
+};
 
 function fixture({ active = "en", browser = "zh-CN", value = {}, locale = true, eventOnly = false, unavailable = false, deferDescribe = false, extensions = null } = {}) {
   const config = { provider: "bing", lang: "zh", bingMarket: "zh-CN", promptLanguage: "zh", promptToolsLang: "zh", ...value };
@@ -234,7 +239,7 @@ await check("top tabs render without missing-key warnings across live locale cha
     rendered = await render(f);
     const tabs = () => rendered.card.root.findAllByType("button").filter((node) => node.props.className?.split(/\s+/).includes("dshfs-tabItem"));
     const before = tabs().map((node) => node.props["data-dsh-section"]);
-    assert.deepEqual(before, ["engines", "prompt", "routing", "behavior", "fetch", "extensions"], "the warning check must render all 6 top-level tabs");
+    assert.deepEqual(before, ["engines", "prompt", "routing", "behavior", "fetch", "quota", "extensions"], "the warning check must render all 7 top-level tabs");
     assert.equal(
       tabs().every((node) => nodeText(node).trim() !== ""),
       true,
@@ -258,6 +263,7 @@ await check("expanded engine settings retain drafts and field identity without R
   try {
     const f = fixture({ value: { allowedEngines: ALL_ENGINES, fallbackOrder: ["deepseek-tools", "yandex"] } });
     rendered = await render(f);
+    await openTab(rendered.card, "routing");
     const settingsButton = rendered.card.root.findAllByProps({ className: "dshfs-btn dshfs-engineSettingsBtn" })[0];
     assert.ok(settingsButton, "fixture must expose engine settings");
     await act(async () => settingsButton.props.onClick());
@@ -452,6 +458,7 @@ await check("a stale settings page does not overwrite external edits", async () 
 await check("per-engine access policy saves as a dict", async () => {
   const f = fixture();
   const r = await render(f);
+  await openTab(r.card, "behavior");
   const policy = dropdowns(r.card).find((node) => String(node.props["aria-label"] ?? "").includes(" · exa"));
   assert.ok(policy, "the exa policy dropdown is rendered");
   await act(async () => policy.props.onChange({ target: { value: "authOnly" } }));
@@ -499,6 +506,7 @@ await check("unavailable settings and unknown browser locale default to English"
 await check("all engine UI surfaces follow the host and retain Chinese labels and engine ids", async () => {
   const f = fixture({ value: { uiLang: "auto", provider: "multi", allowedEngines: ALL_ENGINES } });
   const r = await render(f);
+  await openTab(r.card, "routing");
   const before = clone(f.config);
   const englishLabels = engineUiText(r.card);
   noCjk(englishLabels);
@@ -535,6 +543,7 @@ for (const uiLang of ["en", "zh"]) {
   await check(`engine labels preserve explicit ${uiLang} across host switches`, async () => {
     const f = fixture({ active: uiLang === "en" ? "zh" : "en", value: { uiLang, allowedEngines: ALL_ENGINES } });
     const r = await render(f);
+    await openTab(r.card, "routing");
     const before = engineUiText(r.card);
     const options = await f.command("free-search-engine").ui.options();
     if (uiLang === "en") { noCjk(before); noCjk(options.map((option) => option.label)); }
@@ -554,6 +563,7 @@ for (const active of ["en", "zh"]) {
     const f = fixture({ active, value: { fallbackOrder: initial, zhPool: initial, enPool: initial } });
     const r = await render(f);
     try {
+      await openTab(r.card, "routing");
       const fallback = () => r.card.root.findByProps({ id: "dshfs-anchor-fallback" });
       const list = () => fallback().findAllByProps({ className: "dshfs-priorityList" })[0];
       const rows = () => list().findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
@@ -607,6 +617,7 @@ for (const active of ["en", "zh"]) {
     const f = fixture({ active, value: { fallbackOrder: initial, zhPool: initial, enPool: initial } });
     const r = await render(f);
     try {
+      await openTab(r.card, "routing");
       // Locate by anchor, not by index: once a list is filtered it no longer has
       // draggable rows, so a "lists with draggable rows" lookup would skip it and
       // silently test a different list.
@@ -733,6 +744,7 @@ await check("the fallback list holds every engine, and a switch governs chain me
   const f = fixture({ active: "en", value: { fallbackOrder: [], chainEnabled: [] } });
   const r = await render(f);
   try {
+    await openTab(r.card, "routing");
     const fallback = r.card.root.findByProps({ id: "dshfs-anchor-fallback" });
     const rows = fallback.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
     assert.equal(rows.length, 37, "the list lists every engine - all 37, not just the default chain");
@@ -783,6 +795,7 @@ await check("the fallback list cannot gain or lose members", async () => {
   const f = fixture({ active: "en", value: { fallbackOrder: [], chainEnabled: [] } });
   const r = await render(f);
   try {
+    await openTab(r.card, "routing");
     const fallback = r.card.root.findByProps({ id: "dshfs-anchor-fallback" });
     const addRow = fallback.findAll((n) => n.props.className === "dshfs-fallbackAdd")[0];
     // 这一行只允许有一个按钮：恢复默认顺序。
@@ -890,6 +903,7 @@ await check("one unified search tier control drives routing and Multi numbers", 
   const f = fixture({ active: "en", value: {} });
   const r = await render(f);
   try {
+    await openTab(r.card, "fetch");
     const tierButtons = () => r.card.root.findAllByType("button")
       .filter((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-presetBtn"));
     assert.deepEqual(tierButtons().map((n) => nodeText(n)), ["Follow the existing setting", "Fast · 1/1", "Balanced · 3/1", "Deep · 6/2"]);
@@ -919,6 +933,7 @@ await check("search budget is edited in seconds with 0.5s steps and 1s minimum",
   const f = fixture({ active: "en", value: { searchBudgetMs: 1500 } });
   const r = await render(f);
   try {
+    await openTab(r.card, "fetch");
     const budgetInput = () => r.card.root.findAllByType("input")
       .find((n) => n.props["aria-label"] === "Search total budget (s)");
     const input = budgetInput();
@@ -958,6 +973,7 @@ await check("prompt preview uses the shared builder for tier, pools, ceiling and
   });
   const r = await render(f);
   try {
+    await openTab(r.card, "prompt");
     const areas = r.card.root.findAllByType("textarea")
       .filter((n) => n.props.readOnly === true)
       .map((n) => String(n.props.value ?? ""));
@@ -973,6 +989,7 @@ await check("toolbox toggle is exposed in the tools segment and saves", async ()
   const f = fixture({ active: "en", value: { toolbox: false } });
   const r = await render(f);
   try {
+    await openTab(r.card, "prompt");
     const box = r.card.root.findAllByType("input")
       .find((n) => n.props["aria-label"] === "Merge into extra_search toolbox");
     assert.ok(box, "toolbox checkbox should render in the tools segment");
@@ -994,6 +1011,7 @@ await check("the three Multi numbers share one row", async () => {
   const f = fixture({ active: "en", value: {} });
   const r = await render(f);
   try {
+    await openTab(r.card, "fetch");
     const cols = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-cell"));
     assert.equal(cols.length, 3, "three fields");
 

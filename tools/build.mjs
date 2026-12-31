@@ -8,6 +8,51 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { rollup } from "rollup";
 
+// Drop leading indentation from generated client lines while preserving
+// whitespace inside template/string literals and block comments. Existing
+// source-inspection assertions rely on the token spacing, so this stays a
+// conservative whitespace-only pass (no identifier or syntax rewriting).
+export function stripClientIndent(code) {
+  const lines = String(code).split("\n");
+  let state = "normal"; // normal | block | single | double | template
+  for (let li = 0; li < lines.length; li += 1) {
+    const startState = state;
+    if (startState === "normal" || startState === "block") {
+      lines[li] = lines[li].replace(/^[ \t]+/, "");
+    }
+    const text = lines[li];
+    let i = 0;
+    while (i < text.length) {
+      const ch = text[i];
+      const nx = text[i + 1];
+      if (state === "normal") {
+        if (ch === "/" && nx === "/") break;
+        if (ch === "/" && nx === "*") { state = "block"; i += 2; continue; }
+        if (ch === "'") { state = "single"; i += 1; continue; }
+        if (ch === '"') { state = "double"; i += 1; continue; }
+        if (ch === "`") { state = "template"; i += 1; continue; }
+        i += 1;
+      } else if (state === "block") {
+        if (ch === "*" && nx === "/") { state = "normal"; i += 2; continue; }
+        i += 1;
+      } else if (state === "single") {
+        if (ch === "\\") { i += 2; continue; }
+        if (ch === "'") state = "normal";
+        i += 1;
+      } else if (state === "double") {
+        if (ch === "\\") { i += 2; continue; }
+        if (ch === '"') state = "normal";
+        i += 1;
+      } else if (state === "template") {
+        if (ch === "\\") { i += 2; continue; }
+        if (ch === "`") state = "normal";
+        i += 1;
+      }
+    }
+  }
+  return lines.join("\n");
+}
+
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const libDir = path.join(root, "lib");
 const srcServerDir = path.join(root, "src", "server");
@@ -239,7 +284,7 @@ export async function buildClient({ version = readPackage().version, sourceCount
       interop: "auto",
       generatedCode: { constBindings: true },
     });
-    return wrapClientBundle(output[0].code.replace(/\r\n/g, "\n"));
+    return wrapClientBundle(stripClientIndent(output[0].code.replace(/\r\n/g, "\n")));
   } finally {
     await bundle.close();
   }

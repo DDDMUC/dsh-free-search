@@ -74,7 +74,8 @@ check("external engines are first-class in the catalog", () => {
   assert.match(source, /children: engineCatalog\(\)\.map/);
   assert.match(source, /const candidates = engineCatalog\(\)/);
   assert.match(source, /const engine = catalogEngine\(engineId\)/);
-  assert.match(source, /engineTitle\(engine, activeUiLocale\)/);
+  assert.match(source, /engineLabel\(engine, activeUiLocale\)/);
+  assert.match(source, /engineCostLabel\(engine, activeUiLocale\)/);
 });
 
 console.log(`OK: ${checks} engine label checks passed`);

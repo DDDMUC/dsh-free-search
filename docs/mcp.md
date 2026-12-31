@@ -117,6 +117,7 @@ MCP_EXTENSIONS_DIR=/path/to/node_modules npx -y -p dsh-free-search dsh-free-sear
 - `MCP_LANG`：输出/提示语言，默认 `zh`
 - `MCP_BING_MARKET`、`MCP_BROWSER_FETCH`、`MCP_ALLOW_FAKE_IP_CIDRS`、`MCP_DEEPSEEK_FETCH_URL`
 - `MCP_PARALLEL_FETCH`：`off`（默认）/ `keyless` / `keyed`
+- `MCP_FETCH_CACHE_TTL_MIN`：`web_fetch` 短 TTL 读缓存（分钟，0–5，默认 0 关闭；仅对无查询串的普通页面生效）
 - `MCP_MAX_RESPONSE_CHARS` / `MCP_MAX_RESPONSE_BYTES`：stdout 单行响应上限
 - `MCP_EXTENSIONS_DIR`：扩展包扫描目录（见上）
 

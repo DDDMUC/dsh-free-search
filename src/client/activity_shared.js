@@ -69,6 +69,16 @@ function ActivityTabIcon({ kind }) {
       ],
     });
   }
+  if (kind === "quota") {
+    return activityEl("svg", {
+      ...props,
+      children: [
+        activityEl("circle", { cx: 12, cy: 12, r: 8 }, "q1"),
+        activityEl("path", { d: "M12 8v8" }, "q2"),
+        activityEl("path", { d: "M15 10.5c0-1-1.2-1.8-3-1.8s-3 .7-3 1.8 1.2 1.6 3 2 3 1 3 2.1-1.2 1.9-3 1.9-3-.8-3-1.9" }, "q3"),
+      ],
+    });
+  }
   return activityEl("svg", {
     ...props,
     children: [
@@ -83,6 +93,7 @@ function ActivitySwitchBar({ tab, onSelectTab, t, onOpenSettings, showResearch =
   const items = [
     { id: "activity", label: t.tabActivity },
     { id: "session", label: t.tabSession },
+    { id: "quota", label: t.tabQuota },
     ...(showResearch ? [{ id: "research", label: t.tabResearch }] : []),
   ];
   return activityEl("div", {

@@ -68,7 +68,8 @@ check("the draft is masked and cleared once it has been written", () => {
   // key 输入现在在回退链那一行（renderEngineKeyInput 认识外部引擎）。
   const at = client.indexOf("const renderEngineKeyInput = (id) =>");
   assert.ok(at > 0, "renderEngineKeyInput is missing");
-  const end = client.indexOf("\n      };", at);
+  const endMatch = /\n\s*\};/.exec(client.slice(at));
+  const end = endMatch ? at + endMatch.index : -1;
   const section = client.slice(at, end > at ? end : at + 2000);
 
   // A <textarea> is not a password input, so the draft must never be rendered
