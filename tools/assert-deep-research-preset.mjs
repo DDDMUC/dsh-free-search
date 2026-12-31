@@ -11,6 +11,7 @@ import {
   apply,
   buildDeepResearchPresetDefinition,
   buildDeepResearchPromptSection,
+  isAllowedDeepResearchSection,
   loadMethodsText,
   registerDeepResearchPreset,
 } from "../lib/deep_research_preset.js";
@@ -66,6 +67,71 @@ await check("apply registers an additive prompt section without stripping prompt
   assert.equal(restricted, false);
   cleanups[0]();
   assert.equal(sections[0].disposed, true);
+});
+
+await check("apply filters unrelated plugin/MCP sections while keeping DSH core, free-search and runtime contexts", async () => {
+  const listeners = new Map();
+  let filterDisposed = false;
+  const ctx = {
+    effect(fn) {
+      const cleanup = fn();
+      if (typeof cleanup === "function") ctx._cleanup = cleanup;
+    },
+    on(event, fn) {
+      listeners.set(event, fn);
+      return () => {
+        filterDisposed = true;
+        listeners.delete(event);
+      };
+    },
+    systemPrompt: {
+      section() { return () => {}; },
+    },
+    tools: {
+      register() { return () => {}; },
+    },
+  };
+  apply(ctx, { rounds: 2, subagents: 1 });
+  const handler = listeners.get("system-prompt/assemble");
+  assert.equal(typeof handler, "function");
+  const sample = {
+    sections: [
+      { name: "harness:identity", text: "id" },
+      { name: "deployment:persona", text: "persona" },
+      { name: "free-search:deep-research", text: "dr" },
+      { name: "free-search:engines", text: "engines" },
+      { name: "tool:pwsh", text: "pwsh" },
+      { name: "tool:subagent", text: "subagent" },
+      { name: "context:file-reference", text: "refs" },
+      { name: "plan:policy", text: "plan" },
+      { name: "plugin:dsh-power-menu", text: "power" },
+      { name: "plugin:task-board", text: "board" },
+      { name: "eac-design-world:production", text: "eac" },
+      { name: "mcp:synthv", text: "synthv" },
+    ],
+    contexts: [
+      { name: "working-directory:current", text: "cwd" },
+      { name: "sage-mem:recall", text: "mem" },
+    ],
+    variables: { model: "x" },
+  };
+  const out = await handler(sample, {}, async () => sample);
+  assert.deepEqual(out.sections.map((s) => s.name), [
+    "harness:identity",
+    "deployment:persona",
+    "free-search:deep-research",
+    "free-search:engines",
+    "tool:pwsh",
+    "tool:subagent",
+    "context:file-reference",
+    "plan:policy",
+  ]);
+  assert.deepEqual(out.contexts, sample.contexts, "all runtime-context snapshots remain untouched");
+  assert.equal(isAllowedDeepResearchSection("plugin:dsh-ssh"), false);
+  assert.equal(isAllowedDeepResearchSection("mcp:github"), false);
+  assert.equal(isAllowedDeepResearchSection("free-search:custom"), true);
+  ctx._cleanup();
+  assert.equal(filterDisposed, true);
 });
 
 await check("prompt section respects subagents=0 and default methods fallback", () => {
