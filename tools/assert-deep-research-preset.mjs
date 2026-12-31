@@ -14,6 +14,7 @@ import {
   isAllowedDeepResearchSection,
   loadMethodsText,
   registerDeepResearchPreset,
+  resolveDeepResearchPromptPage,
 } from "../lib/deep_research_preset.js";
 import { loadResearchProvider } from "../lib/external_research.js";
 
@@ -61,7 +62,10 @@ await check("apply registers an additive prompt section without stripping prompt
   assert.equal(sections[0].interpolate, false);
   assert.equal(sections[0].complete, undefined);
   assert.match(sections[0].text, /# Custom\n1\. Verify\./);
-  assert.match(sections[0].text, /Default budget is 3 round\(s\)/);
+  assert.doesNotMatch(sections[0].text, /Default budget is/i);
+  assert.match(sections[0].text, /ask_user_question/);
+  assert.match(sections[0].text, /create_goal/);
+  assert.match(sections[0].text, /present/);
   assert.match(sections[0].text, /up to 2 subagents in parallel/);
   assert.equal(suppressed, false);
   assert.equal(restricted, false);
@@ -97,7 +101,10 @@ await check("apply filters unrelated plugin/MCP sections while keeping DSH core,
   const sample = {
     sections: [
       { name: "harness:identity", text: "id" },
-      { name: "deployment:persona", text: "persona" },
+      { name: "deployment:persona-prefix", text: "persona" },
+      { name: "deployment:persona-suffix", text: "suffix" },
+      { name: "behavior:progress-updates", text: "progress" },
+      { name: "ui:deliverable-file-references", text: "refs-ui" },
       { name: "free-search:deep-research", text: "dr" },
       { name: "free-search:engines", text: "engines" },
       { name: "tool:pwsh", text: "pwsh" },
@@ -107,7 +114,9 @@ await check("apply filters unrelated plugin/MCP sections while keeping DSH core,
       { name: "plugin:dsh-power-menu", text: "power" },
       { name: "plugin:task-board", text: "board" },
       { name: "eac-design-world:production", text: "eac" },
+      { name: "mcp-resource-servers", text: "mcp-res" },
       { name: "mcp:synthv", text: "synthv" },
+      { name: "computer-use:dsh-cua", text: "cua" },
     ],
     contexts: [
       { name: "working-directory:current", text: "cwd" },
@@ -118,7 +127,10 @@ await check("apply filters unrelated plugin/MCP sections while keeping DSH core,
   const out = await handler(sample, {}, async () => sample);
   assert.deepEqual(out.sections.map((s) => s.name), [
     "harness:identity",
-    "deployment:persona",
+    "deployment:persona-prefix",
+    "deployment:persona-suffix",
+    "behavior:progress-updates",
+    "ui:deliverable-file-references",
     "free-search:deep-research",
     "free-search:engines",
     "tool:pwsh",
@@ -137,7 +149,10 @@ await check("apply filters unrelated plugin/MCP sections while keeping DSH core,
 await check("prompt section respects subagents=0 and default methods fallback", () => {
   const text = buildDeepResearchPromptSection({ subagents: 0, rounds: 99 });
   assert.match(text, /# Deep research method/);
-  assert.match(text, /Default budget is 10 round\(s\)/);
+  assert.doesNotMatch(text, /round budget|Default budget is|\b10 round/i);
+  assert.match(text, /ask_user_question/);
+  assert.match(text, /create_goal/);
+  assert.match(text, /Do NOT paste the full report body into chat by default/);
   assert.match(text, /Do not dispatch subagents/);
   assert.match(text, /## Sources/);
 });
@@ -277,6 +292,20 @@ await check("registerDeepResearchPreset syncs lifecycle on install, settings cha
     "register:2:deep-research:Deep Research:2",
   ]);
 
+  // Flipping to a user page (index 3) triggers clean unregister + register.
+  cfg = {
+    promptToolsLang: "en",
+    deepResearchSubagents: 2,
+    deepResearchPromptPages: ["# My custom user page prompt"],
+    deepResearchPromptIndex: 3,
+  };
+  settingsHandler("free-search");
+  await flush();
+  assert.deepEqual(events.slice(-2), [
+    "unregister:2:deep-research",
+    "register:3:deep-research:Deep Research:2",
+  ]);
+
   // Removing extension unregisters the preset.
   providers = [];
   handle.refresh();
@@ -286,6 +315,8 @@ await check("registerDeepResearchPreset syncs lifecycle on install, settings cha
     "unregister:1:deep-research",
     "register:2:deep-research:Deep Research:2",
     "unregister:2:deep-research",
+    "register:3:deep-research:Deep Research:2",
+    "unregister:3:deep-research",
   ]);
 
   // Re-register then tear down fiber.
@@ -293,33 +324,80 @@ await check("registerDeepResearchPreset syncs lifecycle on install, settings cha
   handle.refresh();
   await flush();
   await teardown();
-  assert.deepEqual(events.at(-1), "unregister:3:deep-research");
+  assert.deepEqual(events.at(-1), "unregister:4:deep-research");
 });
 
 await check("prompt section supports zh/en/ru and preserves custom extension methods", () => {
-  const zh = buildDeepResearchPromptSection({ lang: "zh", rounds: 2, subagents: 4 });
+  const zh = buildDeepResearchPromptSection({ lang: "zh", subagents: 4 });
   assert.match(zh, /# 深度研究方法/);
-  assert.match(zh, /默认预算为 2 轮/);
-  assert.match(zh, /最多可并行派发 4 个子代理/);
-  const zhOff = buildDeepResearchPromptSection({ lang: "zh", rounds: 2, subagents: 0 });
+  assert.doesNotMatch(zh, /默认预算为/);
+  assert.match(zh, /ask_user_question/);
+  assert.match(zh, /开始调研/);
+  assert.match(zh, /create_goal/);
+  assert.match(zh, /present/);
+  assert.match(zh, /默认不在对话中输出报告全文/);
+  assert.match(zh, /最多可按子问题并行派发 4 个子代理/);
+  const zhOff = buildDeepResearchPromptSection({ lang: "zh", subagents: 0 });
   assert.match(zhOff, /不要派发子代理/);
-  const ru = buildDeepResearchPromptSection({ lang: "ru", rounds: 2, subagents: 3 });
+  const ru = buildDeepResearchPromptSection({ lang: "ru", subagents: 3 });
   assert.match(ru, /# Метод глубокого исследования/);
+  assert.doesNotMatch(ru, /Бюджет по умолчанию/);
+  assert.match(ru, /ask_user_question/);
+  assert.match(ru, /create_goal/);
+  assert.match(ru, /present/);
   assert.match(ru, /до 3 субагентов/);
   const custom = buildDeepResearchPromptSection({ lang: "zh", methodsText: "# Custom\n1. Only custom." });
   assert.match(custom, /# Custom\n1\. Only custom\./);
   assert.match(custom, /执行约束：/);
 });
 
-await check("settings UI renders a default-collapsed tri-lingual card only when research is installed", () => {
+await check("resolveDeepResearchPromptPage and apply follow the paged prompt contract", () => {
+  const enPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 0 } });
+  const zhPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 1 } });
+  const ruPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 2 } });
+  const userPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: ["  自定义第4页  "], deepResearchPromptIndex: 3 } });
+  const emptyUserPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: ["   "], deepResearchPromptIndex: 3 } });
+  assert.match(enPage.text, /# Deep research method/);
+  assert.match(zhPage.text, /# 深度研究方法/);
+  assert.match(ruPage.text, /# Метод глубокого исследования/);
+  assert.equal(userPage.text, "自定义第4页");
+  assert.equal(emptyUserPage.text, "");
+
+  const sections = [];
+  const ctx = {
+    effect(fn) {
+      fn();
+    },
+    systemPrompt: {
+      section(def) {
+        sections.push(def);
+        return () => {};
+      },
+    },
+  };
+  apply(ctx, { promptText: userPage.text });
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].text, "自定义第4页");
+  apply(ctx, { promptText: emptyUserPage.text });
+  assert.equal(sections.length, 1, "empty user page injects no prompt section");
+});
+
+await check("settings UI renders a default-collapsed paged prompt card (built-in 1-3 readOnly, 4+ editable)", () => {
   const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
   assert.match(client, /const \[drPromptOpen, setDrPromptOpen\] = react\.useState\(false\);/);
+  assert.match(client, /deepResearchPromptPages/);
+  assert.match(client, /deepResearchPromptIndex/);
   assert.match(client, /researchInstalled\.length > 0 \? renderDeepResearchPresetSegment\(\) : null/);
-  assert.match(client, /buildDeepResearchPromptSection\(\{/);
+  const start = client.indexOf("const renderDeepResearchPresetSegment = () => {");
+  const end = client.indexOf("const renderPromptSegment = (segment) => {", start);
+  assert.ok(start > 0 && end > start, "renderDeepResearchPresetSegment found");
+  const card = client.slice(start, end);
+  assert.match(card, /renderPromptPager\(drSegment\)/, "uses shared pager control for editable prompt card");
+  assert.match(card, /readOnly: kind !== "user"/, "keeps built-in pages 1-3 read-only and page 4+ editable");
+  assert.equal(card.includes("runtimeLangButtons"), false, "does not use read-only lang toggle buttons on editable card");
   assert.match(client, /# 深度研究方法/);
   assert.match(client, /# Метод глубокого исследования/);
   assert.match(client, /runtimeDeepResearchPreset: "深度研究预设提示词"/);
-  assert.match(client, /drPromptOpen \? runtimeLangButtons\(\) : null/);
 });
 
 await check("server bundle wires registerDeepResearchPreset and refreshDeepResearchPreset", () => {

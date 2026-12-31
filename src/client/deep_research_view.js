@@ -37,7 +37,6 @@ const setLastKnownDrStatus = (value) => {
 // 右栏「深度研究」页：状态提示、研究轮数、查看实时阶段与历史报告。
 function DeepResearchView({ t }) {
   const [status, setStatus] = react.useState(() => lastKnownDrStatus);
-  const [rounds, setRounds] = react.useState("2");
   const [openReport, setOpenReport] = react.useState(null); // { name, loading, error, body, meta }
   const [menuName, setMenuName] = react.useState("");
   const [reportActionError, setReportActionError] = react.useState("");
@@ -323,24 +322,7 @@ function DeepResearchView({ t }) {
                 children: el("span", { className: "dsfs-sp-hint", children: t.drCheckingHint }),
               }, "checking")
             : installed
-            ? el("div", {
-                className: "dsfs-dr-controls",
-                children: [
-                  el("label", {
-                    className: "dsfs-dr-rounds",
-                    children: [
-                      el("span", { children: t.drRounds }),
-                      el("input", {
-                        type: "number",
-                        min: 1,
-                        max: 10,
-                        value: rounds,
-                        onChange: (e) => setRounds(e.target.value),
-                      }),
-                    ],
-                  }),
-                ],
-              }, "ctrl")
+            ? null
             : [
                 el("div", {
                   className: "dsfs-dr-installBox",
@@ -421,7 +403,6 @@ function DeepResearchView({ t }) {
                       children: [
                         isRunning ? el("span", { children: statusLabel }) : null,
                         el("span", { children: elapsed }),
-                        el("span", { children: `${t.drRounds} ${job.rounds}` }),
                       ],
                     }),
                     isRunning ? el("div", { className: "dsfs-act-bar", children: el("i", {}) }) : null,

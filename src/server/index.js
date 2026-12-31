@@ -230,6 +230,10 @@ const Config = z.object({
   // 3600s is the ceiling for one `deep_research` call; 0 = no timeout.
   deepResearchTimeoutSec: z.number().default(3600).volatile(),
   deepResearchSubagents: z.number().default(4).volatile(),
+  // Paged `deep-research` preset prompt (same contract as promptState/Constraints/Display):
+  // pages 1–3 are built-in read-only en/zh/ru; page 4+ are editable user pages.
+  deepResearchPromptPages: z.array(z.string()).default([]).volatile(),
+  deepResearchPromptIndex: z.number().default(0).volatile(),
   // Empty = ~/.dsh/free-search-reports.
   deepResearchReportDir: z.string().default("").volatile(),
   region: z.string().volatile(),

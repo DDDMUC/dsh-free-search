@@ -265,6 +265,8 @@ function FreeSearchCard(props) {
   // 当前展开"详情"的工具 id（null = 全部收起）
   const [expandedTool, setExpandedTool] = react.useState(null);
   const [drPromptOpen, setDrPromptOpen] = react.useState(false);
+  const [deepResearchPromptPages, setDeepResearchPromptPages] = react.useState([]);
+  const [deepResearchPromptIndex, setDeepResearchPromptIndex] = react.useState(0);
   const [gatewaysOpen, setGatewaysOpen] = react.useState(false);
   const [fetchGatewayOpen, setFetchGatewayOpen] = react.useState(false);
   // 运行时输出段的语言开关（只影响这一段的展示）。
@@ -679,6 +681,8 @@ function FreeSearchCard(props) {
           setDisabledTools(Array.isArray(v.disabledTools) ? v.disabledTools.map((id) => String(id)) : []);
           setDeepResearchTimeoutMin(timeoutSecToMinutes(v.deepResearchTimeoutSec ?? 3600));
           setDeepResearchSubagents(String(v.deepResearchSubagents ?? 4));
+          setDeepResearchPromptPages(Array.isArray(v.deepResearchPromptPages) ? v.deepResearchPromptPages.map((page) => String(page ?? "")) : []);
+          setDeepResearchPromptIndex(Number.isFinite(v.deepResearchPromptIndex) ? Math.max(0, Math.floor(v.deepResearchPromptIndex)) : 0);
           setDeepResearchReportDir(String(v.deepResearchReportDir ?? ""));
           setAnysearchKey(v.anysearchApiKey ?? "");
           setExaKey(v.exaApiKey ?? "");
@@ -1106,6 +1110,8 @@ function FreeSearchCard(props) {
         return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), 0), 8) : 4;
       })(),
     });
+    ops.push({ op: "set", path: ["deepResearchPromptPages"], value: deepResearchPromptPages });
+    ops.push({ op: "set", path: ["deepResearchPromptIndex"], value: Math.max(0, Math.min(deepResearchPromptIndex, PROMPT_PAGE_COUNT - 1 + deepResearchPromptPages.length)) });
     ops.push({ op: "set", path: ["deepResearchReportDir"], value: deepResearchReportDir.trim() });
     ops.push({ op: "set", path: ["keyStorage"], value: keyStorage });
     ops.push({ op: "set", path: ["safeSearch"], value: safeSearch });
@@ -2046,12 +2052,43 @@ function FreeSearchCard(props) {
     }, "switchNotice");
   };
 
+  const renderPromptPager = (segment) => {
+    const total = PROMPT_PAGE_COUNT + segment.pages.length;
+    const kind = segment.index < PROMPT_PAGE_COUNT ? "builtin-" + PROMPT_PAGE_LANGS[segment.index] : "user";
+    return react_jsx_runtime.jsxs("div", {
+      className: "dshfs-pager",
+      children: [
+        react_jsx_runtime.jsx("button", { type: "button", className: "dshfs-pagerBtn", disabled: segment.index <= 0, onClick: () => { segment.setIndex((i) => Math.max(0, i - 1)); setDirty(true); setFailed(false); setSaveError(""); }, children: "‹" }, "prev"),
+        react_jsx_runtime.jsx("span", { className: "dshfs-pagerCount", children: `${segment.index + 1} / ${total}` }),
+        react_jsx_runtime.jsx("button", { type: "button", className: "dshfs-pagerBtn", disabled: segment.index >= total - 1, onClick: () => { segment.setIndex((i) => Math.min(total - 1, i + 1)); setDirty(true); setFailed(false); setSaveError(""); }, children: "›" }, "next"),
+        react_jsx_runtime.jsx("button", { type: "button", className: "dshfs-pagerBtn", disabled: !ready || saving, onClick: () => { segment.setPages((prev) => [...prev, ""]); segment.setIndex(total); setDirty(true); setFailed(false); setSaveError(""); }, children: "+" }, "add"),
+        react_jsx_runtime.jsx("button", { type: "button", className: "dshfs-pagerBtn", disabled: !ready || saving || kind !== "user", onClick: () => { const at = segment.index - PROMPT_PAGE_COUNT; segment.setPages((prev) => prev.filter((_, i) => i !== at)); segment.setIndex((i) => Math.max(0, i - 1)); setDirty(true); setFailed(false); setSaveError(""); }, children: "−" }, "remove"),
+      ],
+    }, "pager");
+  };
+
   const renderDeepResearchPresetSegment = () => {
-    const promptText = buildDeepResearchPromptSection({
-      lang: runtimeLang,
-      rounds: DEEP_RESEARCH_DEFAULT_ROUNDS,
-      subagents: clampDeepResearchSubagents(deepResearchSubagents),
-    });
+    const builtins = {
+      en: buildDeepResearchPromptSection({ lang: "en", rounds: DEEP_RESEARCH_DEFAULT_ROUNDS, subagents: clampDeepResearchSubagents(deepResearchSubagents) }),
+      zh: buildDeepResearchPromptSection({ lang: "zh", rounds: DEEP_RESEARCH_DEFAULT_ROUNDS, subagents: clampDeepResearchSubagents(deepResearchSubagents) }),
+      ru: buildDeepResearchPromptSection({ lang: "ru", rounds: DEEP_RESEARCH_DEFAULT_ROUNDS, subagents: clampDeepResearchSubagents(deepResearchSubagents) }),
+    };
+    const total = PROMPT_PAGE_COUNT + deepResearchPromptPages.length;
+    const activeIndex = Math.max(0, Math.min(deepResearchPromptIndex, total - 1));
+    const kind = activeIndex < PROMPT_PAGE_COUNT ? "builtin-" + PROMPT_PAGE_LANGS[activeIndex] : "user";
+    const drSegment = {
+      key: "deepResearchPresetPrompt",
+      title: t.runtimeDeepResearchPreset,
+      builtins,
+      pages: deepResearchPromptPages,
+      setPages: setDeepResearchPromptPages,
+      index: activeIndex,
+      setIndex: setDeepResearchPromptIndex,
+    };
+    const textAt = (index) => {
+      if (index < PROMPT_PAGE_COUNT) return builtins[PROMPT_PAGE_LANGS[index]] ?? "";
+      return deepResearchPromptPages[index - PROMPT_PAGE_COUNT] ?? "";
+    };
     return react_jsx_runtime.jsxs("div", {
       className: "dshfs-segment",
       children: [
@@ -2070,7 +2107,7 @@ function FreeSearchCard(props) {
               className: "dshfs-foldActions",
               onClick: (event) => event.stopPropagation(),
               children: [
-                drPromptOpen ? runtimeLangButtons() : null,
+                drPromptOpen ? renderPromptPager(drSegment) : null,
                 react_jsx_runtime.jsxs("button", {
                   type: "button",
                   className: "dshfs-toolToggle" + (drPromptOpen ? " is-open" : ""),
@@ -2086,14 +2123,32 @@ function FreeSearchCard(props) {
           ],
         }, "head"),
         drPromptOpen
-          ? react_jsx_runtime.jsx("pre", { className: "dshfs-runtimeLine dshfs-drPromptPre", children: promptText }, "body")
+          ? react_jsx_runtime.jsx("textarea", {
+              className: "dshfs-textarea",
+              rows: 12,
+              spellCheck: false,
+              readOnly: kind !== "user",
+              placeholder: t.promptPlaceholder,
+              value: textAt(activeIndex),
+              disabled: !ready || saving,
+              onChange: (e) => {
+                const at = activeIndex - PROMPT_PAGE_COUNT;
+                setDeepResearchPromptPages((prev) => {
+                  const next = prev.slice();
+                  next[at] = e.target.value;
+                  return next;
+                });
+                setDirty(true);
+                setFailed(false);
+                setSaveError("");
+              },
+            }, "body")
           : null,
       ],
     }, "deepResearchPresetPrompt");
   };
 
   const renderPromptSegment = (segment) => {
-    const total = PROMPT_PAGE_COUNT + segment.pages.length;
     const kind = segment.index < PROMPT_PAGE_COUNT ? "builtin-" + PROMPT_PAGE_LANGS[segment.index] : "user";
     const textAt = (index) => {
       if (index < PROMPT_PAGE_COUNT) return segment.builtins[PROMPT_PAGE_LANGS[index]] ?? "";
@@ -2112,16 +2167,7 @@ function FreeSearchCard(props) {
                 scopeBadge("sys"),
               ],
             }),
-            react_jsx_runtime.jsxs("div", {
-              className: "dshfs-pager",
-              children: [
-                react_jsx_runtime.jsx("button", { type: "button", className: "dshfs-pagerBtn", disabled: segment.index <= 0, onClick: () => { segment.setIndex((i) => Math.max(0, i - 1)); setDirty(true); setFailed(false); setSaveError(""); }, children: "‹" }, "prev"),
-                react_jsx_runtime.jsx("span", { className: "dshfs-pagerCount", children: `${segment.index + 1} / ${total}` }),
-                react_jsx_runtime.jsx("button", { type: "button", className: "dshfs-pagerBtn", disabled: segment.index >= total - 1, onClick: () => { segment.setIndex((i) => Math.min(total - 1, i + 1)); setDirty(true); setFailed(false); setSaveError(""); }, children: "›" }, "next"),
-                react_jsx_runtime.jsx("button", { type: "button", className: "dshfs-pagerBtn", disabled: !ready || saving, onClick: () => { segment.setPages((prev) => [...prev, ""]); segment.setIndex(total); setDirty(true); setFailed(false); setSaveError(""); }, children: "+" }, "add"),
-                react_jsx_runtime.jsx("button", { type: "button", className: "dshfs-pagerBtn", disabled: !ready || saving || kind !== "user", onClick: () => { const at = segment.index - PROMPT_PAGE_COUNT; segment.setPages((prev) => prev.filter((_, i) => i !== at)); segment.setIndex((i) => Math.max(0, i - 1)); setDirty(true); setFailed(false); setSaveError(""); }, children: "−" }, "remove"),
-              ],
-            }),
+            renderPromptPager(segment),
           ],
         }),
         react_jsx_runtime.jsx("textarea", {
