@@ -33,8 +33,8 @@
 
 ### 主要特性
 
-- **核心内置 39 个引擎**：21 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、8 个 HTML SERP 引擎，含 360 搜索/百科/图片/新闻等）和 18 个需要 key 的引擎；由统一的 `ENGINE_REGISTRY` / `KEY_SLOTS` 驱动。
-- **13 个可选扩展引擎 + 1 个研究工具扩展**：10 个 keyed 搜索（`webz`、`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun`、`bocha`、`linkup`）、3 个模型内置搜索（`openai`、`gemini`、`claude`）与 `deepresearch` 深度研究工具按需安装，不默认打进核心。
+- **核心内置 37 个引擎**：21 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、8 个 HTML SERP 引擎，含 360 搜索/百科/图片/新闻等）和 16 个需要 key 的引擎；由统一的 `ENGINE_REGISTRY` / `KEY_SLOTS` 驱动。
+- **15 个可选扩展引擎 + 1 个研究工具扩展**：12 个 keyed 搜索（`webz`、`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun`、`bocha`、`linkup`、`specstream`、`tapline`）、3 个模型内置搜索（`openai`、`gemini`、`claude`）与 `deepresearch` 深度研究工具按需安装，不默认打进核心。
 - **自动回退与冷却**：搜索失败会按失败类别（quota / auth / bot-wall / transient / invalid-response）分类，自动换下一个引擎并做进程内冷却；支持 `fallbackOn` 与单引擎尝试超时上限（`engineTimeoutMs`），防止单个卡住的源耗尽总预算。
 - **证据摘要与每轮硬停预算**：`web_search`、`advanced_search`、`multi_search` 会自动附带零额外请求的确定性 `Evidence:` 摘要（结果数 / 独立域名数 / 去重簇数 / 日期覆盖与范围 / 查询词覆盖率，并在存在多引擎来源标记时提示 `seenIn` 不等于独立交叉证实）。「抓取与性能」新增三个默认 `0`（不限制）的每轮硬停上限：`maxSearchesPerTurn`、`maxFetchesPerTurn`、`maxCharsPerTurn`；达到上限后 `tools/pre-execute` 拒绝本轮后续联网搜索与抓取调用（本地 `file_search` / `cache_search` 不受影响），`turn/end` 自动重置。
 - **工具**：核心 `web_search` / `web_fetch`，插件提供 `advanced_search`、`multi_search`、`image_search`（**7 个图搜引擎**：`auto` 智能按意图与成本分层路由——番剧截图提示词优先 `tracemoe`（要求相似度 `≥85%`，不足或失败自动回退）；偏二次元/插画/同人优先 `saucenao`（免费 `SAUCENAO_API_KEY`，Key+IP 自动冷却）→ `iqdb`（免 Key 字节上传）→ `google-vision` → `deepseek-image` → `baidu-shitu`；通用图优先 `deepseek-image` → `google-vision`（`GOOGLE_VISION_API_KEY`，`x-goog-api-key` 请求头，GCP 需绑卡，月免 1,000 次）→ `baidu-shitu`（免 Key）；`google-lens`（via SerpApi，复用 `SERPAPI_API_KEY`，免绑卡月免 250 次 / 429 停手，仅公网 URL 且错误严格脱敏）仅在显式指定或前序无结果时兜底；`tracemoe` 也支持显式指定 `engine="tracemoe"`）、`research`、`cache_search`、`file_search`（本地文本文件只读搜索）、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`weather`、`free_search_test`、`parallel_fetch`。
@@ -75,7 +75,7 @@ dsh web
 
 ### 可选扩展引擎
 
-以下 13 个需要 key 的引擎以独立 npm 扩展包提供（另有 `deepresearch` 研究工具扩展），可在设置页「扩展」区安装/卸载，也可以用一条命令装核心 + 多个扩展：
+以下 15 个需要 key 的引擎以独立 npm 扩展包提供（另有 `deepresearch` 研究工具扩展），可在设置页「扩展」区安装/卸载，也可以用一条命令装核心 + 多个扩展：
 
 | id | 扩展包 | 需要凭据 | 时间过滤 | 说明 |
 |---|---|---|---|---|
@@ -92,6 +92,8 @@ dsh web
 | `claude` | `dsh-free-search-engine-claude` | `ANTHROPIC_API_KEY` | 不支持 | Claude 服务端 `web_search`，按次计费，显式专用 |
 | `bocha` | `dsh-free-search-engine-bocha` | `BOCHA_API_KEY` | 支持 | 博查 AI 网页搜索（含摘要） |
 | `linkup` | `dsh-free-search-engine-linkup` | `LINKUP_API_KEY` | 支持 | Linkup Agent 搜索（支持日期过滤与溯源） |
+| `specstream` | `dsh-free-search-engine-specstream` | `SPECSTREAM_API_KEY` | 不支持 | SpecStream 网页搜索，按次计费，显式专用 |
+| `tapline` | `dsh-free-search-engine-tapline` | `TAPLINE_API_KEY` | 支持 | Tapline Brave Search，按次计费，显式专用 |
 
 ```sh
 # 核心 + 单个扩展
@@ -163,8 +165,8 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 
 ### Highlights
 
-- **39 built-in engines**: 21 keyless engines (DuckDuckGo HTML/Lite, Bing, SearXNG, Degoog, AnySearch, Exa, Tavily, Keenable, Firecrawl, Parallel, You.com, Antigravity CLI, 8 HTML SERP engines including 360 Search/Baike/Images/News, etc.) and 18 keyed engines, driven by a unified `ENGINE_REGISTRY` / `KEY_SLOTS`.
-- **13 optional extension engines + 1 research tool extension**: 10 keyed search engines (`webz`, `brave`, `outcrawl`, `tinyfish`, `jina`, `baidu`, `kimi`, `aliyun`, `bocha`, `linkup`), 3 model-built-in search engines (`openai`, `gemini`, `claude`), and `deepresearch`, installed only when needed.
+- **37 built-in engines**: 21 keyless engines (DuckDuckGo HTML/Lite, Bing, SearXNG, Degoog, AnySearch, Exa, Tavily, Keenable, Firecrawl, Parallel, You.com, Antigravity CLI, 8 HTML SERP engines including 360 Search/Baike/Images/News, etc.) and 16 keyed engines, driven by a unified `ENGINE_REGISTRY` / `KEY_SLOTS`.
+- **15 optional extension engines + 1 research tool extension**: 12 keyed search engines (`webz`, `brave`, `outcrawl`, `tinyfish`, `jina`, `baidu`, `kimi`, `aliyun`, `bocha`, `linkup`, `specstream`, `tapline`), 3 model-built-in search engines (`openai`, `gemini`, `claude`), and `deepresearch`, installed only when needed.
 - **Automatic fallback and cooldown**: failures are classified (quota / auth / bot-wall / transient / invalid-response), fallback moves to the next engine and cools failing engines per process; configurable with `fallbackOn` and per-engine attempt timeout (`engineTimeoutMs`) so one hung source cannot exhaust the search budget.
 - **Evidence summary & per-turn hard-stop budget**: `web_search`, `advanced_search`, and `multi_search` attach a zero-request deterministic `Evidence:` summary line (results / unique domains / deduped clusters / date coverage & range / query coverage, plus a note that `seenIn` reflects multi-engine hits rather than independent corroboration). **Fetch & Perf** adds three per-turn hard-stop caps defaulting to `0` (unlimited): `maxSearchesPerTurn`, `maxFetchesPerTurn`, and `maxCharsPerTurn`; once hit, `tools/pre-execute` denies further online calls for that turn (local `file_search` / `cache_search` stay exempt) and counters reset on `turn/end`.
 - **Tools**: core `web_search` / `web_fetch`; plugin tools `advanced_search`, `multi_search`, `image_search` (**7 engines**: cost-aware `auto` routing — anime screenshot hints try `tracemoe` first (`similarity ≥85%`, falling back otherwise); anime/illustration queries prefer `saucenao` (free `SAUCENAO_API_KEY`, key+IP cooldown) → `iqdb` (keyless byte upload) → `google-vision` → `deepseek-image` → `baidu-shitu`; general images prefer `deepseek-image` → `google-vision` (`GOOGLE_VISION_API_KEY` via `x-goog-api-key` header, GCP Billing required, 1,000 free/mo) → `baidu-shitu` (keyless); `google-lens` via SerpApi (reuses `SERPAPI_API_KEY`, no card, 250 free/mo, stops cleanly at HTTP 429, public URLs only, strict `api_key` redaction) runs explicitly or as a 0-hit final fallback; `tracemoe` also supports explicit `engine="tracemoe"`), `research`, `cache_search`, `file_search` (read-only local text file search), `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `weather`, `free_search_test`, `parallel_fetch`.
@@ -205,7 +207,7 @@ The plugin takes over an unset or still-default `web.searchProvider` / `web.fetc
 
 ### Optional extension engines
 
-These 13 keyed engines ship as separate npm extension packages (plus the `deepresearch` tool extension). Install them from the Settings → Extensions area or with one command:
+These 15 keyed engines ship as separate npm extension packages (plus the `deepresearch` tool extension). Install them from the Settings → Extensions area or with one command:
 
 | id | Package | Credential | Time filter | Notes |
 |---|---|---|---|---|
@@ -222,6 +224,8 @@ These 13 keyed engines ship as separate npm extension packages (plus the `deepre
 | `claude` | `dsh-free-search-engine-claude` | `ANTHROPIC_API_KEY` | no | Claude server-side `web_search`, billed per search, explicit-only |
 | `bocha` | `dsh-free-search-engine-bocha` | `BOCHA_API_KEY` | yes | Bocha AI web search with summaries |
 | `linkup` | `dsh-free-search-engine-linkup` | `LINKUP_API_KEY` | yes | Linkup agent search with date filtering and grounded results |
+| `specstream` | `dsh-free-search-engine-specstream` | `SPECSTREAM_API_KEY` | no | SpecStream web search, billed per search, explicit-only |
+| `tapline` | `dsh-free-search-engine-tapline` | `TAPLINE_API_KEY` | yes | Tapline Brave Search, billed per call, explicit-only |
 
 ```sh
 # Core + one extension
