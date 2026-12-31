@@ -90,7 +90,7 @@ const css = [
   // 卡片底部：两处都渲染 dshfs-pageMode，sticky 以宿主各自的滚动容器为参照。
   // 嵌入宿主插件页时滚动容器（.pageBody）自带 48px 底部 padding，sticky bottom:0 会
   // 停在 padding 上方，因此用变量抵消宿主的底部 padding（独立页为 0）。
-  ".dshfs-footer{justify-content:space-between;align-items:center;gap:7px;display:flex;flex-wrap:wrap;margin:4px -20px -20px;padding:8px 20px 8px;position:sticky;bottom:var(--dshfs-footer-bottom-offset,0);z-index:8;background:#fafafc;border-top:1px solid rgba(0,0,0,.08)}",
+  ".dshfs-footer{justify-content:space-between;align-items:center;gap:8.5px;display:flex;flex-wrap:wrap;margin:4px -20px -20px;padding:9.5px 20px 9.5px;position:sticky;bottom:var(--dshfs-footer-bottom-offset,0);z-index:8;background:#fafafc;border-top:1px solid rgba(0,0,0,.08)}",
   // 嵌入插件详情页时卡片不在 .dshfs-page 里，补上底部外边距归零，避免 sticky 底栏在卡片末尾停得比滚动容器高 12px。
   ".dshfs-card.dshfs-pageMode{display:flex;flex-direction:column;min-height:var(--dshfs-page-min-height,0);margin-bottom:var(--dshfs-card-bottom-offset,0)}",
   "@media (prefers-color-scheme: dark){.dshfs-footer{background:#1e1e20;border-top-color:rgba(255,255,255,.1)}}",
@@ -104,8 +104,8 @@ const css = [
   ".dshfs-pageMode .dshfs-footer{margin-bottom:0;margin-top:auto}",
   ".dshfs-footerLeft{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}",
   ".dshfs-footerRight{display:flex;align-items:center;gap:8px;flex-wrap:wrap}",
-  ".dshfs-footerRight .dshfs-btn{height:25px;font-size:12px;padding:0 12px}",
-  ".dshfs-star{display:flex;align-items:center;gap:8px;flex-wrap:wrap;box-sizing:border-box;width:100%;padding:4px 10px;border-radius:8px;border:1px solid rgba(0,0,0,.08);background:rgba(255,196,0,.06);color:inherit;text-decoration:none;font-size:11px;line-height:1.3}",
+  ".dshfs-footerRight .dshfs-btn{height:30px;font-size:13px;padding:0 12px}",
+  ".dshfs-star{display:flex;align-items:center;gap:8px;flex-wrap:wrap;box-sizing:border-box;width:100%;padding:5px 10px;border-radius:8px;border:1px solid rgba(0,0,0,.08);background:rgba(255,196,0,.06);color:inherit;text-decoration:none;font-size:13px;line-height:1.3}",
   ".dshfs-star:hover{background:rgba(255,196,0,.14)}",
   ".dshfs-check{display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;user-select:none;padding:2px 0}",
   ".dshfs-starPrompt{white-space:pre-line;line-height:1.4}",
@@ -546,10 +546,10 @@ const css = [
   ".dshfs-doctor{max-width:100%;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px}",
   ".dshfs-star{align-items:flex-start}",
   ".dshfs-starCta{margin-left:0;flex-basis:100%;text-align:right}",
-  ".dshfs-footer{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin:4px -16px -16px;padding:8px 16px calc(8px + env(safe-area-inset-bottom));background:#fafafc}",
+  ".dshfs-footer{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px;margin:4px -16px -16px;padding:9.5px 16px calc(9.5px + env(safe-area-inset-bottom));background:#fafafc}",
   ".dshfs-footerLeft{flex:1 1 auto;min-width:0;gap:8px;flex-wrap:nowrap;overflow-x:auto}",
   ".dshfs-footerRight{display:flex;flex:none;flex-wrap:nowrap;gap:6px}",
-  ".dshfs-footerRight .dshfs-btn{flex:0 0 auto;width:auto;min-width:64px;padding:0 12px;height:27px;font-size:12px}",
+  ".dshfs-footerRight .dshfs-btn{flex:0 0 auto;width:auto;min-width:64px;padding:0 12px;height:32px;font-size:13px}",
   ".dshfs-footerRight .dshfs-save{min-width:80px}",
   "}",
   "@media (max-width: 560px) and (prefers-color-scheme: dark){",
