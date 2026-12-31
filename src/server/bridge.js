@@ -15,7 +15,7 @@ import {
 } from "../../lib/external_engines.js";
 import { INSTALLABLE_RESEARCH, discoverResearchProviders, installableResearch } from "../../lib/external_research.js";
 import { installStatus, isValidPackageName, startInstall, startUpdate, startRemove, resolvePnpm, pnpmInvocation } from "../../lib/external_install.js";
-import { checkExtensionUpdates } from "../../lib/extension_updates.js";
+import { autoUpdateExtensionPackages, checkExtensionUpdates } from "../../lib/extension_updates.js";
 import { autoInstallMigrations, isPackageInstalled, readMigrationManifest } from "../../lib/engine_migrations.js";
 import { ALL_ENGINES, KEYLESS_ENGINES, KEY_REQUIRED_ENGINES, OPTIONAL_KEY_ENGINES, SETUP_REQUIRED_ENGINES, ENGINE_CAPABILITIES, TIME_ENGINES, EXPLICIT_ONLY_ENGINES, DEFAULT_FALLBACK_ORDER, FALLBACK_CATALOG, DEFAULT_CHAIN_ENABLED, fallbackCatalogWith } from "../../lib/engine_meta.js";
 import { rememberSecret, redactSecrets, environmentSecrets } from "../../lib/redact.js";
@@ -370,6 +370,29 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
           startInstall({ profileDir: mode.profileDir, packageName: entry.packageName, dshHome: dshHomeDir() }),
       });
 
+      // 核心升级成功后，顺带检查并自动更新所有已安装扩展（引擎扩展 + 深度研究扩展）。
+      // 单个扩展失败不影响核心升级，失败项会带回设置页提示。
+      let extensionUpdates = { updated: [], failed: [] };
+      try {
+        extensionUpdates = await autoUpdateExtensionPackages({
+          installed: extensions.installed ? extensions.installed() : [],
+          researchInstalled: extensions.researchInstalled ? extensions.researchInstalled() : [],
+          update: (packageName) => startUpdate({ profileDir: mode.profileDir, packageName, dshHome: dshHomeDir() }),
+          readVersion: (packageName) => {
+            try {
+              const manifest = JSON.parse(
+                fs.readFileSync(path.join(mode.profileDir, "node_modules", ...packageName.split("/"), "package.json"), "utf8"),
+              );
+              return typeof manifest?.version === "string" ? manifest.version : "";
+            } catch {
+              return "";
+            }
+          },
+        });
+      } catch {
+        extensionUpdates = { updated: [], failed: [] };
+      }
+
       return {
         ok: true,
         value: {
@@ -382,7 +405,11 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
             ? `already on ${after} - restart dsh to apply`
             : `upgraded ${before ?? "?"} → ${after} - restart dsh to apply`,
           output: stdout.trim().slice(0, 200),
-          extensions: migratedExtensions,
+          extensions: {
+            ...migratedExtensions,
+            updated: extensionUpdates.updated,
+            updateFailed: extensionUpdates.failed,
+          },
         },
       };
     },

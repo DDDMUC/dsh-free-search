@@ -55,19 +55,19 @@ await check("configured providers are queried read-only and normalized; unconfig
   assert.equal(result.engines.length, QUOTA_PROVIDERS.length);
   for (const provider of QUOTA_PROVIDERS) {
     assert.match(provider.link, /^https:\/\//, `${provider.id} needs an official link`);
-    assert.ok(["key", "optional"].includes(provider.cost), `${provider.id} needs a cost tier`);
+    assert.ok(["keyFree", "keyPaid", "optional"].includes(provider.cost), `${provider.id} needs a cost tier`);
     assert.ok(provider.field, `${provider.id} needs a writable credential field`);
     assert.equal(QUOTA_CREDENTIAL_REFS[provider.field], provider.env);
   }
   assert.deepEqual(byId.serpapi, {
-    id: "serpapi", label: "SerpApi", status: "ok", field: "serpapiApiKey", cost: "key", link: "https://serpapi.com",
+    id: "serpapi", label: "SerpApi", status: "ok", field: "serpapiApiKey", cost: "keyFree", link: "https://serpapi.com",
     remaining: 42, limit: 250, used: 208,
     unit: "searches", resetAt: "2027-01-04", plan: "Developer", detail: "extra credits: 2",
     updatedAt: new Date(1_800_000_000_000).toISOString(),
   });
   assert.equal(byId.linkup.status, "unconfigured");
   assert.equal(byId.linkup.link, "https://app.linkup.so");
-  assert.equal(byId.linkup.cost, "key");
+  assert.equal(byId.linkup.cost, "keyFree");
   assert.equal(byId.searchapi.remaining, 5200);
   assert.equal(byId.searchapi.limit, 10000);
   assert.equal(byId.searchapi.used, 4800);
@@ -179,6 +179,9 @@ await check("the quota bridge route, client tab and API wiring exist", () => {
   assert.match(settings, /id: "dshfs-anchor-quota"/);
   assert.match(view, /dsfs-quota-tag/);
   assert.match(view, /dsfs-quota-link/);
+  assert.match(view, /dsfs-quota-inlineValue/);
+  assert.match(view, /ok && !compact/);
+  assert.match(settings, /compact: true/);
   assert.match(view, /ENGINE_COST_GROUPS\.find\(\(group\) => group\.id === entry\?\.cost\) \?\? engineCostGroup\(entry\?\.id\)/);
   assert.match(view, /target: "_blank"/);
   assert.match(view, /rel: "noopener noreferrer"/);
@@ -189,9 +192,18 @@ await check("the quota bridge route, client tab and API wiring exist", () => {
   assert.match(view, /dsfs-quota-keyInput/);
   assert.match(view, /dsfs-quota-keySave/);
   assert.match(view, /dsfs-quota-grid/);
-  assert.match(styles, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(styles, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(styles, /grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(styles, /\.dsfs-quotaSettings\{[^}]*max-width:none/);
+  assert.match(styles, /\.dsfs-quotaSettings \.dsfs-quota-grid\{[^}]*flex-direction:row[^}]*flex-wrap:wrap[^}]*justify-content:flex-start/);
+  assert.equal(/\.dsfs-quotaSettings \.dsfs-quota-keyRow\{margin-top:auto\}/.test(styles), false, "quota cards stay compact instead of stretching empty vertical space");
+  assert.match(styles, /\.dsfs-quota-card\{[^}]*box-sizing:border-box/);
+  assert.match(styles, /\.dsfs-quotaSettings \.dsfs-quota-card\{[^}]*height:84px;overflow:hidden/);
+  assert.match(view, /compactError/);
+  assert.match(view, /dsfs-quota-hasError/);
+  assert.match(view, /!ok && entry\?\.status === "error" && !compact/);
+  assert.match(view, /saveError && !compact/);
+  assert.match(styles, /flex:0 0 calc\(\(100% - 20px\) \/ 3\)/);
+  assert.match(styles, /flex-basis:calc\(\(100% - 10px\) \/ 2\)/);
+  assert.match(styles, /flex-basis:100%;max-width:100%/);
   assert.match(view, /onSaved: \(\) => load\(true\)/);
   assert.match(bridge, /QUOTA_CREDENTIAL_REFS/);
   assert.match(bridge, /KEY_REF_MAP\[key\] \?\? QUOTA_CREDENTIAL_REFS\[key\]/);

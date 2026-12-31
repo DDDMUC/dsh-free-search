@@ -59,9 +59,23 @@ check("embedded host bottom padding is cancelled so the footer reaches the viewp
   // Host plugin detail page scrolls in .pageBody with padding-bottom:48px; sticky bottom:0
   // would stop 48px above the viewport bottom.
   assert.match(client, /--dshfs-footer-bottom-offset/);
-  assert.match(client, /window\.getComputedStyle\(scroller\)\.paddingBottom/);
+  assert.match(client, /const scrollerStyle = window\.getComputedStyle\(scroller\)/);
+  assert.match(client, /scrollerStyle\.paddingBottom/);
   assert.match(client, /footer\.style\.setProperty\("--dshfs-footer-bottom-offset"/);
+  assert.match(client, /--dshfs-page-min-height/);
+  assert.match(client, /card\?\.style\.setProperty\("--dshfs-page-min-height"/);
   assert.match(client, /ref: footerRef/);
+});
+
+check("the page-mode card stretches to fill the viewport so the footer sits at the bottom even with short content", () => {
+  const pageRule = rule(".dshfs-page:has(>.dshfs-pageMode)");
+  assert.match(pageRule, /display:flex/);
+  assert.match(pageRule, /flex-direction:column/);
+  assert.match(rule(".dshfs-page>.dshfs-pageMode"), /flex:1 0 auto/);
+  assert.match(rule(".dshfs-card.dshfs-pageMode"), /display:flex/);
+  assert.match(rule(".dshfs-card.dshfs-pageMode"), /flex-direction:column/);
+  assert.match(rule(".dshfs-pageMode .dshfs-body"), /flex:1 0 auto/);
+  assert.match(rule(".dshfs-pageMode .dshfs-footer"), /margin-top:auto/);
 });
 
 check("the star prompt renders inside the footer, not beside it", () => {

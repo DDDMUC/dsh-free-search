@@ -113,6 +113,7 @@ function FreeSearchCard(props) {
   });
   const [installJobs, setInstallJobs] = react.useState({});
   const [extensionUpdates, setExtensionUpdates] = react.useState({});
+  const [extensionCheck, setExtensionCheck] = react.useState(null);
   const [deepResearchTimeoutMin, setDeepResearchTimeoutMin] = react.useState("60");
   const [deepResearchSubagents, setDeepResearchSubagents] = react.useState("4");
   const [deepResearchReportDir, setDeepResearchReportDir] = react.useState("");
@@ -1449,15 +1450,16 @@ function FreeSearchCard(props) {
   const runCheckUpdate = async () => {
     setCheckingUpdate(true);
     setUpdateInfo(null);
+    setExtensionCheck(null);
     setFailed(false);
     setSaveError("");
     try {
       const result = await bridgeCheckUpdate();
       const extensionList = Array.isArray(result?.value?.extensions)
         ? result.value.extensions
-        : Array.isArray(result?.extensions) ? result.extensions : [];
+        : Array.isArray(result?.extensions) ? result.extensions : null;
       const updateMap = {};
-      for (const item of extensionList) {
+      for (const item of extensionList ?? []) {
         if (!item || typeof item.packageName !== "string") continue;
         updateMap[item.packageName] = {
           current: typeof item.current === "string" ? item.current : "",
@@ -1466,6 +1468,7 @@ function FreeSearchCard(props) {
         };
       }
       setExtensionUpdates(updateMap);
+      setExtensionCheck({ ok: extensionList !== null, checked: (extensionList ?? []).length });
       if (result.ok && result.value && typeof result.value.current === "string" && typeof result.value.latest === "string") {
         setUpdateInfo({ ok: true, ...result.value });
       } else {
@@ -1473,6 +1476,7 @@ function FreeSearchCard(props) {
       }
     } catch {
       setExtensionUpdates({});
+      setExtensionCheck({ ok: false, checked: 0 });
       setUpdateInfo({ ok: false });
     } finally {
       setCheckingUpdate(false);
@@ -1492,6 +1496,14 @@ function FreeSearchCard(props) {
       });
       const result = await response.json();
       if (result.ok) {
+        const updatedExtensions = Array.isArray(result.value.extensions?.updated) ? result.value.extensions.updated : [];
+        if (updatedExtensions.length > 0) {
+          setExtensionUpdates((prev) => {
+            const next = { ...prev };
+            for (const packageName of updatedExtensions) delete next[packageName];
+            return next;
+          });
+        }
         setUpdateInfo({
           ok: true,
           hasUpdate: false,
@@ -1605,15 +1617,21 @@ function FreeSearchCard(props) {
       if (standalone) {
         footer.style.removeProperty("--dshfs-footer-bottom-offset");
         card?.style.removeProperty("--dshfs-card-bottom-offset");
+        card?.style.removeProperty("--dshfs-page-min-height");
         return;
       }
       const scroller = findScrollParent(body);
       if (!scroller) {
         footer.style.removeProperty("--dshfs-footer-bottom-offset");
         card?.style.removeProperty("--dshfs-card-bottom-offset");
+        card?.style.removeProperty("--dshfs-page-min-height");
         return;
       }
-      const pad = Number.parseFloat(window.getComputedStyle(scroller).paddingBottom) || 0;
+      const scrollerStyle = window.getComputedStyle(scroller);
+      const padTop = Number.parseFloat(scrollerStyle.paddingTop) || 0;
+      const pad = Number.parseFloat(scrollerStyle.paddingBottom) || 0;
+      const available = Math.max(0, scroller.clientHeight - padTop - pad);
+      card?.style.setProperty("--dshfs-page-min-height", available > 0 ? available + "px" : "0px");
       footer.style.setProperty("--dshfs-footer-bottom-offset", pad > 0 ? -pad + "px" : "0px");
       // 宿主滚动容器底部 padding 留在卡片之外：滚到底时卡片底边会停在 padding 上方，
       // sticky footer 受包含块限制无法贴到视口底。让卡片底部也吃掉这段 padding。
@@ -2714,6 +2732,25 @@ function FreeSearchCard(props) {
     setFailed(false);
     setSaveError("");
   };
+
+  const extensionUpdateCount = Object.values(extensionUpdates).filter(
+    (entry) => entry?.hasUpdate === true && typeof entry.latest === "string" && entry.latest.trim() !== "",
+  ).length;
+  let extCheckStatus = "";
+  let extCheckStatusTone = "dshfs-extCheckStatusOk";
+  if (!checkingUpdate && extensionCheck) {
+    if (!extensionCheck.ok) {
+      extCheckStatus = t.updateCheckFailed;
+      extCheckStatusTone = "dshfs-extCheckStatusFail";
+    } else if (extensionUpdateCount > 0) {
+      extCheckStatus = t.extUpdatesFound(extensionUpdateCount);
+      extCheckStatusTone = "dshfs-extCheckStatusWarn";
+    } else if (extensionCheck.checked === 0) {
+      extCheckStatus = t.extCheckNone;
+    } else {
+      extCheckStatus = t.extAllLatest(extensionCheck.checked);
+    }
+  }
 
   return react_jsx_runtime.jsxs("li", {
     className: (open ? "dshfs-card dshfs-cardOpen" : "dshfs-card") + (pageMode ? " dshfs-pageMode" : ""),
@@ -4936,7 +4973,7 @@ react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field dshfs-quotaPane",
                 id: "dshfs-anchor-quota",
                 "data-dsh-section": "quota",
-                children: react_jsx_runtime.jsx(QuotaView, { t, className: "dsfs-quotaSettings", locale: activeUiLocale }),
+                children: react_jsx_runtime.jsx(QuotaView, { t, className: "dsfs-quotaSettings", locale: activeUiLocale, compact: true }),
               }),
               }) : null,
               // Tab 7: 扩展与诊断
@@ -4973,31 +5010,43 @@ react_jsx_runtime.jsxs("div", {
                               : t.extLabel,
                         }),
                       }),
-                      react_jsx_runtime.jsxs("button", {
-                        className: "dshfs-updatePill dshfs-extCheckBtn",
-                        type: "button",
-                        onClick: runCheckUpdate,
-                        disabled: checkingUpdate || upgrading || saving || !ready,
-                        title: t.checkUpdate,
+                      react_jsx_runtime.jsxs("div", {
+                        className: "dshfs-extHeadRight",
                         children: [
-                          react_jsx_runtime.jsx("svg", {
-                            className: "dshfs-updateIcon",
-                            viewBox: "0 0 16 16",
-                            width: 14,
-                            height: 14,
-                            "aria-hidden": "true",
-                            children: react_jsx_runtime.jsx("path", {
-                              d: "M8 2.2v6.4M5.2 6.4 8 9.2l2.8-2.8M3 10.8v1.4c0 .9.7 1.6 1.6 1.6h6.8c.9 0 1.6-.7 1.6-1.6v-1.4",
-                              fill: "none",
-                              stroke: "currentColor",
-                              strokeWidth: 1.6,
-                              strokeLinecap: "round",
-                              strokeLinejoin: "round",
-                            }),
-                          }),
-                          checkingUpdate ? t.checkingUpdate : t.checkUpdate,
+                          extCheckStatus
+                            ? react_jsx_runtime.jsx("span", {
+                                className: `dshfs-extCheckStatus ${extCheckStatusTone}`,
+                                role: "status",
+                                children: extCheckStatus,
+                              }, "status")
+                            : null,
+                          react_jsx_runtime.jsxs("button", {
+                            className: "dshfs-updatePill dshfs-extCheckBtn",
+                            type: "button",
+                            onClick: runCheckUpdate,
+                            disabled: checkingUpdate || upgrading || saving || !ready,
+                            title: t.checkUpdate,
+                            children: [
+                              react_jsx_runtime.jsx("svg", {
+                                className: "dshfs-updateIcon",
+                                viewBox: "0 0 16 16",
+                                width: 14,
+                                height: 14,
+                                "aria-hidden": "true",
+                                children: react_jsx_runtime.jsx("path", {
+                                  d: "M8 2.2v6.4M5.2 6.4 8 9.2l2.8-2.8M3 10.8v1.4c0 .9.7 1.6 1.6 1.6h6.8c.9 0 1.6-.7 1.6-1.6v-1.4",
+                                  fill: "none",
+                                  stroke: "currentColor",
+                                  strokeWidth: 1.6,
+                                  strokeLinecap: "round",
+                                  strokeLinejoin: "round",
+                                }),
+                              }),
+                              checkingUpdate ? t.checkingUpdate : t.checkUpdate,
+                            ],
+                          }, "check-update"),
                         ],
-                      }, "check-update"),
+                      }, "right"),
                     ],
                   }),
                   extensions.status === "loading"
@@ -5414,6 +5463,20 @@ react_jsx_runtime.jsxs("div", {
                                   className: "dshfs-warn",
                                   children: t.upgradeExtensionsFailed(
                                     updateInfo.extensions.failed.map((item) => item.packageName ?? item.engine).join(", ")
+                                  ),
+                                })
+                              : null,
+                            updateInfo.extensions && updateInfo.extensions.updated && updateInfo.extensions.updated.length > 0
+                              ? react_jsx_runtime.jsx("span", {
+                                  className: "dshfs-updateOk",
+                                  children: t.upgradeExtensionsUpdated(updateInfo.extensions.updated.join(", ")),
+                                })
+                              : null,
+                            updateInfo.extensions && updateInfo.extensions.updateFailed && updateInfo.extensions.updateFailed.length > 0
+                              ? react_jsx_runtime.jsx("span", {
+                                  className: "dshfs-warn",
+                                  children: t.upgradeExtensionsUpdateFailed(
+                                    updateInfo.extensions.updateFailed.map((item) => item.packageName ?? item.engine).join(", ")
                                   ),
                                 })
                               : null,

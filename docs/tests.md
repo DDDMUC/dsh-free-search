@@ -11,7 +11,7 @@ npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 
 `test:changed` 根据改动文件与断言脚本的依赖关系选择脚本（直接引用路径、`join/resolve`、basename 读取、import 传递闭包、`readdirSync` 目录扫描）；import 传递闭包在生成的入口 bundle（`lib/index.js` / `lib/client.js`）处停止，避免「import 整包」把无关 lib 改动放大；自包含断言可在文件顶部加 `// changed-deps: self-only` 只依赖自身。改动 `src/**` 或客户端共享模块时先自动 `npm run build`，并把 `lib/client.js` / `lib/index.js` 作为受影响产物。想看会跑哪些脚本而不执行：`node tools/run-assertions.mjs --changed --list`。
 
-当前全量：**209 个脚本，2754 项检查**（master）。
+当前全量：**209 个脚本，2757 项检查**（master）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发 `min(8, CPU 数 - 1)`（至少 1），可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
@@ -31,7 +31,7 @@ node tools/assert-parallel-ask.mjs
   - `assert-keyed-extensions.mjs`（16 条）：7 个 keyed 扩展包的 manifest、id/label/time/requiresKey、核心移除、安装白名单、profile 发现/卸载清理、旧凭据字段映射；
   - `assert-model-extensions.mjs`（9 条）：`openai` / `gemini` / `claude` 扩展包契约、请求/解析、非敏感 options、Gemini key 别名、显式专用路由、旧 key、MCP 扩展加载；
   - `assert-engine-migrations.mjs`：升级迁移清单、版本边界、凭据探测、幂等、失败兜底与自动安装结果；
-  - `assert-extension-updates.mjs`（6 条）：扩展版本比较、已安装引擎/研究扩展目标去重与非法包名过滤、npm registry 最新版本查询与失败降级、`startUpdate` 校验及 `@latest` 目标、bridge 路由与设置页行内更新按钮接线；
+  - `assert-extension-updates.mjs`（8 条）：扩展版本比较、已安装引擎/研究扩展目标去重与非法包名过滤、npm registry 最新版本查询与失败降级、核心升级时自动更新全部已安装扩展及失败/无变化回传、`startUpdate` 校验及 `@latest` 目标、bridge 路由与设置页行内更新按钮接线；
   - `assert-mcp-extensions.mjs`（6 条）：MCP 从目录发现扩展、schema enum、实际调用、缺 key、doctor、`MCP_EXTENSIONS_DIR`。
 - **MCP**：`assert-mcp.mjs`（协议协商、16 工具 schema、显式付费引擎、错误处理）、`assert-mcp-response-cap.mjs`、`assert-parallel-mcp.mjs`、`assert-mcp-extensions.mjs`。
 - **图片搜索（image_search）**：`assert-image-search.mjs`（16 条：JPEG/PNG/GIF/WebP 文件头与尺寸识别、图片 URL/本地文件/base64 输入校验、`region` 相对坐标校验、`text_to_image` / `image_to_image` 请求体组装与 count 夹取、响应图片字段与图文 `content` 映射、HTTP 401/402/429/503/400（内容审核）错误分类、DSH 工具注册/提示词/工具箱与三语文案、MCP 暴露与路由）；`assert-image-engines.mjs`（16 条：图片引擎目录与别名、百度识图 `window.cardData` 括号解析与同源/相似结果映射、multipart 上传体、URL/本地文件两种上传流程与失败分类、trace.moe 去重映射/字节 POST 与 URL GET/配额与错误、`auto` 有 key 用 DeepSeek、无 key 走百度识图兜底、DeepSeek 401/402/429 回退并附注而 5xx 不回退、以文搜图与 `region`/`need_content` 必须有 key、显式引擎能力校验、`tracemoe` 仅显式选中、三语工具文案与 MCP engine enum）。

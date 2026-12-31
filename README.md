@@ -11,9 +11,9 @@
 **DeepSeek Harness 的多引擎网页搜索与抓取插件：免 key 免费引擎开箱即可用，也支持可选扩展引擎、学术检索、图片搜索和独立 MCP server。**
 **Multi-engine web search and fetching for DeepSeek Harness: keyless engines work out of the box, with optional keyed extensions, academic search, image search and a standalone MCP server.**
 
-> **如果这个插件帮到你了，顺手点一颗 ⭐ Star 吧！**  
-> ——年底冲刺 3000 ing  
-> *If this plugin helps you, a ⭐ Star would mean a lot — aiming for 3,000 before 2026 ends!*
+> **感谢大家的支持，项目突破 3,000+ ⭐ Star，26年目标已达成！**  
+> 如果这个插件帮到了你，欢迎继续点颗 ⭐ Star 支持我们，也随时欢迎提 Issue 或 PR 一起完善它。  
+> *Thank you all for your support — the project has passed 3,000+ ⭐ Stars and reached its 2026 goal! If this plugin has helped you, please keep starring it to support us, and feel free to open Issues or PRs to help improve it.*
 
 [中文](#中文) · [English](#english)
 
@@ -34,7 +34,7 @@
 ### 主要特性
 
 - **核心内置 37 个引擎**：21 个免 key 引擎（DuckDuckGo HTML/Lite、Bing、SearXNG、Degoog、AnySearch、Exa、Tavily、Keenable、Firecrawl、Parallel、You.com、Antigravity CLI、8 个 HTML SERP 引擎，含 360 搜索/百科/图片/新闻等）和 16 个需要 key 的引擎；由统一的 `ENGINE_REGISTRY` / `KEY_SLOTS` 驱动。
-- **引擎成本标签**：**免 KEY** = 免费 + 即使没有 Key 也可用 + 无法通过填 Key 提升额度；**选 KEY** = 免费 + 即使没有 Key 也可用 + 可以通过填 Key 提升额度；**需 KEY** = 必须填 Key 后才能使用。
+- **引擎成本标签**：**免 KEY** = 免费 + 即使没有 Key 也可用 + 无法通过填 Key 提升额度；**选 KEY** = 免费 + 即使没有 Key 也可用 + 可以通过填 Key 提升额度；**需 KEY · 免费额度** = 必须填 Key 才能使用 + 有免费额度；**需 KEY · 仅付费** = 必须填 Key 才能使用 + 无免费额度（仅付费使用）。
 - **15 个可选扩展引擎 + 1 个研究工具扩展**：12 个 keyed 搜索（`webz`、`brave`、`outcrawl`、`tinyfish`、`jina`、`baidu`、`kimi`、`aliyun`、`bocha`、`linkup`、`specstream`、`tapline`）、3 个模型内置搜索（`openai`、`gemini`、`claude`）与 `deepresearch` 深度研究工具按需安装，不默认打进核心。
 - **自动回退与冷却**：搜索失败会按失败类别（quota / auth / bot-wall / transient / invalid-response）分类，自动换下一个引擎并做进程内冷却；支持 `fallbackOn` 与单引擎尝试超时上限（`engineTimeoutMs`），防止单个卡住的源耗尽总预算。
 - **证据摘要与每轮硬停预算**：`web_search`、`advanced_search`、`multi_search` 会自动附带零额外请求的确定性 `Evidence:` 摘要（结果数 / 独立域名数 / 去重簇数 / 日期覆盖与范围 / 查询词覆盖率，并在存在多引擎来源标记时提示 `seenIn` 不等于独立交叉证实）。「抓取与性能」新增三个默认 `0`（不限制）的每轮硬停上限：`maxSearchesPerTurn`、`maxFetchesPerTurn`、`maxCharsPerTurn`；达到上限后 `tools/pre-execute` 拒绝本轮后续联网搜索与抓取调用（本地 `file_search` / `cache_search` 不受影响），`turn/end` 自动重置。
@@ -168,7 +168,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 ### Highlights
 
 - **37 built-in engines**: 21 keyless engines (DuckDuckGo HTML/Lite, Bing, SearXNG, Degoog, AnySearch, Exa, Tavily, Keenable, Firecrawl, Parallel, You.com, Antigravity CLI, 8 HTML SERP engines including 360 Search/Baike/Images/News, etc.) and 16 keyed engines, driven by a unified `ENGINE_REGISTRY` / `KEY_SLOTS`.
-- **Engine cost tags**: **No key** = free + works without a key + adding a key cannot increase quota; **Optional key** = free + works without a key + adding a key can increase quota; **Needs a key** = a key is required before use.
+- **Engine cost tags**: **No key** = free + works without a key + adding a key cannot increase quota; **Optional key** = free + works without a key + adding a key can increase quota; **Needs key · Free quota** = a key is required before use + a free quota is available; **Needs key · Paid only** = a key is required before use + no free quota (paid use only).
 - **15 optional extension engines + 1 research tool extension**: 12 keyed search engines (`webz`, `brave`, `outcrawl`, `tinyfish`, `jina`, `baidu`, `kimi`, `aliyun`, `bocha`, `linkup`, `specstream`, `tapline`), 3 model-built-in search engines (`openai`, `gemini`, `claude`), and `deepresearch`, installed only when needed.
 - **Automatic fallback and cooldown**: failures are classified (quota / auth / bot-wall / transient / invalid-response), fallback moves to the next engine and cools failing engines per process; configurable with `fallbackOn` and per-engine attempt timeout (`engineTimeoutMs`) so one hung source cannot exhaust the search budget.
 - **Evidence summary & per-turn hard-stop budget**: `web_search`, `advanced_search`, and `multi_search` attach a zero-request deterministic `Evidence:` summary line (results / unique domains / deduped clusters / date coverage & range / query coverage, plus a note that `seenIn` reflects multi-engine hits rather than independent corroboration). **Fetch & Perf** adds three per-turn hard-stop caps defaulting to `0` (unlimited): `maxSearchesPerTurn`, `maxFetchesPerTurn`, and `maxCharsPerTurn`; once hit, `tools/pre-execute` denies further online calls for that turn (local `file_search` / `cache_search` stay exempt) and counters reset on `turn/end`.

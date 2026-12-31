@@ -277,9 +277,14 @@ try {
     await page.waitForFunction(() => document.querySelector("#dshfs-anchor-quota")?.innerText.includes("42"), null, { timeout: 10000 });
     await page.waitForFunction(() => !document.querySelector("#dshfs-anchor-quota")?.innerText.includes("查询中"), null, { timeout: 10000 });
     await page.evaluate(() => { window.__E2E__.state.quotaDelayMs = 0; });
+    const quotaCardHeights = await page.locator("#dshfs-anchor-quota .dsfs-quota-card").evaluateAll((els) =>
+      els.map((el) => Math.round(el.getBoundingClientRect().height)),
+    );
+    assert.equal(new Set(quotaCardHeights).size, 1, `all quota cards must share one height: ${quotaCardHeights.join(",")}`);
+    assert.ok(quotaCardHeights[0] <= 86, `quota cards must stay compact: ${quotaCardHeights[0]}px`);
     const settingsQuotaText = await page.locator("#dshfs-anchor-quota").innerText();
     assert.match(settingsQuotaText, /SerpApi/);
-    assert.match(settingsQuotaText, /需 KEY/);
+    assert.match(settingsQuotaText, /需 KEY · 免费额度/);
     assert.match(settingsQuotaText, /控制台/);
     assert.match(settingsQuotaText, /42/);
     assert.match(settingsQuotaText, /未配置/);
@@ -290,7 +295,7 @@ try {
     assert.equal(await quotaLink.getAttribute("rel"), "noopener noreferrer");
     const linkupCard = page.locator("#dshfs-anchor-quota .dsfs-quota-card").filter({ hasText: "Linkup" });
     const linkupText = await linkupCard.innerText();
-    assert.match(linkupText, /需 KEY/);
+    assert.match(linkupText, /需 KEY · 免费额度/);
     assert.doesNotMatch(linkupText, /免 KEY/);
     assert.equal(await linkupCard.locator(".dsfs-quota-link").getAttribute("href"), "https://app.linkup.so");
 
@@ -310,6 +315,15 @@ try {
     assert.equal(lastQuotaBody.force, true);
     assert.equal(typeof lastQuotaBody.provider, "string");
     assert.equal(await keyInput.inputValue(), "");
+    // 内容不足一屏时（额度网格很短），底栏也必须贴在视口底部
+    await page.setViewportSize({ width: 1280, height: 1200 });
+    await page.waitForTimeout(100);
+    const shortFooter = await page.evaluate(() => {
+      const el = document.querySelector(".dshfs-footer");
+      const r = el.getBoundingClientRect();
+      return { bottom: Math.round(r.bottom), viewport: window.innerHeight };
+    });
+    assert.ok(Math.abs(shortFooter.bottom - shortFooter.viewport) <= 1, `short standalone content must keep the footer at viewport bottom: ${JSON.stringify(shortFooter)}`);
     await page.locator('.dshfs-tabItem[data-dsh-section="extensions"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "extensions");
     assert.ok(await page.locator("#dshfs-anchor-diagnostics").isVisible());
@@ -361,10 +375,13 @@ try {
     assert.equal(await page.locator(".dshfs-diagActions button").filter({ hasText: /^检查更新$/ }).count(), 1);
     await extCheckBtn.click();
     await row.locator(".dshfs-extUpdateBtn").waitFor({ timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector(".dshfs-extCheckStatus")?.innerText.includes("发现 1 个扩展可更新"), null, { timeout: 10000 });
     assert.match(await row.locator(".dshfs-extUpdateBtn").innerText(), /更新到 v9\.9\.9/);
     await row.locator(".dshfs-extUpdateBtn").click();
     await page.waitForFunction(() => window.__E2E__.endpoints().includes("extensions-update"), null, { timeout: 10000 });
     await page.waitForFunction(() => !document.querySelector(".dshfs-extUpdateBtn"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector(".dshfs-extCheckStatus")?.innerText.includes("已检查 1 个已安装扩展，均为最新"), null, { timeout: 10000 });
+    assert.doesNotMatch(await page.locator(".dshfs-extCheckStatus").innerText(), /已是最新版本 v/);
     await page.close();
   });
 
@@ -463,7 +480,7 @@ try {
     await page.waitForFunction(() => document.querySelector(".dsfs-act")?.innerText.includes("42"), null, { timeout: 10000 });
     const quotaText = await page.locator(".dsfs-act").innerText();
     assert.match(quotaText, /SerpApi/);
-    assert.match(quotaText, /需 KEY/);
+    assert.match(quotaText, /需 KEY · 免费额度/);
     assert.match(quotaText, /控制台/);
     assert.match(quotaText, /42/);
     assert.match(quotaText, /未配置/);

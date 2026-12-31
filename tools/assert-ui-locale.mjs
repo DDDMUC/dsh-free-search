@@ -711,11 +711,14 @@ await check("an installed external engine joins the keyed group with an EXT badg
   try {
     await act(async () => { await new Promise((res) => setTimeout(res, 150)); });
     const groups = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-costGroup");
-    const keyed = groups.find((group) => /Needs a key|需 KEY/.test(nodeText(group)));
-    assert.ok(keyed, "the keyed group is present");
-    assert.match(nodeText(keyed), /Webz\.io News/, "the extension pill is inside the keyed group");
-    assert.match(nodeText(keyed), /EXT/, "the extension pill keeps its EXT badge");
-    assert.match(nodeText(keyed), /1\s*\/\s*16/, "the keyed count includes the installed extension");
+    const keyedFree = groups.find((group) => /Needs key · Free quota|需 KEY · 免费额度/.test(nodeText(group)));
+    assert.ok(keyedFree, "the keyed free-quota group is present");
+    assert.match(nodeText(keyedFree), /Webz\.io News/, "the extension pill is inside the keyed free-quota group");
+    assert.match(nodeText(keyedFree), /EXT/, "the extension pill keeps its EXT badge");
+    assert.match(nodeText(keyedFree), /1\s*\/\s*11/, "the keyed free-quota count includes the installed extension");
+    const keyedPaid = groups.find((group) => /Needs key · Paid only|需 KEY · 仅付费/.test(nodeText(group)));
+    assert.ok(keyedPaid, "the keyed paid-only group is present");
+    assert.match(nodeText(keyedPaid), /0\s*\/\s*5/, "the built-in paid-only engines are listed separately");
   } finally { await r.close(); }
 });
 // The fallback trigger conditions belong to the fallback chain: they decide when

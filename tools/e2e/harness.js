@@ -212,13 +212,13 @@
       const quotaValue = state.quota ?? {
         checkedAt: "2026-12-31T00:00:00Z",
         engines: [
-          { id: "serpapi", label: "SerpApi", status: "ok", field: "serpapiApiKey", cost: "key", link: "https://serpapi.com", remaining: 42, limit: 250, used: 208, unit: "searches", resetAt: "2027-01-04", plan: "Developer", detail: "extra credits: 2", updatedAt: "2026-12-31T00:00:00Z" },
-          { id: "searchapi", label: "SearchApi", status: "unconfigured", field: "searchapiApiKey", cost: "key", link: "https://www.searchapi.io" },
-          { id: "serpbase", label: "SerpBase", status: "unconfigured", field: "serpbaseApiKey", cost: "key", link: "https://serpbase.dev" },
+          { id: "serpapi", label: "SerpApi", status: "ok", field: "serpapiApiKey", cost: "keyFree", link: "https://serpapi.com", remaining: 42, limit: 250, used: 208, unit: "searches", resetAt: "2027-01-04", plan: "Developer", detail: "extra credits: 2", updatedAt: "2026-12-31T00:00:00Z" },
+          { id: "searchapi", label: "SearchApi", status: "unconfigured", field: "searchapiApiKey", cost: "keyFree", link: "https://www.searchapi.io" },
+          { id: "serpbase", label: "SerpBase", status: "unconfigured", field: "serpbaseApiKey", cost: "keyFree", link: "https://serpbase.dev" },
           { id: "tavily", label: "Tavily", status: "unconfigured", field: "tavilyApiKey", cost: "optional", link: "https://app.tavily.com/home" },
           { id: "firecrawl", label: "Firecrawl", status: "unconfigured", field: "firecrawlApiKey", cost: "optional", link: "https://www.firecrawl.dev" },
           { id: "you", label: "You.com", status: "unconfigured", field: "youcomApiKey", cost: "optional", link: "https://you.com/platform/api-keys" },
-          { id: "linkup", label: "Linkup", status: "unconfigured", field: "LINKUP_API_KEY", cost: "key", link: "https://app.linkup.so" },
+          { id: "linkup", label: "Linkup", status: "unconfigured", field: "LINKUP_API_KEY", cost: "keyFree", link: "https://app.linkup.so" },
         ],
       };
       const provider = typeof body?.provider === "string" ? body.provider : "";

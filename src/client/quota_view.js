@@ -23,7 +23,7 @@ const quotaCostLabel = (entry, locale) => {
 };
 const safeLink = (value) => (typeof value === "string" && /^https?:\/\//i.test(value) ? value : "");
 
-function QuotaCard({ entry, t, locale, onSaved }) {
+function QuotaCard({ entry, t, locale, onSaved, compact }) {
   const [draft, setDraft] = react.useState("");
   const [saving, setSaving] = react.useState(false);
   const [saveError, setSaveError] = react.useState("");
@@ -67,8 +67,17 @@ function QuotaCard({ entry, t, locale, onSaved }) {
   if (ok && entry.resetAt) meta.push(`${t.quotaReset} ${String(entry.resetAt).slice(0, 10)}`);
   if (ok && entry.plan) meta.push(String(entry.plan));
   if (ok && entry.detail) meta.push(String(entry.detail));
+  const compactError = [
+    entry?.status === "error" ? String(entry?.error ?? t.quotaError) : "",
+    saveError,
+  ].filter(Boolean).join(" · ");
+  const compactValueTitle = [
+    ok ? `${fmtValue(entry.remaining, entry.unit)}${limitText}` : "",
+    ...meta,
+  ].filter(Boolean).join(" · ");
   return el("div", {
-    className: "dsfs-quota-card dsfs-quota-" + String(entry?.status ?? "error"),
+    className: "dsfs-quota-card dsfs-quota-" + String(entry?.status ?? "error") + (compact && compactError ? " dsfs-quota-hasError" : ""),
+    title: compact && compactError ? compactError : undefined,
     children: [
       el("div", {
         className: "dsfs-quota-cardHead",
@@ -84,6 +93,13 @@ function QuotaCard({ entry, t, locale, onSaved }) {
                       el("span", { className: "dsfs-quota-tagDot", style: { background: costGroup?.color ?? "#8e8e93" } }, "dot"),
                       el("span", { children: costText }, "text"),
                     ],
+                  })
+                : null,
+              compact && ok
+                ? el("strong", {
+                    className: "dsfs-quota-inlineValue",
+                    title: compactValueTitle,
+                    children: fmtValue(entry.remaining, entry.unit),
                   })
                 : null,
             ],
@@ -113,7 +129,7 @@ function QuotaCard({ entry, t, locale, onSaved }) {
           }),
         ],
       }),
-      loadingCard
+      loadingCard && !compact
         ? el("div", {
             className: "dsfs-quota-skeletonWrap",
             children: [
@@ -122,7 +138,7 @@ function QuotaCard({ entry, t, locale, onSaved }) {
             ],
           })
         : null,
-      ok
+      ok && !compact
         ? el("div", {
             className: "dsfs-quota-main",
             children: [
@@ -131,7 +147,7 @@ function QuotaCard({ entry, t, locale, onSaved }) {
             ],
           })
         : null,
-      ratio !== null
+      ratio !== null && !compact
         ? el("div", {
             className: "dsfs-quota-bar",
             children: el("span", {
@@ -140,10 +156,10 @@ function QuotaCard({ entry, t, locale, onSaved }) {
             }),
           })
         : null,
-      meta.length > 0
+      meta.length > 0 && !compact
         ? el("div", { className: "dsfs-quota-meta", children: meta.join(" · ") })
         : null,
-      !ok && entry?.status === "error"
+      !ok && entry?.status === "error" && !compact
         ? el("p", { className: "dsfs-quota-error", children: String(entry?.error ?? t.quotaError) })
         : null,
       field
@@ -180,7 +196,7 @@ function QuotaCard({ entry, t, locale, onSaved }) {
             ],
           })
         : null,
-      saveError ? el("p", { className: "dsfs-quota-error", children: saveError }) : null,
+      saveError && !compact ? el("p", { className: "dsfs-quota-error", children: saveError }) : null,
     ],
   }, entry?.id);
 }
@@ -195,7 +211,7 @@ const quotaPlaceholders = () =>
     link: provider.link,
   }));
 
-function QuotaView({ t, className, locale }) {
+function QuotaView({ t, className, locale, compact }) {
   const [engines, setEngines] = react.useState(quotaPlaceholders);
   const [checkedAt, setCheckedAt] = react.useState("");
   const [loading, setLoading] = react.useState(true);
@@ -276,7 +292,7 @@ function QuotaView({ t, className, locale }) {
       error ? el("p", { className: "dsfs-quota-error", children: error }) : null,
       el("div", {
         className: "dsfs-quota-grid",
-        children: engines.map((entry) => el(QuotaCard, { entry, t, locale, onSaved: () => load(true) }, entry?.id)),
+        children: engines.map((entry) => el(QuotaCard, { entry, t, locale, compact, onSaved: () => load(true) }, entry?.id)),
       }),
       updatedText ? el("p", { className: "dsfs-quota-updated", children: t.quotaUpdated.replace("{t}", updatedText) }) : null,
     ],

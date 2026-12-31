@@ -288,7 +288,9 @@ await check("updatePlugin reads the new package manifest and installs in the sam
   assert.match(block, /installedVersion: after/);
   assert.match(block, /isPackageInstalled\(mode\.profileDir, packageName\)/);
   assert.match(block, /startInstall\(\{ profileDir: mode\.profileDir, packageName: entry\.packageName, dshHome: dshHomeDir\(\) \}\)/);
-  assert.match(block, /extensions: migratedExtensions/);
+  assert.match(block, /extensions:\s*\{\s*\.\.\.migratedExtensions/);
+  assert.match(block, /updated: extensionUpdates\.updated/);
+  assert.match(block, /updateFailed: extensionUpdates\.failed/);
   assert.equal(/extensions\.rescan\s*\(/.test(block), false, "the old process must not call the extension rescan before restart");
   assert.match(index, /import \{(?=[^}]*\bautoInstallMigrations\b)(?=[^}]*\bisPackageInstalled\b)(?=[^}]*\breadMigrationManifest\b)[^}]*\} from ["']\.\/engine_migrations\.js["']/);
   assert.match(index, /hasCredential: async \(envName, legacyField\) => Boolean\(await resolveApiKey\(envName, legacyField, true\)\)/);

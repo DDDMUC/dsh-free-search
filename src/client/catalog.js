@@ -153,6 +153,16 @@ const isModelSearchEngine = (id) =>
   MODEL_SEARCH_ENGINES.includes(id) || (isExternalEngine(id) && catalogEngine(id)?.explicitOnly === true);
 const SUMMARY_SEARCH_ENGINES = ["metaso"];
 
+// 需要 Key 的引擎再按是否有免费额度细分。两表互斥，覆盖所有非模型内置的需 Key 引擎。
+const KEY_FREE_QUOTA_ENGINE_IDS = [
+  "serpbase", "serply", "serper", "google", "yuanbao", "searchapi", "serpapi", "doubao", "zhihu_global", "zhihu_site",
+  "webz", "brave", "outcrawl", "tinyfish", "jina", "baidu", "aliyun", "bocha", "linkup", "tapline",
+];
+const KEY_PAID_ONLY_ENGINE_IDS = [
+  "zhipu", "perplexity", "yandex", "deepseek-official", "deepseek-tools",
+  "kimi", "specstream",
+];
+
 const ENGINE_COST_GROUPS = [
   {
     id: "free",
@@ -180,17 +190,21 @@ const ENGINE_COST_GROUPS = [
     },
   },
   {
-    id: "key",
+    id: "keyFree",
     color: "#ff9500",
-    label: { zh: "需 KEY", en: "Needs a key" },
-    // 纯搜索接口：请求里只有 query，返回结果列表，按次计费。
-    match: (id) => {
-      if (isExternalEngine(id)) return !isModelSearchEngine(id) && (catalogEngine(id)?.requiresKey?.length ?? 0) > 0;
-      if (isModelSearchEngine(id) || SUMMARY_SEARCH_ENGINES.includes(id) || SERP_ENGINE_IDS.includes(id)) return false;
-      const engine = catalogEngine(id);
-      const freeByBadge = !engine || !engine.badge || engine.badge === "FREE" || engine.badge === "CLI";
-      return !freeByBadge && !OPTIONAL_KEY_ENGINE_IDS.includes(id);
-    },
+    label: { zh: "需 KEY · 免费额度", en: "Needs key · Free quota", ru: "Нужен ключ · Бесплатный лимит" },
+    // 纯搜索接口，必须先填 Key；但账户自带免费额度或注册/每月赠送额度。
+    match: (id) => KEY_FREE_QUOTA_ENGINE_IDS.includes(id),
+  },
+  {
+    id: "keyPaid",
+    color: "#d70015",
+    label: { zh: "需 KEY · 仅付费", en: "Needs key · Paid only", ru: "Нужен ключ · Только платно" },
+    // 纯搜索接口，必须先填 Key；没有可用免费额度，只能付费使用。
+    // 未知的外部需 Key 扩展保守归入「仅付费」，避免被误报为有免费额度。
+    match: (id) =>
+      KEY_PAID_ONLY_ENGINE_IDS.includes(id) ||
+      (isExternalEngine(id) && !isModelSearchEngine(id) && (catalogEngine(id)?.requiresKey?.length ?? 0) > 0 && !KEY_FREE_QUOTA_ENGINE_IDS.includes(id)),
   },
   {
     id: "model",
@@ -337,4 +351,4 @@ const parseBlockedDomains = (text) => {
 };
 
 
-export { recentPositionEdits, ENGINES, engineLabel, engineShortName, STRUCTURAL_BADGES, serverEngineCaps, setServerEngineCaps, capabilityBadge, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, engineCostGroup, engineCostLabel, isPlausibleEngineId, filterEnabledEngines, ENGINE_IDS, engineEnableLabel, engineLinkTitle, POOL_POLICIES, normalizePoolPolicy, EXPLICIT_ONLY_ENGINES, isExplicitOnlyEngine, SERP_ENGINE_IDS, DEFAULT_FALLBACK_ORDER, OPTIONAL_KEY_ENGINE_IDS, MODEL_SEARCH_ENGINES, isModelSearchEngine, SUMMARY_SEARCH_ENGINES, ENGINE_COST_GROUPS, FALLBACK_CATALOG, fallbackCatalog, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, FALLBACK_CHAIN_IDS, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains };
+export { recentPositionEdits, ENGINES, engineLabel, engineShortName, STRUCTURAL_BADGES, serverEngineCaps, setServerEngineCaps, capabilityBadge, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, engineCostGroup, engineCostLabel, KEY_FREE_QUOTA_ENGINE_IDS, KEY_PAID_ONLY_ENGINE_IDS, isPlausibleEngineId, filterEnabledEngines, ENGINE_IDS, engineEnableLabel, engineLinkTitle, POOL_POLICIES, normalizePoolPolicy, EXPLICIT_ONLY_ENGINES, isExplicitOnlyEngine, SERP_ENGINE_IDS, DEFAULT_FALLBACK_ORDER, OPTIONAL_KEY_ENGINE_IDS, MODEL_SEARCH_ENGINES, isModelSearchEngine, SUMMARY_SEARCH_ENGINES, ENGINE_COST_GROUPS, FALLBACK_CATALOG, fallbackCatalog, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, FALLBACK_CHAIN_IDS, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains };

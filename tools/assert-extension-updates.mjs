@@ -1,7 +1,7 @@
 // Extension update checks: npm latest comparison, update job, bridge route and UI wiring.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { checkExtensionUpdates, collectExtensionUpdateTargets, compareExtensionVersions } from "../lib/extension_updates.js";
+import { autoUpdateExtensionPackages, checkExtensionUpdates, collectExtensionUpdateTargets, compareExtensionVersions } from "../lib/extension_updates.js";
 import { fetchPackageLatestVersion, npmPackageLatestUrl } from "../lib/npm_version.js";
 import { startUpdate } from "../lib/external_install.js";
 
@@ -80,6 +80,49 @@ await check("registry failures yield null instead of throwing and scoped names a
   assert.equal(thrown, null);
 });
 
+await check("autoUpdateExtensionPackages updates every installed extension with a newer release", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    if (url.includes("engine-webz")) return { ok: true, json: async () => ({ version: "0.2.0" }) };
+    if (url.includes("engine-brave")) return { ok: true, json: async () => ({ version: "0.1.0" }) };
+    if (url.includes("research-deepresearch")) return { ok: true, json: async () => ({ version: "0.2.0" }) };
+    return { ok: false, json: async () => ({}) };
+  };
+  const result = await autoUpdateExtensionPackages({
+    installed: [
+      { packageName: "dsh-free-search-engine-webz", version: "0.1.0" },
+      { packageName: "dsh-free-search-engine-brave", version: "0.1.0" },
+    ],
+    researchInstalled: [{ packageName: "dsh-free-search-research-deepresearch", version: "0.1.0" }],
+    fetchImpl,
+    update: async (packageName) => { calls.push(packageName); return { ok: true }; },
+    readVersion: (packageName) => (packageName.includes("webz") ? "0.2.0" : "0.2.0"),
+  });
+  assert.deepEqual(calls.sort(), ["dsh-free-search-engine-webz", "dsh-free-search-research-deepresearch"]);
+  assert.deepEqual(result.updated.sort(), ["dsh-free-search-engine-webz", "dsh-free-search-research-deepresearch"]);
+  assert.deepEqual(result.failed, []);
+});
+
+await check("autoUpdateExtensionPackages reports failures and no-op updates instead of claiming success", async () => {
+  const fetchImpl = async () => ({ ok: true, json: async () => ({ version: "0.3.0" }) });
+  const failedUpdate = await autoUpdateExtensionPackages({
+    installed: [{ packageName: "dsh-free-search-engine-webz", version: "0.1.0" }],
+    fetchImpl,
+    update: async () => ({ ok: false, code: "install-failed", message: "boom" }),
+    readVersion: () => "0.1.0",
+  });
+  assert.deepEqual(failedUpdate.updated, []);
+  assert.equal(failedUpdate.failed[0].code, "install-failed");
+  const noop = await autoUpdateExtensionPackages({
+    installed: [{ packageName: "dsh-free-search-engine-webz", version: "0.1.0" }],
+    fetchImpl,
+    update: async () => ({ ok: true }),
+    readVersion: () => "0.1.0",
+  });
+  assert.deepEqual(noop.updated, []);
+  assert.equal(noop.failed[0].code, "update-noop");
+});
+
 await check("startUpdate validates package names and targets @latest", async () => {
   const bad = await startUpdate({ profileDir: "/tmp/none", packageName: "-g" });
   assert.equal(bad.ok, false);
@@ -99,6 +142,10 @@ await check("server and client wire extension update checking and one-click upda
   const styles = fs.readFileSync(new URL("../src/client/styles.js", import.meta.url), "utf8");
   assert.match(bridge, /checkExtensionUpdates\(\{ installed, researchInstalled \}\)/);
   assert.match(bridge, /extensions:\s*extensionUpdates/);
+  assert.match(bridge, /autoUpdateExtensionPackages\(\{/);
+  assert.match(bridge, /update: \(packageName\) => startUpdate\(/);
+  assert.match(bridge, /updated: extensionUpdates\.updated/);
+  assert.match(bridge, /updateFailed: extensionUpdates\.failed/);
   assert.match(bridge, /async extensionsUpdate\(request\)/);
   assert.match(bridge, /await startUpdate\(\{ profileDir, packageName, dshHome: dshHomeDir\(\) \}\)/);
   assert.match(bridge, /code: "update-noop"/);
@@ -112,15 +159,28 @@ await check("server and client wire extension update checking and one-click upda
   assert.match(settings, /dshfs-extUpdateBtn/);
   assert.match(settings, /dshfs-extCheckBtn/);
   assert.match(settings, /className: "dshfs-extHead"/);
+  assert.match(settings, /dshfs-extCheckStatus/);
+  assert.match(settings, /role: "status"/);
+  assert.match(settings, /t\.extUpdatesFound/);
+  assert.match(settings, /t\.extAllLatest/);
+  assert.match(settings, /t\.extCheckNone/);
+  assert.match(settings, /extensionCheck/);
   assert.match(settings, /onClick: runCheckUpdate/);
   assert.match(settings, /updateExtension\(entry\.packageName\)/);
   assert.match(settings, /t\.extUpdateTo/);
   assert.match(settings, /t\.extUpdating/);
   assert.match(settings, /t\.extUpdateFailed/);
+  assert.match(settings, /t\.upgradeExtensionsUpdated/);
+  assert.match(settings, /t\.upgradeExtensionsUpdateFailed/);
   assert.match(styles, /\.dshfs-extUpdateBtn/);
   assert.equal((i18n.match(/extUpdateTo:/g) ?? []).length, 3, "three locales need extension update copy");
   assert.equal((i18n.match(/extUpdating:/g) ?? []).length, 3);
   assert.equal((i18n.match(/extUpdateFailed:/g) ?? []).length, 3);
+  assert.equal((i18n.match(/extUpdatesFound:/g) ?? []).length, 3);
+  assert.equal((i18n.match(/extAllLatest:/g) ?? []).length, 3);
+  assert.equal((i18n.match(/extCheckNone:/g) ?? []).length, 3);
+  assert.equal((i18n.match(/upgradeExtensionsUpdated:/g) ?? []).length, 3);
+  assert.equal((i18n.match(/upgradeExtensionsUpdateFailed:/g) ?? []).length, 3);
 });
 
 console.log(`OK: ${checks} extension update checks passed`);
