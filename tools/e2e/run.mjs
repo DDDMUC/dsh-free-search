@@ -88,7 +88,7 @@ try {
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
     await page.waitForSelector(".dshfs-card", { timeout: 15000 });
     const text = await page.locator(".dshfs-card").innerText();
-    assert.match(text, /首选引擎/);
+    assert.match(text, /默认搜索模式/);
     assert.match(text, /已启用引擎/);
     assert.match(text, /Key 自动切换/);
     assert.match(text, /结果缓存/);
@@ -121,7 +121,7 @@ try {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "embedded", locale: "zh" }));
     await page.waitForSelector(".dshfs-card", { timeout: 15000 });
-    await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("首选引擎"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("默认搜索模式"), null, { timeout: 10000 });
     await page.waitForTimeout(200);
     for (const scrollTop of [400, 1200, 999999]) {
       const result = await page.evaluate((top) => {
@@ -212,6 +212,9 @@ try {
     const remove = page.locator("button").filter({ hasText: /^卸载$/ }).first();
     await remove.waitFor({ state: "visible", timeout: 10000 });
     await remove.click();
+    const confirmRemove = page.locator(".dshfs-confirmCard .dshfs-confirmDanger").first();
+    await confirmRemove.waitFor({ state: "visible", timeout: 10000 });
+    await confirmRemove.click();
     await page.waitForFunction(() => window.__E2E_STATE__.requests.some((r) => r.endpoint === "extensions-remove"), null, { timeout: 10000 });
     await page.waitForFunction(() => window.__E2E_STATE__.extensions.installed.length === 0, null, { timeout: 10000 });
     const endpoints = await page.evaluate(() => window.__E2E__.endpoints());
@@ -224,7 +227,7 @@ try {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
     await page.waitForSelector(".dshfs-card", { timeout: 15000 });
-    await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("首选引擎"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector(".dshfs-card")?.innerText.includes("默认搜索模式"), null, { timeout: 10000 });
     await page.locator('.dshfs-tabItem[data-dsh-section="extensions"]').click();
     const exportButton = page.getByRole("button", { name: "导出诊断" });
     const [download] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
