@@ -9,10 +9,12 @@
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
     "./mcp": "./lib/mcp_server.js",
+    "./host-contract": "./lib/host_contract.js",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/",
+    "packages/core/src/",
     "cordis.patch.yml",
     "bin/",
     "LICENSE"

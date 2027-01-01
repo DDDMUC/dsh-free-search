@@ -217,7 +217,7 @@ const ENGINE_COST_GROUPS = [
   {
     id: "summary",
     color: "#af52de",
-    label: { zh: "生成摘要", en: "Generates a summary" },
+    label: { zh: "生成摘要 · 需 KEY", en: "Generates a summary · Needs key", ru: "Генерирует сводку · Нужен ключ" },
     // 请求里要求服务端额外产出摘要（includeSummary 之类），钱随摘要长度走。
     match: (id) => SUMMARY_SEARCH_ENGINES.includes(id),
   },

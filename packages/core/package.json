@@ -1,0 +1,23 @@
+{
+  "name": "dsh-free-search-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Host-agnostic search core and host adapter contracts extracted from dsh-free-search (Phase 1).",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./host-contract": "./src/host_contract.js",
+    "./search-plan": "./src/search_plan.js",
+    "./toolbox-meta": "./src/toolbox_meta.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "SEE LICENSE IN LICENSE"
+}

@@ -11,7 +11,7 @@ npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 
 `test:changed` 根据改动文件与断言脚本的依赖关系选择脚本（直接引用路径、`join/resolve`、basename 读取、import 传递闭包、`readdirSync` 目录扫描）；import 传递闭包在生成的入口 bundle（`lib/index.js` / `lib/client.js`）处停止，避免「import 整包」把无关 lib 改动放大；自包含断言可在文件顶部加 `// changed-deps: self-only` 只依赖自身。改动 `src/**` 或客户端共享模块时先自动 `npm run build`，并把 `lib/client.js` / `lib/index.js` 作为受影响产物。想看会跑哪些脚本而不执行：`node tools/run-assertions.mjs --changed --list`。
 
-当前全量：**209 个脚本，2757 项检查**（master）。
+当前全量：**211 个脚本，2769 项检查**（master）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发 `min(8, CPU 数 - 1)`（至少 1），可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
@@ -40,6 +40,8 @@ node tools/assert-parallel-ask.mjs
 - **抓取与安全**：`assert-fetch-*.mjs`、`assert-fetch-ssrf*.mjs`、`assert-fetch-proxy*.mjs`、`assert-fetch-pdf.mjs`、`assert-fetch-chain.mjs`、`assert-fetch-cache.mjs`（7 条：`web_fetch` 成功抓取写入共享正文缓存并记录请求/最终 URL、失败与过短页面不写、缓存写失败不影响抓取、短 TTL 读缓存复用普通页面并跳过查询串/凭据 URL、TTL 0 关闭与上限 5 分钟、DSH 与 MCP 接线）、`assert-parallel-ask.mjs`（9 条）、`assert-parallel-fetch.mjs`（11 条）、`assert-github-prefix.mjs`（5 条：GitHub 前缀白名单/重写/还原、配置与设置页接线）、`assert-moli-browser.mjs`（19 条：T1 短正文回退不受 Parallel 开关拦截、Moli 启动参数/守卫代理防绕过/profile 与 TMP 清理/超时与取消、backend 接线）、`assert-engine-attempt-timeout.mjs`（10 条：单引擎超时上限自动/显式值、假死无视 signal 时按预算内超时回退下一引擎并短冷却、冷却恢复、总预算耗尽与调用方取消不误记冷却、`fallbackOn` 拦截、设置接线）。
 - **学术**：`assert-scholar-*.mjs`、`assert-dblp-challenge.mjs`、`assert-domain-*.mjs`、`assert-vertical.mjs`。
 - **设置页与提示词**：`assert-prompt-*.mjs`、`assert-tool-language.mjs`、`assert-tool-detail-preview.mjs`、`assert-ui-locale.mjs`、`assert-mobile-layout.mjs`、`assert-multikey-layout.mjs` 等。
+- **宿主契约与架构（P0）**：`assert-host-contract.mjs`（6 条：纯 JS 无宿主导入、HostAdapter 必填能力校验、凭据请求归一化、通用/遗留扩展声明解析、DSH/Pi Roam/MCP 能力矩阵完整、`./host-contract` 导出）。
+- **核心包（P1）**：`assert-core-package.mjs`（6 条：`packages/core` 导出与兼容 re-export、core 源文件无 DSH/Node 导入、搜索模式优先级、单/多引擎链与时间过滤/禁用/degoog 规划、冷却过滤与 preferred 失败归因、DSH adapter 已委托 core）。
 - **打包与发布**：`assert-package-files.mjs` 检查 `files` 白名单不会漏掉被 import 的模块；`assert-upgrade-version.mjs`、`assert-upgrade-version.mjs`、`tools/release.mjs` 覆盖版本升级。
 
 ## 浏览器 E2E
