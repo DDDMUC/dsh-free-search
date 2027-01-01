@@ -362,6 +362,31 @@ await check("prompt section supports zh/en/ru and preserves custom extension met
   assert.match(custom, /执行约束：/);
 });
 
+await check("legacy methods.md from the bundled extension is ignored while custom extension methods still load", () => {
+  const pkgDir = path.join(tmpRoot, "ext-dr-legacy");
+  fs.mkdirSync(pkgDir, { recursive: true });
+  fs.writeFileSync(path.join(pkgDir, "methods.md"), "# Legacy Method\n1. Old English method.\n");
+  const builtin = {
+    id: "deepresearch",
+    packageName: "dsh-free-search-research-deepresearch",
+    packageDir: pkgDir,
+  };
+  assert.equal(loadMethodsText([builtin]), DEFAULT_METHODS);
+  const zh = buildDeepResearchPromptSection({ lang: "zh", methodsText: loadMethodsText([builtin]), subagents: 4 });
+  assert.match(zh, /先拟定唯一全面方案/);
+  assert.doesNotMatch(zh, /Legacy Method/);
+  const page = resolveDeepResearchPromptPage({
+    config: { promptLanguage: "zh" },
+    methodsText: loadMethodsText([builtin]),
+    subagents: 4,
+  });
+  assert.match(page.text, /先拟定唯一全面方案/);
+  assert.doesNotMatch(page.text, /Legacy Method/);
+
+  const custom = { id: "custom", packageName: "ext-custom", packageDir: pkgDir };
+  assert.equal(loadMethodsText([custom]), "# Legacy Method\n1. Old English method.");
+});
+
 await check("resolveDeepResearchPromptPage and apply follow the paged prompt contract", () => {
   const zhPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 0 } });
   const zhTwPage = resolveDeepResearchPromptPage({ config: { deepResearchPromptPages: [], deepResearchPromptIndex: 1 } });

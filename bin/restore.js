@@ -19,6 +19,10 @@ if (args.length === 0 || args.some((arg) => HELP_FLAGS.has(arg))) {
 }
 
 const command = args[0];
+if (command === "init") {
+  const { runInitCommand } = await import("../lib/mcp_installer.js");
+  process.exit(runInitCommand(args.slice(1)));
+}
 if (command !== "restore") {
   console.error(`unknown command "${command}"`);
   printUsage();
@@ -69,7 +73,11 @@ process.exit(results.every((result) => result.ok) ? 0 : 1);
 function printUsage() {
   console.log(`Usage:
   dsh-free-search restore [--profile <name>] [--home <dir>] [--dry-run]
+  dsh-free-search init [--client <id,...>] [--all] [--force] [--dry-run]
+                       [--lang <lang>] [--engine <id>] [--extensions <pkg,...>]
+                       [--list]
 
+restore:
 Removes the "searchProvider: ddg" / "fetchProvider: fs-quality-fetch" values
 this plugin wrote into a profile's cordis.patch.yml. Values you set yourself are
 left untouched, and a patch line surviving only because of them is dropped.
@@ -78,5 +86,19 @@ left untouched, and a patch line surviving only because of them is dropped.
   --home <dir>       DSH home (defaults to $DSH_HOME or ~/.dsh)
   --dry-run          report what would change without writing
 
-Nothing is written unless the word "restore" is the first argument.`);
+init:
+Writes the dsh-free-search MCP server into the config files of detected MCP
+clients (Claude Desktop, Claude Code, Cursor, Codex, OpenCode, Pi Roam).
+Existing entries and other settings are preserved; writes are backed up.
+
+  --client <ids>     only configure these clients (comma-separated)
+  --all              also configure clients that were not detected
+  --force            overwrite an existing dsh-free-search entry
+  --dry-run          report what would change without writing
+  --lang <lang>      MCP_LANG value (default zh)
+  --engine <id>      MCP_SEARCH_ENGINE value (default auto)
+  --extensions <pkg> extra npx -p extension packages (comma-separated)
+  --list             show detected clients and config paths without writing
+
+Nothing is written unless the word "restore" or "init" is the first argument.`);
 }

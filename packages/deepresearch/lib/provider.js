@@ -11,11 +11,8 @@
 //     host.fetchPage? optional deterministic page text fetcher for quote audit
 //     host.onProgress? optional progress listener
 //   returns { report, sources: [{ url, title? }], sessionId, timedOut?, runDir?, audit?, metrics? }
-import fs from "node:fs";
 import { runPipeline } from "./orchestrator.js";
 import { buildLegacyPrompt } from "./prompts.js";
-
-const METHODS = fs.readFileSync(new URL("../methods.md", import.meta.url), "utf8").trim();
 
 /** Links from the report, in order, deduplicated by URL. */
 function extractSources(report) {
@@ -46,7 +43,7 @@ export const freeResearchProvider = {
       if (!String(out?.report ?? "").trim()) throw new Error("the research session ended without a report");
       return out;
     }
-    const prompt = buildLegacyPrompt(topic, rounds, host.subagents, METHODS);
+    const prompt = buildLegacyPrompt(topic, rounds, host.subagents);
     const result = await host.run({ prompt, title: topic, waitChildren: true, signal });
     const report = String(result?.text ?? result ?? "").trim();
     if (report === "") throw new Error("the research session ended without a report");

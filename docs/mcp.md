@@ -6,7 +6,38 @@
 npx -y -p dsh-free-search dsh-free-search-mcp
 ```
 
-Claude Desktop 配置示例：
+## 一键写入 MCP 配置
+
+`dsh-free-search init` 会自动检测本机已安装的 MCP 客户端，把 `dsh-free-search` 服务合并进对应配置：
+
+```sh
+npx -y -p dsh-free-search dsh-free-search init
+```
+
+支持的客户端和配置位置：
+
+| 客户端 | 配置文件 |
+|---|---|
+| Claude Desktop | Windows `%APPDATA%\Claude\claude_desktop_config.json`；macOS `~/Library/Application Support/Claude/claude_desktop_config.json`；Linux `~/.config/Claude/claude_desktop_config.json` |
+| Claude Code | `~/.claude.json`（设置 `CLAUDE_CONFIG_DIR` 时写入该目录下的 `.claude.json`） |
+| Cursor | `~/.cursor/mcp.json` |
+| Codex | `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`），写入 `[mcp_servers.dsh-free-search]` |
+| OpenCode | `$XDG_CONFIG_HOME/opencode/opencode.json`（默认 `~/.config/opencode/opencode.json`；已存在 `.jsonc` 且无 `.json` 时写入 `.jsonc`），在 `mcp` 下写入 local 条目 |
+| Pi Roam（agents） | `~/.config/pi/mcp.json` |
+
+行为与选项：
+
+- 默认只写入已检测到的客户端；`--all` 写入全部客户端，`--client cursor,codex` 只写指定客户端；
+- 保留文件中其它 MCP 服务器和设置；JSONC 文件会按 JSON 重写（注释不保留，备份中仍有原文）；
+- 已存在且内容不同的 `dsh-free-search` 条目默认保留，只有 `--force` 才覆盖；
+- 每次实际写入前备份为 `<配置文件>.bak-before-free-search-init`；
+- Windows 下自动写成 `cmd /c npx ...`，避免部分客户端无法直接启动 `npx`；
+- DSH 原生插件不使用 MCP 配置，`init` 只提示检测结果，不会修改 DSH profile；
+- `--dry-run` 只预览不写入，`--list` 列出检测结果和各客户端配置路径；
+- `--lang <lang>` 写入 `MCP_LANG`（默认 `zh`），`--engine <id>` 写入 `MCP_SEARCH_ENGINE`（默认 `auto`）；
+- `--extensions <pkg,...>` 把扩展包加进 `npx -p ...` 参数。
+
+手动配置时，Claude Desktop 配置示例：
 
 ```json
 {

@@ -11,7 +11,7 @@ npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 
 `test:changed` 根据改动文件与断言脚本的依赖关系选择脚本（直接引用路径、`join/resolve`、basename 读取、import 传递闭包、`readdirSync` 目录扫描）；import 传递闭包在生成的入口 bundle（`lib/index.js` / `lib/client.js`）处停止，避免「import 整包」把无关 lib 改动放大；自包含断言可在文件顶部加 `// changed-deps: self-only` 只依赖自身。改动 `src/**` 或客户端共享模块时先自动 `npm run build`，并把 `lib/client.js` / `lib/index.js` 作为受影响产物。想看会跑哪些脚本而不执行：`node tools/run-assertions.mjs --changed --list`。
 
-当前全量：**211 个脚本，2769 项检查**（master）。
+当前全量：**213 个脚本，2791 项检查**（master）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发 `min(8, CPU 数 - 1)`（至少 1），可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
@@ -42,6 +42,8 @@ node tools/assert-parallel-ask.mjs
 - **设置页与提示词**：`assert-prompt-*.mjs`、`assert-tool-language.mjs`、`assert-tool-detail-preview.mjs`、`assert-ui-locale.mjs`、`assert-mobile-layout.mjs`、`assert-multikey-layout.mjs` 等。
 - **宿主契约与架构（P0）**：`assert-host-contract.mjs`（6 条：纯 JS 无宿主导入、HostAdapter 必填能力校验、凭据请求归一化、通用/遗留扩展声明解析、DSH/Pi Roam/MCP 能力矩阵完整、`./host-contract` 导出）。
 - **核心包（P1）**：`assert-core-package.mjs`（6 条：`packages/core` 导出与兼容 re-export、core 源文件无 DSH/Node 导入、搜索模式优先级、单/多引擎链与时间过滤/禁用/degoog 规划、冷却过滤与 preferred 失败归因、DSH adapter 已委托 core）。
+- **跨宿主安装器**：`assert-mcp-installer.mjs`（15 条：Windows/macOS/Linux 客户端配置路径、POSIX `npx` 与 Windows `cmd /c npx` 条目及扩展参数顺序、客户端检测、JSON 合并/备份/幂等/冲突保留/`--force`、非法 JSON 不覆盖、OpenCode JSONC 与 local `mcp` 条目、Pi Roam agents `mcp.json`、Codex TOML 追加/替换/幂等、容器类型校验、`--all`/`--dry-run`、客户端 id 与参数校验、CLI `--list`/写入/错误退出、DSH 原生插件提示、bin 独立性与接线）。
+- **来源分层与引用审计**：`assert-source-tier.mjs`（5 条：core `source_tier` 分类器与 `lib/` 兼容导出、来源注解不改原对象、合并排序对官方/学术来源做有界加权且不丢结果、确定性引用编号与缓存头、深研报告审计未通过时保存报告的警示横幅）。
 - **打包与发布**：`assert-package-files.mjs` 检查 `files` 白名单不会漏掉被 import 的模块；`assert-upgrade-version.mjs`、`assert-upgrade-version.mjs`、`tools/release.mjs` 覆盖版本升级。
 
 ## 浏览器 E2E

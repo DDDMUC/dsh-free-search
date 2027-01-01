@@ -120,6 +120,7 @@ await check("deep-research preset registers V2 tools alongside prompt and cleans
   assert.deepEqual(auditOut.audit.unknownUrls, ["https://fake.example.org/x"]);
   assert.deepEqual(auditOut.audit.unknownEvidenceIds, ["E9"]);
   assert.ok(fs.existsSync(auditOut.reportPath));
+  assert.match(fs.readFileSync(auditOut.reportPath, "utf8"), /引用核验未完全通过/);
   assert.ok(fs.existsSync(path.join(planOut.runDir, "audit.json")));
 
   const listed = listReports(reportDir, 10);

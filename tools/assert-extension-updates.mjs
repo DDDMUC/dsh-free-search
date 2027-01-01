@@ -163,6 +163,12 @@ await check("server and client wire extension update checking and one-click upda
   assert.match(settings, /role: "status"/);
   assert.match(settings, /t\.extUpdatesFound/);
   assert.match(settings, /t\.extAllLatest/);
+  assert.match(settings, /dshfs-extUpdateState/);
+  assert.match(settings, /t\.extCardLatest/);
+  assert.match(settings, /t\.extCardNewVersion/);
+  assert.match(settings, /t\.extCardCheckFailed/);
+  assert.match(styles, /\.dshfs-extUpdateState-latest/);
+  assert.match(styles, /\.dshfs-extUpdateState-update/);
   assert.match(settings, /t\.extCheckNone/);
   assert.match(settings, /extensionCheck/);
   assert.match(settings, /onClick: runCheckUpdate/);
@@ -178,6 +184,9 @@ await check("server and client wire extension update checking and one-click upda
   assert.equal((i18n.match(/extUpdateFailed:/g) ?? []).length, 3);
   assert.equal((i18n.match(/extUpdatesFound:/g) ?? []).length, 3);
   assert.equal((i18n.match(/extAllLatest:/g) ?? []).length, 3);
+  assert.equal((i18n.match(/extCardLatest:/g) ?? []).length, 3);
+  assert.equal((i18n.match(/extCardNewVersion:/g) ?? []).length, 3);
+  assert.equal((i18n.match(/extCardCheckFailed:/g) ?? []).length, 3);
   assert.equal((i18n.match(/extCheckNone:/g) ?? []).length, 3);
   assert.equal((i18n.match(/upgradeExtensionsUpdated:/g) ?? []).length, 3);
   assert.equal((i18n.match(/upgradeExtensionsUpdateFailed:/g) ?? []).length, 3);

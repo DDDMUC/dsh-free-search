@@ -26,6 +26,7 @@ await check("packages/core declares the host-agnostic core package and exports",
   assert.equal(pkg.exports["."], "./src/index.js");
   assert.equal(pkg.exports["./host-contract"], "./src/host_contract.js");
   assert.equal(pkg.exports["./search-plan"], "./src/search_plan.js");
+  assert.equal(pkg.exports["./source-tier"], "./src/source_tier.js");
   assert.equal(pkg.exports["./toolbox-meta"], "./src/toolbox_meta.js");
   assert.equal(core.CORE_API_VERSION, 1);
   assert.equal(typeof core.resolveSearchMode, "function");
@@ -38,7 +39,7 @@ await check("packages/core declares the host-agnostic core package and exports",
 });
 
 await check("core source files stay free of DSH and Node imports", async () => {
-  for (const file of ["host_contract.js", "search_plan.js", "toolbox_meta.js", "index.js"]) {
+  for (const file of ["host_contract.js", "search_plan.js", "source_tier.js", "toolbox_meta.js", "index.js"]) {
     const source = fs.readFileSync(new URL(`../packages/core/src/${file}`, import.meta.url), "utf8");
     assert.equal(/from\s+["'](?:node:|@deepseek-ai\/|\.\.\/\.\.\/\.\.\/)/.test(source), false, `${file} must not import DSH/Node/root modules`);
   }

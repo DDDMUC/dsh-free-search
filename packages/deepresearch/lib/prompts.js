@@ -233,16 +233,13 @@ export function buildSynthesisPrompt({ topic, title, sections, auditSummary, lan
   ].join("\n");
 }
 
-export function buildLegacyPrompt(query, rounds, subagents, methods) {
+export function buildLegacyPrompt(query, rounds, subagents) {
   const n = Math.max(0, Math.min(8, Number(subagents) || 0));
   const r = Math.max(1, Math.min(10, Number(rounds) || 2));
   return [
     "# Deep research task",
     "",
     `Topic: ${query}`,
-    "",
-    "Follow this method:",
-    methods,
     "",
     "Execution constraints:",
     `- This run has ${r} round(s). Round 1 must answer the sub-questions; later rounds only fill the gaps you list after the previous round.`,

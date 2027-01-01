@@ -658,10 +658,12 @@ function wrapUntrustedBlock(text) {
   return `${UNTRUSTED_BOUNDARY_OPEN}\n${stripBoundaryTags(safe)}\n${UNTRUSTED_BOUNDARY_CLOSE}`;
 }
 
-/** #165：`[score 2.4 · authority 3]`，只有实际存在字段才出现。 */
+/** #165：`[primary · score 2.4 · authority 3]`，只有实际存在字段才出现。 */
 function qualitySuffix(source) {
-  if (!source || (source.score === undefined && source.authority === undefined)) return "";
+  const tier = source && typeof source.source_tier === "string" ? source.source_tier : "";
+  if (!source || (source.score === undefined && source.authority === undefined && !tier)) return "";
   const parts = [];
+  if (tier) parts.push(tier);
   // 评分是长浮点（2.289104461669922）；标注里只留两位，别把一行结果撑爆。
   if (typeof source.score === "number" && Number.isFinite(source.score)) parts.push(`score ${Math.round(source.score * 100) / 100}`);
   if (typeof source.authority === "number" && Number.isFinite(source.authority)) parts.push(`authority ${source.authority}`);

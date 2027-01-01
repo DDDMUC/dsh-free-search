@@ -9,6 +9,7 @@
     ".": "./src/index.js",
     "./host-contract": "./src/host_contract.js",
     "./search-plan": "./src/search_plan.js",
+    "./source-tier": "./src/source_tier.js",
     "./toolbox-meta": "./src/toolbox_meta.js",
     "./package.json": "./package.json"
   },

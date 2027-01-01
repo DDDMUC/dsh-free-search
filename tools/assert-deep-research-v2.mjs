@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRunStore, classifySourceTier, normalizeUrl } from "../packages/deepresearch/lib/store.js";
 import { auditReport, formatAuditSummary } from "../packages/deepresearch/lib/auditor.js";
 import { parseJsonBlock, detectLanguage } from "../packages/deepresearch/lib/prompts.js";
@@ -340,12 +341,21 @@ await check("provider gracefully falls back on freeform markdown and honors v1 h
       async run({ waitChildren, prompt }) {
         assert.equal(waitChildren, true);
         assert.match(prompt, /Deep research task/);
+        assert.doesNotMatch(prompt, /Follow this method/);
         return { text: "# Legacy\n\nOk [src](https://example.org/b).", sessionId: "s-leg" };
       },
     },
   });
   assert.equal(legacy.sessionId, "s-leg");
   assert.equal(legacy.runDir, undefined);
+});
+
+await check("bundled deepresearch package no longer ships legacy methods.md", async () => {
+  const pkgDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "packages", "deepresearch");
+  const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
+  assert.equal(fs.existsSync(path.join(pkgDir, "methods.md")), false);
+  assert.equal((pkg.files ?? []).includes("methods.md"), false);
+  assert.notEqual(pkg.version, "0.2.0");
 });
 
 await check("orchestrator respects an already-aborted signal", async () => {

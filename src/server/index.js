@@ -99,6 +99,7 @@ import { pickExecSessionId, normalizeWebAccessMode, OMIT_TOOL_NAMES } from "../.
 import { createSessionSwitchController, formatSwitchNotice } from "../../lib/session_switch.js";
 import { createTurnBudgetGuard } from "../../lib/turn_budget_guard.js";
 import { resolveSearchMode, planSearchChain, filterCoolingChain } from "../../packages/core/src/search_plan.js";
+import { annotateSourceTiers, classifySourceTier } from "../../lib/source_tier.js";
 
 // 兼容 guard（#55）：Node 会优先解析插件目录下的嵌套依赖，若那里残留旧的
 // @deepseek-ai/schemastery（如 node_modules/dsh-free-search/node_modules/... -> 3.18.1），
@@ -3246,6 +3247,8 @@ function apply(ctx, config) {
       mergedEntries.map((entry, index) => ({
         index,
         domain: domainOf(entry.source?.url),
+        url: entry.source?.url,
+        source_tier: classifySourceTier(entry.source?.url, entry.source?.source_tier),
         order: entry.order,
         corroboration: entry.seenInSet.size,
         publishedAt: entry.source?.publishedAt,
@@ -3263,6 +3266,7 @@ function apply(ctx, config) {
       // #165：质量信号透传（目前由 deepseek-tools 提供）。
       if (typeof source.score === "number" && Number.isFinite(source.score)) out.score = source.score;
       if (typeof source.authority === "number" && Number.isFinite(source.authority)) out.authority = source.authority;
+      out.source_tier = classifySourceTier(source.url, source.source_tier);
       out.seenIn = Array.from(seenInSet);
       return out;
     });
@@ -4076,6 +4080,7 @@ function apply(ctx, config) {
                       // #165：deepseek-tools 的官方质量信号（未提供时省略）。
                       score: { type: "number" },
                       authority: { type: "number" },
+                      source_tier: { type: "string" },
                     },
                   },
                 },
@@ -4129,6 +4134,7 @@ function apply(ctx, config) {
                 }
                 if (typeof s.score === "number" && Number.isFinite(s.score)) source.score = s.score;
                 if (typeof s.authority === "number" && Number.isFinite(s.authority)) source.authority = s.authority;
+                source.source_tier = classifySourceTier(s.url, s.source_tier);
                 return source;
               }),
               meta: buildToolSearchMeta(result, {
@@ -4202,6 +4208,7 @@ function apply(ctx, config) {
                       publishedAt: { type: "string" },
                       score: { type: "number" },
                       authority: { type: "number" },
+                      source_tier: { type: "string" },
                       seenIn: {
                         type: "array",
                         items: { type: "string" },
@@ -4253,7 +4260,7 @@ function apply(ctx, config) {
             return {
               provider: result.provider,
               content: result.content,
-              sources: result.sources,
+              sources: annotateSourceTiers(result.sources),
               meta: buildToolSearchMeta(result, { query: args.query, startedAt, promptLanguage: current().promptLanguage }),
             };
           },

@@ -969,10 +969,18 @@ function FreeSearchCard(props) {
           return next;
         });
         setExtensionUpdates((prev) => {
-          if (!prev[packageName]) return prev;
-          const next = { ...prev };
-          delete next[packageName];
-          return next;
+          const existing = prev[packageName];
+          if (!existing) return prev;
+          const installedVersion = existing.latest || existing.current || "";
+          return {
+            ...prev,
+            [packageName]: {
+              ...existing,
+              current: installedVersion,
+              latest: existing.latest || "",
+              hasUpdate: false,
+            },
+          };
         });
         invalidateSettingsCache();
         await loadExtensions();
@@ -5089,6 +5097,15 @@ react_jsx_runtime.jsxs("div", {
                           const updateState = extensionUpdates[entry.packageName];
                           const hasUpdate = installed && updateState?.hasUpdate === true && typeof updateState.latest === "string" && updateState.latest.trim() !== "";
                           const updateVersion = hasUpdate ? (updateState.latest.startsWith("v") ? updateState.latest : "v" + updateState.latest) : "";
+                          const checkDone = !checkingUpdate && extensionCheck?.ok === true && extensionCheck.checked > 0;
+                          const latestKnown = typeof updateState?.latest === "string" && updateState.latest.trim() !== "";
+                          const cardCheckStatus = installed && checkDone && updateState
+                            ? hasUpdate
+                              ? { kind: "update", label: t.extCardNewVersion(updateVersion) }
+                              : latestKnown
+                                ? { kind: "latest", label: t.extCardLatest }
+                                : { kind: "failed", label: t.extCardCheckFailed }
+                            : null;
                           const missingKey = installed && names.some((name) => extensions.keysConfigured?.[name] !== true);
                           const kindLabel = entry.kind === "research" ? t.extToolKind : t.extEngineKind;
                           const rawVersion = (typeof entry.version === "string" && entry.version.trim())
@@ -5135,6 +5152,12 @@ react_jsx_runtime.jsxs("div", {
                                     }, "hint"),
                                     extVersion
                                       ? react_jsx_runtime.jsx("span", { className: "dshfs-extVer", children: extVersion }, "ver")
+                                      : null,
+                                    cardCheckStatus
+                                      ? react_jsx_runtime.jsx("span", {
+                                          className: "dshfs-extUpdateState dshfs-extUpdateState-" + cardCheckStatus.kind,
+                                          children: cardCheckStatus.label,
+                                        }, "check-status")
                                       : null,
                                   ],
                                 }),

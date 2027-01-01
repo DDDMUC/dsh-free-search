@@ -52,7 +52,7 @@
 - **抓取质量链与安全**：直连 → 浏览器 / 原生 `Moli` 后端（含短文本回退）→ 可选元宝网页解析增强版（`fetchProTier`，默认 `off`，可选 `afterBrowser` / `beforeExa`，复用 `TENCENTCLOUD_WSA_APIKEY`，支持 JS 渲染与 ≤30MB PDF，失败不计费）→ Exa / Firecrawl / Crawl4AI → 可选 DeepSeek 兼容端点；支持可选外部 CLI 正文抽取（`extractCommand` / `extractArgs`）、可选 GitHub URL 前缀代理（`githubPrefix`）。`web_fetch` 内置 SSRF 校验（含 30s DNS 短缓存与 singleflight 去重，代理模式下消除重复校验）、代理与 PDF 处理。Parallel 兜底默认 `ask` 模式（失败后由模型先询问用户，同意才发送 URL；也可设为 `off` 关闭，MCP/stdio 仍默认 `off`）。
 - **额度页签**：该页签可以只读查询引擎剩余额度或余额，但目前仅支持 **SerpApi、SearchApi、SerpBase、Tavily、Firecrawl、You.com、Linkup** 7 个引擎。设置页「额度」与右侧栏 Free Search 面板均可查看；打开时查询一次，也可手动刷新，服务端缓存 5 分钟；卡片可直接填写并保存 Key，左侧显示成本标签，右侧提供控制台链接。
 - **网页设置页（7 个顶层 Tab）**：`引擎与 Key`（含 `网页搜索 / 图片搜索 / 数据源` 二级切换与 `auto` 图搜路由流图）、`工具与提示词`（工具开关、`extra_search` 工具箱、提示词四段分页）、`路由`（回退优先级、等宽对齐 `p/q` 位序、Key 故障切换、语言池）、`行为`（黑名单、安全搜索、Bing 市场、定时/会话排除、访问策略）、`抓取与性能`（概览「结果缓存」卡片可直接跳转定位）、`额度`、`扩展与诊断`（扩展安装/卸载、深度研究配置与集中收口的诊断/测速/导出/恢复默认/更新卡片）；底部保存栏精简为实色贴底（版本 + 撤销 + 保存）。
-- **MCP server（stdio）**：独立 npx 运行，16 个工具（含 `image_search`），按需懒加载引擎模块，支持加载可选扩展引擎包，详见 [docs/mcp.md](./docs/mcp.md)。
+- **MCP server（stdio）**：独立 npx 运行，16 个工具（含 `image_search`），按需懒加载引擎模块，支持加载可选扩展引擎包；`npx -y -p dsh-free-search dsh-free-search init` 可自动把 MCP 配置写入 Claude Desktop / Claude Code / Cursor / Codex / OpenCode / Pi Roam，详见 [docs/mcp.md](./docs/mcp.md)。
 
 ### 安装
 
@@ -117,6 +117,12 @@ dsh plugin --profile web add dsh-free-search dsh-free-search-engine-openai dsh-f
 
 ```sh
 npx -y -p dsh-free-search dsh-free-search-mcp
+```
+
+自动检测并写入本机 MCP 客户端配置（Claude Desktop / Claude Code / Cursor / Codex / OpenCode / Pi Roam）：
+
+```sh
+npx -y -p dsh-free-search dsh-free-search init
 ```
 
 提供 16 个工具：`web_search`、`advanced_search`、`web_fetch`、`multi_search`、`image_search`、`domain_search`、`scholar_fulltext`、`scholar_citations`、`platform_search`、`video_search`、`research`、`cache_search`、`file_search`、`free_search_test`、`doctor`、`weather`。
@@ -186,7 +192,7 @@ MCP_EXTENSIONS_DIR=/path/to/profile/node_modules npx -y -p dsh-free-search dsh-f
 - **Fetch quality chain & safety**: direct → browser / native `Moli` backend (with short-text browser fallback) → optional Yuanbao `FetchPro` tier (`fetchProTier`, defaults to `off`, options `afterBrowser` / `beforeExa`, reuses `TENCENTCLOUD_WSA_APIKEY`, JS rendering + PDFs up to 30MB, failures unbilled) → Exa/Firecrawl/Crawl4AI → optional DeepSeek-compatible endpoint; supports opt-in external CLI content extraction (`extractCommand` / `extractArgs`) and optional GitHub URL-prefix proxy (`githubPrefix`). `web_fetch` includes SSRF protection (with a 30s DNS cache and singleflight coalescing, skipping duplicate checks under proxy), proxy support and PDF handling. The Parallel fallback defaults to `ask` (prompts the user after a failed fetch before sending the URL; can be set to `off`, and MCP/stdio still defaults to `off`).
 - **Quota tab**: read-only lookup of remaining quota or balance for engines — currently only **SerpApi, SearchApi, SerpBase, Tavily, Firecrawl, You.com, and Linkup** (7 engines). Available in both Settings → Quota and the right-sidebar Free Search panel; queried once on open or manually refreshed, with a 5-minute server-side cache; each card lets you enter and save a key, shows the cost tag on the left, and links to the provider console on the right.
 - **Web settings (7 top-level tabs)**: **Engines & Keys** (with **Web Search / Image Search / Data Sources** sub-tabs and a visual `auto` image-routing flow), **Tools & Prompts** (tool toggles, `extra_search` toolbox, paged prompt editor), **Routing** (fallback priority with aligned `p/q` grid, key failover, language pools), **Behaviour** (blocklist, safe search, Bing market, schedule/session exclusions, access policy), **Fetch & Perf** (reachable directly from the Overview **Result cache** card), **Quota**, and **Extensions & Diag** (extension install/remove, deep research settings, and a dedicated Diagnostics & Maintenance card); solid sticky footer keeps only version, Discard, and Save.
-- **MCP server (stdio)**: standalone via npx, 16 tools (including `image_search`), lazy on-demand engine module loading, loads optional extension engine packages (see [docs/mcp.md](./docs/mcp.md), Chinese).
+- **MCP server (stdio)**: standalone via npx, 16 tools (including `image_search`), lazy on-demand engine module loading, loads optional extension engine packages; `npx -y -p dsh-free-search dsh-free-search init` writes the MCP config for Claude Desktop, Claude Code, Cursor, Codex, OpenCode and Pi Roam (see [docs/mcp.md](./docs/mcp.md), Chinese).
 
 ### Installation
 
@@ -251,6 +257,12 @@ The repo ships a standalone stdio MCP server that does not need the DSH runtime:
 
 ```sh
 npx -y -p dsh-free-search dsh-free-search-mcp
+```
+
+Auto-detect local MCP clients and write their config (Claude Desktop, Claude Code, Cursor, Codex, OpenCode, Pi Roam):
+
+```sh
+npx -y -p dsh-free-search dsh-free-search init
 ```
 
 Tools (16): `web_search`, `advanced_search`, `web_fetch`, `multi_search`, `image_search`, `domain_search`, `scholar_fulltext`, `scholar_citations`, `platform_search`, `video_search`, `research`, `cache_search`, `file_search`, `free_search_test`, `doctor`, `weather`.

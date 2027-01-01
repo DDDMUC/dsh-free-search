@@ -385,6 +385,11 @@ const css = [
   ".dshfs-extNameLink:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(0,113,227,.3);border-radius:5px}",
   // 引擎扩展 / 工具扩展：同一行里只加一个小角标，不另开分组。
   ".dshfs-extVer{flex:none;font-size:11px;line-height:1;color:#6e6e73;font-variant-numeric:tabular-nums;white-space:nowrap}",
+  ".dshfs-extUpdateState{flex:none;font-size:11px;line-height:1;padding:3px 7px;border-radius:999px;white-space:nowrap}",
+  ".dshfs-extUpdateState-latest{background:rgba(52,199,89,.12);color:#15803d}",
+  ".dshfs-extUpdateState-update{background:rgba(0,113,227,.12);color:#0a66c2}",
+  ".dshfs-extUpdateState-failed{background:rgba(255,149,0,.14);color:#b45309}",
+  "@media (prefers-color-scheme: dark){.dshfs-extUpdateState-latest{background:rgba(48,209,88,.18);color:#6ee7a0}.dshfs-extUpdateState-update{background:rgba(64,156,255,.16);color:#7cb8ff}.dshfs-extUpdateState-failed{background:rgba(251,191,36,.18);color:#fcd34d}}",
   ".dshfs-extKind{flex:none;font-size:11px;line-height:1;padding:3px 7px;border-radius:999px;background:rgba(0,0,0,.06);color:#6e6e73;white-space:nowrap}",
   ".dshfs-extTagFree{background:rgba(52,199,89,.12);color:#15803d}",
   ".dshfs-extTagKey{background:rgba(255,149,0,.14);color:#b45309}",

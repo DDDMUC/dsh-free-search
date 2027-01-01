@@ -377,10 +377,13 @@ try {
     await row.locator(".dshfs-extUpdateBtn").waitFor({ timeout: 10000 });
     await page.waitForFunction(() => document.querySelector(".dshfs-extCheckStatus")?.innerText.includes("发现 1 个扩展可更新"), null, { timeout: 10000 });
     assert.match(await row.locator(".dshfs-extUpdateBtn").innerText(), /更新到 v9\.9\.9/);
+    await row.locator(".dshfs-extUpdateState").waitFor({ timeout: 10000 });
+    assert.match(await row.locator(".dshfs-extUpdateState").innerText(), /有新版本 v9\.9\.9/);
     await row.locator(".dshfs-extUpdateBtn").click();
     await page.waitForFunction(() => window.__E2E__.endpoints().includes("extensions-update"), null, { timeout: 10000 });
     await page.waitForFunction(() => !document.querySelector(".dshfs-extUpdateBtn"), null, { timeout: 10000 });
     await page.waitForFunction(() => document.querySelector(".dshfs-extCheckStatus")?.innerText.includes("已检查 1 个已安装扩展，均为最新"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector(".dshfs-extUpdateState")?.innerText === "最新", null, { timeout: 10000 });
     assert.doesNotMatch(await page.locator(".dshfs-extCheckStatus").innerText(), /已是最新版本 v/);
     await page.close();
   });
