@@ -28,6 +28,14 @@ const budgetMsToSeconds = (value) => {
   return String(Math.round((ms / 1000) * 100) / 100);
 };
 
+const beijingTimeLabel = (iso) => {
+  const ms = Date.parse(String(iso ?? ""));
+  if (!Number.isFinite(ms)) return "";
+  const d = new Date(ms + 8 * 60 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+};
+
 function FreeSearchPage() {
   return react_jsx_runtime.jsx("div", {
     className: "dshfs-page",
@@ -1475,6 +1483,9 @@ function FreeSearchCard(props) {
           current: typeof item.current === "string" ? item.current : "",
           latest: typeof item.latest === "string" ? item.latest : "",
           hasUpdate: item.hasUpdate === true,
+          publishedAt: typeof item.publishedAt === "string" ? item.publishedAt : "",
+          cooldownUntil: typeof item.cooldownUntil === "string" ? item.cooldownUntil : "",
+          cooling: item.cooling === true,
         };
       }
       setExtensionUpdates(updateMap);
@@ -5157,6 +5168,9 @@ react_jsx_runtime.jsxs("div", {
                           const updateState = extensionUpdates[entry.packageName];
                           const hasUpdate = installed && updateState?.hasUpdate === true && typeof updateState.latest === "string" && updateState.latest.trim() !== "";
                           const updateVersion = hasUpdate ? (updateState.latest.startsWith("v") ? updateState.latest : "v" + updateState.latest) : "";
+                          const cooldownText = hasUpdate && updateState?.cooling === true && updateState.cooldownUntil
+                            ? t.extCooldownUntil(beijingTimeLabel(updateState.cooldownUntil))
+                            : "";
                           const checkDone = !checkingUpdate && extensionCheck?.ok === true && extensionCheck.checked > 0;
                           const latestKnown = typeof updateState?.latest === "string" && updateState.latest.trim() !== "";
                           const cardCheckStatus = installed && checkDone && updateState
@@ -5270,6 +5284,12 @@ react_jsx_runtime.jsxs("div", {
                                     }, "main"),
                                   ],
                                 }, "action"),
+                                cooldownText
+                                  ? react_jsx_runtime.jsx("span", {
+                                      className: "dshfs-extCooldown",
+                                      children: cooldownText,
+                                    }, "cooldown")
+                                  : null,
                                 progressText
                                   ? react_jsx_runtime.jsx("span", {
                                       className: failedJob ? "dshfs-failed dshfs-extProgressLine" : "dshfs-extProgressLine",

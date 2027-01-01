@@ -384,7 +384,15 @@ try {
           hasUpdate: false,
           installable: false,
           installMode: "link",
-          extensions: [{ packageName: "dsh-free-search-engine-brave", current: "0.1.0", latest: "9.9.9", hasUpdate: true }],
+          extensions: [{
+            packageName: "dsh-free-search-engine-brave",
+            current: "0.1.0",
+            latest: "9.9.9",
+            hasUpdate: true,
+            publishedAt: "2027-01-01T00:00:00.000Z",
+            cooldownUntil: "2027-01-01T12:00:00.000Z",
+            cooling: true,
+          }],
         },
       };
     });
@@ -415,6 +423,8 @@ try {
     assert.match(await row.locator(".dshfs-extUpdateBtn").innerText(), /更新到 v9\.9\.9/);
     await row.locator(".dshfs-extUpdateState").waitFor({ timeout: 10000 });
     assert.match(await row.locator(".dshfs-extUpdateState").innerText(), /有新版本 v9\.9\.9/);
+    await row.locator(".dshfs-extCooldown").waitFor({ timeout: 10000 });
+    assert.equal(await row.locator(".dshfs-extCooldown").innerText(), "冷却中，北京时间 20:00 后可安全更新");
     await row.locator(".dshfs-extUpdateBtn").click();
     await page.waitForFunction(() => window.__E2E__.endpoints().includes("extensions-update"), null, { timeout: 10000 });
     await page.waitForFunction(() => !document.querySelector(".dshfs-extUpdateBtn"), null, { timeout: 10000 });

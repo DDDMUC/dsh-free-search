@@ -234,7 +234,7 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
       const researchInstalled = extensions.researchInstalled ? extensions.researchInstalled() : [];
       const [latest, extensionUpdates] = await Promise.all([
         fetchLatestVersion(),
-        checkExtensionUpdates({ installed, researchInstalled }),
+        checkExtensionUpdates({ installed, researchInstalled, withReleaseAge: true }),
       ]);
       if (latest === null) {
         return {
@@ -312,8 +312,8 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
             code: "upgrade-blocked",
             message:
               "pnpm refused the requested version: it was published less than 24 hours ago " +
-              "(pnpm 11 defaults minimumReleaseAge to 1440 minutes). Wait out the cooldown, " +
-              "or upgrade manually with --config.minimumReleaseAge=0.",
+              "(pnpm 11 minimumReleaseAge). Wait for the cooldown to end; the profile's " +
+              "minimumReleaseAgeExclude list is used for extension updates instead of a CLI bypass.",
             detail: output.trim().slice(0, 300),
           };
         }
@@ -345,7 +345,7 @@ function makeBridgeRoutes(settings, search, testEngine, getCredentials, getConfi
           code: "upgrade-blocked",
           message: `the registry has ${latest}, but pnpm installed ${after}. ` +
             "This is usually pnpm 11's 24-hour minimumReleaseAge cooldown refusing a just-published version; " +
-            "wait it out, or upgrade manually with --config.minimumReleaseAge=0.",
+            "wait for the cooldown to end before updating.",
           installed: after,
           latest,
           previous: before,

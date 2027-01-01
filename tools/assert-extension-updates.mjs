@@ -50,16 +50,22 @@ await check("checkExtensionUpdates queries the registry and reports only newer v
     researchInstalled: [{ packageName: "dsh-free-search-research-deepresearch", version: "0.2.0" }],
     fetchImpl,
   });
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0], "https://registry.npmjs.org/dsh-free-search-engine-webz/latest");
+  assert.equal(calls.filter((url) => url.endsWith("/latest")).length, 2);
+  assert.ok(calls.includes("https://registry.npmjs.org/dsh-free-search-engine-webz/latest"));
+  assert.ok(calls.includes("https://registry.npmjs.org/dsh-free-search-research-deepresearch/latest"));
+  assert.ok(calls.includes("https://registry.npmjs.org/dsh-free-search-engine-webz"));
   const byName = Object.fromEntries(result.map((item) => [item.packageName, item]));
   assert.deepEqual(byName["dsh-free-search-engine-webz"], {
     packageName: "dsh-free-search-engine-webz",
     current: "0.1.0",
     latest: "0.2.0",
     hasUpdate: true,
+    publishedAt: null,
+    cooldownUntil: null,
+    cooling: false,
   });
   assert.equal(byName["dsh-free-search-research-deepresearch"].hasUpdate, false);
+  assert.equal(byName["dsh-free-search-research-deepresearch"].cooling, false);
 });
 
 await check("registry failures yield null instead of throwing and scoped names are encoded", async () => {
@@ -123,6 +129,30 @@ await check("autoUpdateExtensionPackages reports failures and no-op updates inst
   assert.equal(noop.failed[0].code, "update-noop");
 });
 
+await check("update checks calculate a 24h cooldown and its Beijing-time unlock point", async () => {
+  const fetchImpl = async (url) => {
+    if (url.endsWith("/latest")) return { ok: true, json: async () => ({ version: "0.2.0" }) };
+    return {
+      ok: true,
+      json: async () => ({ time: { "0.2.0": "2027-01-01T04:00:00.000Z" } }),
+    };
+  };
+  const result = await checkExtensionUpdates({
+    installed: [{ packageName: "dsh-free-search-engine-webz", version: "0.1.0" }],
+    fetchImpl,
+    now: Date.parse("2027-01-01T10:00:00.000Z"),
+  });
+  assert.equal(result[0].publishedAt, "2027-01-01T04:00:00.000Z");
+  assert.equal(result[0].cooldownUntil, "2027-01-02T04:00:00.000Z");
+  assert.equal(result[0].cooling, true);
+  const later = await checkExtensionUpdates({
+    installed: [{ packageName: "dsh-free-search-engine-webz", version: "0.1.0" }],
+    fetchImpl,
+    now: Date.parse("2027-01-02T05:00:00.000Z"),
+  });
+  assert.equal(later[0].cooling, false);
+});
+
 await check("startUpdate validates package names and targets @latest", async () => {
   const bad = await startUpdate({ profileDir: "/tmp/none", packageName: "-g" });
   assert.equal(bad.ok, false);
@@ -130,8 +160,9 @@ await check("startUpdate validates package names and targets @latest", async () 
   const source = fs.readFileSync(new URL("../lib/external_install.js", import.meta.url), "utf8");
   assert.match(source, /export async function startUpdate\(/);
   assert.match(source, /target: `\$\{packageName\}@latest`/);
-  assert.match(source, /--config\.minimumReleaseAge=0/);
-  assert.match(source, /pnpmInvocation\(\[verb, target, \.\.\.extraArgs, "--reporter=ndjson"\]/);
+  assert.equal(source.includes("--config.minimumReleaseAge=0"), false, "update must not pass a CLI cooldown bypass");
+  assert.match(source, /pnpmInvocation\(\[verb, target, "--reporter=ndjson"\]/);
+  assert.match(source, /ensureMinimumReleaseAgeExclude\(profileDir, packageName\)/);
 });
 
 await check("server and client wire extension update checking and one-click update", () => {
@@ -140,7 +171,8 @@ await check("server and client wire extension update checking and one-click upda
   const settings = fs.readFileSync(new URL("../src/client/settings.js", import.meta.url), "utf8");
   const i18n = fs.readFileSync(new URL("../src/client/i18n.js", import.meta.url), "utf8");
   const styles = fs.readFileSync(new URL("../src/client/styles.js", import.meta.url), "utf8");
-  assert.match(bridge, /checkExtensionUpdates\(\{ installed, researchInstalled \}\)/);
+  assert.match(bridge, /checkExtensionUpdates\(\{ installed, researchInstalled, withReleaseAge: true \}\)/);
+  assert.equal(bridge.includes("--config.minimumReleaseAge=0"), false, "bridge messages must not recommend the old CLI bypass");
   assert.match(bridge, /extensions:\s*extensionUpdates/);
   assert.match(bridge, /autoUpdateExtensionPackages\(\{/);
   assert.match(bridge, /update: \(packageName\) => startUpdate\(/);
@@ -167,8 +199,13 @@ await check("server and client wire extension update checking and one-click upda
   assert.match(settings, /t\.extCardLatest/);
   assert.match(settings, /t\.extCardNewVersion/);
   assert.match(settings, /t\.extCardCheckFailed/);
+  assert.match(settings, /t\.extCooldownUntil/);
+  assert.match(settings, /beijingTimeLabel/);
+  assert.match(settings, /dshfs-extCooldown/);
+  assert.match(settings, /updateState\?\.cooling === true/);
   assert.match(styles, /\.dshfs-extUpdateState-latest/);
   assert.match(styles, /\.dshfs-extUpdateState-update/);
+  assert.match(styles, /\.dshfs-extCooldown/);
   assert.match(settings, /t\.extCheckNone/);
   assert.match(settings, /extensionCheck/);
   assert.match(settings, /onClick: runCheckUpdate/);
@@ -187,6 +224,8 @@ await check("server and client wire extension update checking and one-click upda
   assert.equal((i18n.match(/extCardLatest:/g) ?? []).length, 3);
   assert.equal((i18n.match(/extCardNewVersion:/g) ?? []).length, 3);
   assert.equal((i18n.match(/extCardCheckFailed:/g) ?? []).length, 3);
+  assert.equal((i18n.match(/extCooldownUntil:/g) ?? []).length, 3);
+  assert.match(i18n, /冷却中，北京时间/);
   assert.equal((i18n.match(/extCheckNone:/g) ?? []).length, 3);
   assert.equal((i18n.match(/upgradeExtensionsUpdated:/g) ?? []).length, 3);
   assert.equal((i18n.match(/upgradeExtensionsUpdateFailed:/g) ?? []).length, 3);

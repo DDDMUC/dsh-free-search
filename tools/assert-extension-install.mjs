@@ -20,6 +20,10 @@ import {
   isValidPackageName,
   resetInstallState,
   startInstall,
+  ensureMinimumReleaseAgeExclude,
+  snapshotProfileState,
+  reconcileProfileAfterFailure,
+  checkLockfileConsistency,
 } from "../lib/external_install.js";
 
 const root = new URL("..", import.meta.url);
@@ -170,7 +174,7 @@ await check("a missing pnpm is reported as a prerequisite, not a failed install"
   const source = fs.readFileSync(new URL("lib/external_install.js", root), "utf8");
   assert.match(source, /code: "pnpm-missing"/, "a missing pnpm needs its own code");
   assert.match(source, /const resolved = resolvePnpm\(\{ dshHome \}\);/);
-  assert.match(source, /pnpmInvocation\(\[verb, target, \.\.\.extraArgs, "--reporter=ndjson"\], process\.platform, resolved\)/, "the verb decides add vs remove and update targets @latest");
+  assert.match(source, /pnpmInvocation\(\[verb, target, "--reporter=ndjson"\], process\.platform, resolved\)/, "the verb decides add vs remove and update targets @latest");
   assert.match(source, /export async function startRemove\(/, "removal shares the job runner");
   assert.match(source, /export async function startInstall\(\{ profileDir, packageName, timeoutMs = INSTALL_TIMEOUT_MS, dshHome \}\)/, "dshHome must be threaded through");
   // The cmd.exe fallback reports a missing pnpm as a shell message with exit 1;
@@ -283,11 +287,114 @@ await check("a failed pnpm run reports the last meaningful lines", async () => {
   assert.equal(installStatus("dsh-free-search-engine-webz").running, false, "the job must not stay running");
 });
 
-await check("the minimum-release-age refusal is explained, not surfaced as exit 1", async () => {
+await check("the minimum-release-age refusal uses persistent package exemption, never a CLI bypass", async () => {
   const src = fs.readFileSync(new URL("lib/external_install.js", root), "utf8");
   assert.match(src, /ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION/);
   assert.match(src, /code: "install-blocked"/);
-  assert.match(src, /minimumReleaseAge=0/);
+  assert.equal(src.includes("--config.minimumReleaseAge=0"), false, "no command-line release-age bypass may remain");
+  assert.match(src, /ensureMinimumReleaseAgeExclude\(profileDir, packageName\)/);
+  assert.match(src, /minimumReleaseAgeExclude/);
+});
+
+await check("minimumReleaseAgeExclude receives a bare package name idempotently", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-age-exempt-"));
+  try {
+    const file = path.join(dir, "pnpm-workspace.yaml");
+    fs.writeFileSync(file, `packages:\n  - .\n\n# keep this comment\nminimumReleaseAgeExclude:\n  - existing-pkg\n  - '@scope/old'\nallowBuilds:\n  ssh2: true\n`);
+    const first = ensureMinimumReleaseAgeExclude(dir, "dsh-free-search-engine-webz");
+    assert.equal(first.ok, true);
+    assert.equal(first.changed, true);
+    const updated = fs.readFileSync(file, "utf8");
+    assert.match(updated, /- dsh-free-search-engine-webz/);
+    assert.match(updated, /- existing-pkg/);
+    assert.match(updated, /- '@scope\/old'/);
+    assert.match(updated, /# keep this comment/);
+    assert.match(updated, /allowBuilds:\n  ssh2: true/);
+    const second = ensureMinimumReleaseAgeExclude(dir, "dsh-free-search-engine-webz");
+    assert.equal(second.changed, false);
+    assert.equal(second.alreadyExempt, true);
+    const scoped = ensureMinimumReleaseAgeExclude(dir, "@scope/pkg");
+    assert.equal(scoped.changed, true);
+    assert.match(fs.readFileSync(file, "utf8"), /- '@scope\/pkg'/);
+
+    const freshDir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-age-fresh-"));
+    const created = ensureMinimumReleaseAgeExclude(freshDir, "dsh-free-search-engine-brave");
+    assert.equal(created.changed, true);
+    assert.match(fs.readFileSync(path.join(freshDir, "pnpm-workspace.yaml"), "utf8"), /minimumReleaseAgeExclude:\n  - dsh-free-search-engine-brave/);
+    fs.rmSync(freshDir, { recursive: true, force: true });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await check("install persists the exemption and runs pnpm without a cooldown-bypass flag", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-install-exempt-"));
+  try {
+    const profile = path.join(base, "profile");
+    fs.mkdirSync(profile, { recursive: true });
+    fs.writeFileSync(path.join(profile, "package.json"), JSON.stringify({ name: "p", dependencies: {} }));
+    fs.writeFileSync(path.join(profile, "pnpm-workspace.yaml"), "packages:\n  - .\n");
+    const binDir = path.join(base, "dsh-runtimes", "rt", "dependencies", "pnpm", "bin");
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(binDir, "pnpm.cjs"),
+      `const fs = require("node:fs");\nfs.writeFileSync("argv.json", JSON.stringify(process.argv.slice(2)));\nconsole.log(JSON.stringify({ name: "pnpm:summary" }));\n`,
+    );
+    resetInstallState();
+    const result = await startInstall({
+      profileDir: profile,
+      packageName: "dsh-free-search-engine-webz",
+      dshHome: base,
+    });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const workspace = fs.readFileSync(path.join(profile, "pnpm-workspace.yaml"), "utf8");
+    assert.match(workspace, /- dsh-free-search-engine-webz/);
+    const argv = JSON.parse(fs.readFileSync(path.join(profile, "argv.json"), "utf8"));
+    assert.equal(argv[0], "add");
+    assert.equal(argv[1], "dsh-free-search-engine-webz");
+    assert.equal(argv.includes("--config.minimumReleaseAge=0"), false);
+    assert.ok(argv.includes("--reporter=ndjson"));
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+await check("a failed extension job restores a poisoned lockfile and preserves dsh-free-search", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-install-recover-"));
+  try {
+    const profile = path.join(base, "profile");
+    const coreDir = path.join(profile, "node_modules", "dsh-free-search");
+    fs.mkdirSync(coreDir, { recursive: true });
+    const manifest = JSON.stringify({ name: "p", dependencies: { "dsh-free-search": "0.2.0", victim: "1.0.0" } }, null, 2) + "\n";
+    const lock = "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      dsh-free-search:\n        specifier: 0.2.0\n      victim:\n        specifier: 1.0.0\n";
+    fs.writeFileSync(path.join(profile, "package.json"), manifest);
+    fs.writeFileSync(path.join(profile, "pnpm-lock.yaml"), lock);
+    fs.writeFileSync(path.join(coreDir, "package.json"), JSON.stringify({ name: "dsh-free-search", version: "0.2.0" }));
+    const binDir = path.join(base, "dsh-runtimes", "rt", "dependencies", "pnpm", "bin");
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(binDir, "pnpm.cjs"),
+      `const fs = require("node:fs");\nconst path = require("node:path");\nfs.writeFileSync("package.json", "{ broken");\nfs.writeFileSync("pnpm-lock.yaml", "lockfileVersion: '9.0'\\nimporters: {}\\n");\nconst core = path.join(process.cwd(), "node_modules", "dsh-free-search");\nconst ignored = path.join(process.cwd(), "node_modules", ".ignored", "dsh-free-search");\nfs.mkdirSync(path.dirname(ignored), { recursive: true });\nfs.renameSync(core, ignored);\nconsole.error("ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION simulated lockfile failure");\nprocess.exit(1);\n`,
+    );
+    resetInstallState();
+    const result = await startInstall({
+      profileDir: profile,
+      packageName: "dsh-free-search-engine-webz",
+      dshHome: base,
+    });
+    assert.equal(result.ok, false);
+    assert.ok(result.lockfileCheck && result.lockfileCheck.checked === true, "failure must carry lockfileCheck");
+    assert.ok(result.lockfileCheck.restored.includes("package.json"));
+    assert.ok(result.lockfileCheck.restored.includes("pnpm-lock.yaml"));
+    assert.equal(result.lockfileCheck.coreRestored, true);
+    assert.equal(result.lockfileCheck.ok, true, JSON.stringify(result.lockfileCheck));
+    assert.equal(fs.readFileSync(path.join(profile, "package.json"), "utf8"), manifest);
+    assert.equal(fs.readFileSync(path.join(profile, "pnpm-lock.yaml"), "utf8"), lock);
+    assert.equal(fs.existsSync(path.join(coreDir, "package.json")), true);
+    assert.equal(checkLockfileConsistency(profile).ok, true);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
 });
 
 // 超时会先 finish（用户已看到结果），close 处理器随后才跑。那之后还原的
