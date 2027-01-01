@@ -119,7 +119,7 @@ check("client bundle stays free of node builtins and wires 3 controls + tri-ling
   assert.match(client, /const renderTurnBudgetDeniedSegment = \(\) =>/);
   assert.match(client, /runtimeHead\(t\.runtimeTurnBudgetDeniedHint, t\.runtimeTurnBudgetDenied, runtimeLangButtons\(\)\)/);
   assert.match(client, /\["searches", "fetches", "chars"\]\.map/);
-  assert.match(client, /renderTurnBudgetDeniedSegment\(\),/);
+  assert.match(client, /showScope\("result"\) \? renderTurnBudgetDeniedSegment\(\) : null/);
   assert.match(formatTurnBudgetDenial("en", "searches", 2, 2), /2\/2/);
   assert.match(formatTurnBudgetDenial("zh", "fetches", 1, 1), /1\/1/);
   assert.match(formatTurnBudgetDenial("ru", "chars", 500, 400), /500\/400/);

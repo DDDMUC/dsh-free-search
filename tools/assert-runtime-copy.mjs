@@ -90,7 +90,7 @@ check("四类文字各自成段，不是一个块", () => {
     "renderPlaceholderSegment",
   ]) {
     assert.match(client, new RegExp(`const ${fn} = \\(\\) =>`), `${fn} 未定义`);
-    assert.match(client, new RegExp(`${fn}\\(\\),`), `${fn} 未挂到页面`);
+    assert.match(client, new RegExp(`${fn}\\(\\) : null`), `${fn} 未挂到页面`);
   }
 });
 

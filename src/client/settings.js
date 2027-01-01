@@ -5,7 +5,7 @@ import { PLUGIN_VERSION, SOURCE_COUNTS, EXTENSION_VERSIONS, PLUGIN_REPO_URL, NAV
 import { renderImageSearchSection } from "./image_tab.js";
 import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
 import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
-import { recentPositionEdits, ENGINES, engineLabel, engineShortName, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, engineCostGroup, engineCostLabel, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains } from "./catalog.js";
+import { recentPositionEdits, ENGINES, engineLabel, engineShortName, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, engineCostGroup, engineCostLabel, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains, KEY_FREE_QUOTA_ENGINE_IDS, KEY_PAID_ONLY_ENGINE_IDS, MODEL_SEARCH_ENGINES } from "./catalog.js";
 import { Dropdown, HintCard } from "./components.js";
 import { useConfirmDialog } from "./confirm_dialog.js";
 import { notifyProviderChange } from "./state.js";
@@ -76,6 +76,7 @@ function FreeSearchCard(props) {
   const [railActive, setRailActive] = react.useState(TAB_ITEMS[0].id);
   const [showScrollTop, setShowScrollTop] = react.useState(false);
   const [enginesSubTab, setEnginesSubTab] = react.useState("web");
+  const [routingSubTab, setRoutingSubTab] = react.useState("fallback");
   const [fetchSubTab, setFetchSubTab] = react.useState("chain");
   // 顶层 Tab 懒挂载：首次切到才渲染，之后保留挂载（display:none）以保存状态。
   const [visitedTabs, setVisitedTabs] = react.useState(() => ({ [TAB_ITEMS[0].id]: true }));
@@ -277,6 +278,7 @@ function FreeSearchCard(props) {
   const [drPromptOpen, setDrPromptOpen] = react.useState(false);
   const [deepResearchPromptPages, setDeepResearchPromptPages] = react.useState([]);
   const [deepResearchPromptIndex, setDeepResearchPromptIndex] = react.useState(0);
+  const [promptScopeFilter, setPromptScopeFilter] = react.useState("all");
   const [gatewaysOpen, setGatewaysOpen] = react.useState(false);
   const [fetchGatewayOpen, setFetchGatewayOpen] = react.useState(false);
   // 运行时输出段的语言开关（只影响这一段的展示）。
@@ -1731,6 +1733,9 @@ function FreeSearchCard(props) {
       setRailActive(tab);
       if (tab === "engines" && (id === "image" || id === "data" || id === "engines")) {
         setEnginesSubTab(id === "engines" ? "web" : id);
+      } else if (tab === "routing") {
+        setRoutingSubTab(id === "pools" ? "pools" : "fallback");
+        if (id && id !== tab) pendingJumpRef.current = { anchor: `dshfs-anchor-${id}`, align: id === "keyfailover" ? "center" : "start" };
       } else if (tab === "fetch" && (id === "fetch" || id === "performance")) {
         setFetchSubTab(id === "performance" ? "perf" : "chain");
         if (id === "performance") pendingJumpRef.current = { anchor: "dshfs-anchor-performance", align: "start" };
@@ -1767,7 +1772,7 @@ function FreeSearchCard(props) {
         setHighlightedEngine((cur) => (cur === targetId ? "" : cur));
       }, 2200);
     }
-  }, [railActive, enginesSubTab, expandedEngine, fetchSubTab]);
+  }, [railActive, enginesSubTab, expandedEngine, fetchSubTab, routingSubTab]);
 
   react.useEffect(() => () => {
     if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
@@ -1818,6 +1823,7 @@ function FreeSearchCard(props) {
     }
     setFilter("fallback", "");
     pendingJumpRef.current = { engineId, align: "center", highlight: true };
+    setRoutingSubTab("fallback");
     setRailActive("routing");
   };
   // #102：页 1/2/3 内置英/中/俄、页 4 起自定义；当前页即注入内容。
@@ -1981,8 +1987,33 @@ function FreeSearchCard(props) {
   const renderScopeLegend = () =>
     react_jsx_runtime.jsx("div", {
       className: "dshfs-scopeLegend",
-      children: ["sys", "tool", "result", "switch"].map((kind) => scopeBadge(kind, true)),
+      role: "group",
+      children: [
+        react_jsx_runtime.jsx(HintCard, {
+          text: t.scopeAllHint,
+          children: react_jsx_runtime.jsx("button", {
+            type: "button",
+            className: "dshfs-scopeTag dshfs-scopeAll dshfs-scopeFilter",
+            "aria-pressed": promptScopeFilter === "all",
+            onClick: () => setPromptScopeFilter("all"),
+            children: t.scopeAll,
+          }, "scope-all-btn"),
+        }, "scope-h-all"),
+        ...["sys", "tool", "result", "switch"].map((kind) => {
+          const meta = scopeMeta(kind);
+          const pill = react_jsx_runtime.jsx("button", {
+            type: "button",
+            className: "dshfs-scopeTag dshfs-scopeFilter " + meta.cls,
+            title: meta.hint,
+            "aria-pressed": promptScopeFilter === kind,
+            onClick: () => setPromptScopeFilter(kind),
+            children: meta.text,
+          }, "scope-" + kind);
+          return react_jsx_runtime.jsx(HintCard, { text: meta.hint, children: pill }, "scope-h-" + kind);
+        }),
+      ],
     }, "scopeLegend");
+  const showScope = (...kinds) => promptScopeFilter === "all" || kinds.includes(promptScopeFilter);
   const runtimeBadgeOf = (label) => (label === t.runtimeSwitchNotice ? scopeBadge("switch") : scopeBadge("result"));
   const runtimeHead = (hint, label, extra) =>
     react_jsx_runtime.jsxs("div", {
@@ -2869,6 +2900,7 @@ function FreeSearchCard(props) {
                     "aria-controls": "dshfs-anchor-keyfailover",
                     onClick: () => {
                       pendingJumpRef.current = { anchor: "dshfs-anchor-keyfailover", align: "center", focusId: "dshfs-keyfailover-switch" };
+                      setRoutingSubTab("fallback");
                       setRailActive("routing");
                     },
                     children: [
@@ -3105,6 +3137,27 @@ react_jsx_runtime.jsxs("div", {
                 className: "dshfs-tabPane" + (railActive === "routing" ? " dshfs-tabPaneActive" : ""),
                 role: "tabpanel",
                 "data-dsh-tab": "routing",
+                children: [
+              react_jsx_runtime.jsx("div", {
+                className: "dshfs-subtabs",
+                role: "tablist",
+                "aria-label": t.tabRouting,
+                children: [
+                  ["fallback", t.routingSubFallback],
+                  ["pools", t.routingSubPools],
+                ].map(([subId, label]) =>
+                  react_jsx_runtime.jsx("button", {
+                    type: "button",
+                    role: "tab",
+                    "aria-selected": routingSubTab === subId,
+                    className: "dshfs-subtabItem" + (routingSubTab === subId ? " dshfs-subtabItemActive" : ""),
+                    onClick: () => setRoutingSubTab(subId),
+                    children: label,
+                  }, subId)
+                ),
+              }),
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-subPane" + (routingSubTab === "fallback" ? " dshfs-subPaneActive" : ""),
                 children: [
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
@@ -3364,30 +3417,57 @@ react_jsx_runtime.jsxs("div", {
                   }),
                 ],
               }),
-                                react_jsx_runtime.jsx("div", {
-                className: "dshfs-field",
-                "data-dsh-sep": "above",
+                ],
+              }),
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-subPane" + (routingSubTab === "pools" ? " dshfs-subPaneActive" : ""),
                 children: [
-                  react_jsx_runtime.jsx("div", { className: "dshfs-label", children: t.poolPolicyLabel }, "label"),
-                  react_jsx_runtime.jsx(Dropdown, {
-                    // 命名空间前缀：选项值不能和引擎 id（auto / multi）撞车。
-                    value: `billed:${poolPolicy}`,
-                    disabled: !ready || saving,
-                    onChange: (e) => {
-                      setPoolPolicy(normalizePoolPolicy(String(e.target.value).replace(/^billed:/, "")));
-                      setDirty(true);
-                      setFailed(false);
-                      setSaveError("");
-                    },
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-segment dshfs-poolPolicy",
+                children: [
+                  react_jsx_runtime.jsx("div", { className: "dshfs-label", children: t.poolPolicySection }, "section-label"),
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-fieldRow",
                     children: [
-                      react_jsx_runtime.jsx("option", { value: "billed:off", children: t.poolPolicyOff }, "off"),
-                      react_jsx_runtime.jsx("option", { value: "billed:auto", children: t.poolPolicyAuto }, "auto"),
-                      react_jsx_runtime.jsx("option", { value: "billed:multi", children: t.poolPolicyMulti }, "multi"),
+                      react_jsx_runtime.jsx("div", { className: "dshfs-label", children: t.poolPolicyLabel }, "label"),
+                      react_jsx_runtime.jsx(Dropdown, {
+                        // 命名空间前缀：选项值不能和引擎 id（auto / multi）撞车。
+                        value: `billed:${poolPolicy}`,
+                        disabled: !ready || saving,
+                        onChange: (e) => {
+                          setPoolPolicy(normalizePoolPolicy(String(e.target.value).replace(/^billed:/, "")));
+                          setDirty(true);
+                          setFailed(false);
+                          setSaveError("");
+                        },
+                        children: [
+                          react_jsx_runtime.jsx("option", { value: "billed:off", children: t.poolPolicyOff }, "off"),
+                          react_jsx_runtime.jsx("option", { value: "billed:auto", children: t.poolPolicyAuto }, "auto"),
+                          react_jsx_runtime.jsx("option", { value: "billed:multi", children: t.poolPolicyMulti }, "multi"),
+                        ],
+                      }, "select"),
                     ],
-                  }, "select"),
+                  }),
                   poolPolicy !== "off"
                     ? react_jsx_runtime.jsx("p", { className: "dshfs-hint dshfs-warn", children: t.poolPolicyWarn }, "warn")
                     : null,
+                  react_jsx_runtime.jsxs("label", {
+                    className: "dshfs-platform",
+                    children: [
+                      react_jsx_runtime.jsx("input", {
+                        type: "checkbox",
+                        checked: engineRotation,
+                        disabled: !ready || saving,
+                        onChange: (e) => {
+                          setEngineRotation(e.target.checked);
+                          setDirty(true);
+                          setFailed(false);
+                          setSaveError("");
+                        },
+                      }),
+                      react_jsx_runtime.jsx(HintCard, { text: t.engineRotationHint, children: t.engineRotationLabel }),
+                    ],
+                  }),
                 ],
               }),
 
@@ -3396,28 +3476,8 @@ react_jsx_runtime.jsxs("div", {
           provider !== "auto" && provider !== "multi" && (zhPool.join(",") !== DEFAULT_ZH_POOL.join(",") || enPool.join(",") !== DEFAULT_EN_POOL.join(","))
             ? react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.languagePoolInactive })
             : null,
-          react_jsx_runtime.jsxs("div", {
-            className: "dshfs-field",
-            children: [
-              react_jsx_runtime.jsxs("label", {
-                className: "dshfs-check",
-                children: [
-                  react_jsx_runtime.jsx("input", {
-                    type: "checkbox",
-                    checked: engineRotation,
-                    disabled: !ready || saving,
-                    onChange: (e) => {
-                      setEngineRotation(e.target.checked);
-                      setDirty(true);
-                      setFailed(false);
-                      setSaveError("");
-                    },
-                  }),
-                  react_jsx_runtime.jsx(HintCard, { text: t.engineRotationHint, children: t.engineRotationLabel }),
                 ],
               }),
-            ],
-          }),
                 ],
               }) : null,
               // Tab 4: 行为（域名黑名单 / 安全搜索 / Bing 市场 / 全局开关 / 访问策略 / 会话规则）
@@ -4956,18 +5016,18 @@ react_jsx_runtime.jsxs("div", {
                 "data-dsh-section": "prompt",
                 children: [
                   renderScopeLegend(),
-                  renderPromptSegment(promptSegments[0]),
-                  renderToolsSegment(),
-                  renderPromptSegment(promptSegments[1]),
-                  renderPromptSegment(promptSegments[2]),
-                  researchInstalled.length > 0 ? renderPromptSegment(deepResearchPromptSegment) : null,
-                  renderConfidenceSegment(),
-                  renderFallbackSegment(),
-                  renderShellSegment(),
-                  renderPlaceholderSegment(),
-                  renderWebAccessDeniedSegment(),
-                  renderTurnBudgetDeniedSegment(),
-                  renderSwitchNoticeSegment(),
+                  showScope("sys") ? renderPromptSegment(promptSegments[0]) : null,
+                  showScope("sys", "tool") ? renderToolsSegment() : null,
+                  showScope("sys") ? renderPromptSegment(promptSegments[1]) : null,
+                  showScope("sys") ? renderPromptSegment(promptSegments[2]) : null,
+                  researchInstalled.length > 0 && showScope("sys") ? renderPromptSegment(deepResearchPromptSegment) : null,
+                  showScope("result") ? renderConfidenceSegment() : null,
+                  showScope("result") ? renderFallbackSegment() : null,
+                  showScope("result") ? renderShellSegment() : null,
+                  showScope("result") ? renderPlaceholderSegment() : null,
+                  showScope("result") ? renderWebAccessDeniedSegment() : null,
+                  showScope("result") ? renderTurnBudgetDeniedSegment() : null,
+                  showScope("switch") ? renderSwitchNoticeSegment() : null,
                 ],
               }),
               }) : null,
@@ -5162,7 +5222,16 @@ react_jsx_runtime.jsxs("div", {
                                   ],
                                 }),
                                 entry.kind === "engine" && names.length > 0
-                                  ? react_jsx_runtime.jsx("span", { className: "dshfs-extKind dshfs-extTagKey", children: t.extTagKey }, "tag-key")
+                                  ? react_jsx_runtime.jsx("span", {
+                                      className: "dshfs-extKind dshfs-extTagKey",
+                                      children: MODEL_SEARCH_ENGINES.includes(entry.id)
+                                        ? t.extTagKey
+                                        : KEY_FREE_QUOTA_ENGINE_IDS.includes(entry.id)
+                                          ? t.extTagKeyFree
+                                          : KEY_PAID_ONLY_ENGINE_IDS.includes(entry.id)
+                                            ? t.extTagKeyPaid
+                                            : t.extTagKey,
+                                    }, "tag-key")
                                   : entry.kind === "engine"
                                     ? react_jsx_runtime.jsx("span", { className: "dshfs-extKind dshfs-extTagFree", children: t.extTagFree }, "tag-free")
                                     : null,

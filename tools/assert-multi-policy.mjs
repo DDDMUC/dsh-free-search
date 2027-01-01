@@ -206,7 +206,13 @@ check("目标源数：没配时 deep = 2，其余 = 1",
   check("schema 默认关闭 engineRotation", src.includes("engineRotation: z.boolean().default(false)"));
   check("auto 与 multi 共用 planCandidates", src.includes("planCandidates(routerHead,") && src.includes("planCandidates(eligible,"));
   check("缓存 key 包含 engineRotation", src.includes("engineRotation: cfg.engineRotation === true"));
-  check("设置页暴露 engineRotation 开关", clientSrc.includes('path: ["engineRotation"]') && clientSrc.includes("t.engineRotationLabel"));
+  const poolPolicyBlock = clientSrc.slice(clientSrc.indexOf("t.poolPolicySection"), clientSrc.indexOf('renderPoolField("zh"'));
+  check(
+    "设置页暴露 engineRotation 开关并归入池策略区块",
+    clientSrc.includes('path: ["engineRotation"]')
+      && poolPolicyBlock.includes("t.poolPolicyLabel")
+      && poolPolicyBlock.includes("t.engineRotationLabel"),
+  );
 }
 
 // ---------- H. 共用候选规划与等价能力层轮换（#69） ----------

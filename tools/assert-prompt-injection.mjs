@@ -194,9 +194,9 @@ check("the panel renders three segments with the same rules, and asks the server
   assert.match(client, /renderPromptSegment\(promptSegments\[0\]\)/);
   assert.match(client, /renderPromptSegment\(promptSegments\[1\]\)/);
   assert.match(client, /const renderPromptSegment = \(segment\) => \{/);
-  assert.match(client, /renderPromptSegment\(promptSegments\[0\]\),/);
-  assert.match(client, /renderToolsSegment\(\),/);
-  assert.match(client, /renderPromptSegment\(promptSegments\[1\]\),/);
+  assert.match(client, /showScope\("sys"\) \? renderPromptSegment\(promptSegments\[0\]\) : null/);
+  assert.match(client, /showScope\("sys", "tool"\) \? renderToolsSegment\(\) : null/);
+  assert.match(client, /showScope\("sys"\) \? renderPromptSegment\(promptSegments\[1\]\) : null/);
   assert.match(client, /const blocksEn = buildBlocksForLang\(promptConfig, "en", promptContext\);/);
   assert.match(client, /const blocksZh = buildBlocksForLang\(promptConfig, "zh", promptContext\);/);
   assert.match(client, /const blocksRu = buildBlocksForLang\(promptConfig, "ru", promptContext\);/);
@@ -217,6 +217,13 @@ check("each segment has a title, a pager, one read-only page per language and it
   assert.match(client, /title: t\.segState,/);
   assert.match(client, /children: \[t\.segTools, scopeBadge\("sys"\), scopeBadge\("tool"\)\]/);
   assert.match(client, /renderScopeLegend\(\)/);
+  assert.match(client, /const \[promptScopeFilter, setPromptScopeFilter\] = react\.useState\("all"\)/);
+  assert.match(client, /dshfs-scopeFilter/);
+  assert.match(client, /t\.scopeAll/);
+  assert.match(client, /const showScope = \(\.\.\.kinds\) => promptScopeFilter === "all" \|\| kinds\.includes\(promptScopeFilter\)/);
+  assert.match(client, /showScope\("sys", "tool"\) \? renderToolsSegment\(\) : null/);
+  assert.match(client, /showScope\("result"\) \? renderConfidenceSegment\(\) : null/);
+  assert.match(client, /showScope\("switch"\) \? renderSwitchNoticeSegment\(\) : null/);
   assert.match(client, /title: t\.segConstraints,/);
   // The pager must agree with the server on how many built-in pages come first,
   // otherwise the settings page shows a language page as an editable user page.

@@ -454,6 +454,15 @@ await check("the whitelist merges external engines into the credential groups", 
   assert.match(fn, /isExternalEngine\(id\)/, "the EXT badge is decided by the same predicate");
   assert.match(fn, /dshfs-pillExt/, "external engines keep a visible EXT badge");
   assert.match(client, /KEY_FREE_QUOTA_ENGINE_IDS = \[[\s\S]*?"webz"/, "keyed external engines with free quota join the key-free group");
+  const settingsSrc = fs.readFileSync(new URL("../src/client/settings.js", import.meta.url), "utf8");
+  const i18nSrc = fs.readFileSync(new URL("../src/client/i18n.js", import.meta.url), "utf8");
+  assert.match(settingsSrc, /KEY_FREE_QUOTA_ENGINE_IDS\.includes\(entry\.id\)/, "extension cards distinguish free-quota keyed engines");
+  assert.match(settingsSrc, /KEY_PAID_ONLY_ENGINE_IDS\.includes\(entry\.id\)/, "extension cards distinguish paid-only keyed engines");
+  assert.match(i18nSrc, /extTagKeyFree:/, "extension card free-quota label exists");
+  assert.match(i18nSrc, /extTagKeyPaid:/, "extension card paid-only label exists");
+  assert.equal((i18nSrc.match(/extTagKeyFree:/g) ?? []).length, 3);
+  assert.equal((i18nSrc.match(/extTagKeyPaid:/g) ?? []).length, 3);
+  assert.match(i18nSrc, /Hobby 免费：30 次\/分 · 500 次\/小时/);
   assert.match(client, /KEY_PAID_ONLY_ENGINE_IDS = \[[\s\S]*?"kimi"/, "keyed external paid-only engines join the key-paid group");
   assert.match(client, /isExternalEngine\(id\) && !isModelSearchEngine\(id\) && \(catalogEngine\(id\)\?\.requiresKey\?\.length \?\? 0\) > 0 && !KEY_FREE_QUOTA_ENGINE_IDS\.includes\(id\)/, "unknown keyed external engines fall back to the paid-only group");
   assert.match(client, /isExternalEngine\(id\)\) return \(catalogEngine\(id\)\?\.requiresKey\?\.length \?\? 0\) === 0/, "a keyless external engine joins the free group");

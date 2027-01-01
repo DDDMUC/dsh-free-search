@@ -31,6 +31,8 @@ check("tab items have comfortable hit area and hover state", () => {
   assert.match(item, /padding:8px 14px/);
   assert.match(item, /border-radius:9px/);
   assert.match(item, /white-space:nowrap/);
+  assert.match(item, /user-select:text/);
+  assert.match(rule(".dshfs-subtabItem"), /user-select:text/);
   assert.match(rule(".dshfs-tabItem:hover"), /background:rgba\(47,107,255,\.07\)/);
 });
 

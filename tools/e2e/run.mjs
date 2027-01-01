@@ -262,6 +262,14 @@ try {
     await page.locator('.dshfs-tabItem[data-dsh-section="routing"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "routing");
     assert.ok(await page.locator("#dshfs-anchor-fallback").isVisible());
+    const routingSubLabels = await page.locator('[data-dsh-tab="routing"] .dshfs-subtabItem').allInnerTexts();
+    assert.deepEqual(routingSubLabels, ["回退链", "语言池"]);
+    assert.equal(await page.locator("#dshfs-anchor-pools").isVisible(), false);
+    await page.locator('[data-dsh-tab="routing"] .dshfs-subtabItem', { hasText: "语言池" }).click();
+    assert.ok(await page.locator("#dshfs-anchor-pools").isVisible());
+    assert.equal(await page.locator("#dshfs-anchor-fallback").isVisible(), false);
+    await page.locator('[data-dsh-tab="routing"] .dshfs-subtabItem', { hasText: "回退链" }).click();
+    assert.ok(await page.locator("#dshfs-anchor-fallback").isVisible());
     assert.equal(await page.locator("#dshfs-anchor-behavior").isVisible(), false);
     await page.locator('.dshfs-tabItem[data-dsh-section="behavior"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "behavior");
@@ -334,6 +342,34 @@ try {
     await page.locator('.dshfs-overview button[aria-controls="dshfs-anchor-performance"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "fetch");
     assert.ok(await page.locator("#dshfs-cache-ttl-input").isVisible());
+    await page.close();
+  });
+
+  await scenario("prompt scope legend filters segments and All restores them", async () => {
+    const page = await newPage();
+    await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
+    await page.waitForSelector(".dshfs-tabs", { timeout: 15000 });
+    await page.locator('.dshfs-tabItem[data-dsh-section="prompt"]').click();
+    const legend = page.locator(".dshfs-scopeLegend");
+    await legend.waitFor({ timeout: 10000 });
+    const filters = legend.locator(".dshfs-scopeFilter");
+    assert.deepEqual(await filters.allInnerTexts(), ["全部", "常驻系统提示词", "常驻工具声明", "返回结果", "切换时注入"]);
+    const segmentCount = () => page.locator("#dshfs-anchor-prompt .dshfs-segment").count();
+    const allCount = await segmentCount();
+    assert.ok(allCount > 5, `expected prompt segments, got ${allCount}`);
+    await filters.filter({ hasText: "常驻工具声明" }).click();
+    assert.equal(await segmentCount(), 1);
+    assert.match(await page.locator("#dshfs-anchor-prompt .dshfs-segment").innerText(), /常驻工具声明/);
+    await filters.filter({ hasText: "返回结果" }).click();
+    const resultCount = await segmentCount();
+    assert.ok(resultCount > 0 && resultCount < allCount);
+    const resultTexts = await page.locator("#dshfs-anchor-prompt .dshfs-segment").allInnerTexts();
+    assert.ok(resultTexts.every((text) => text.includes("返回结果")));
+    await filters.filter({ hasText: "切换时注入" }).click();
+    assert.equal(await segmentCount(), 1);
+    assert.match(await page.locator("#dshfs-anchor-prompt .dshfs-segment").innerText(), /切换时注入/);
+    await filters.filter({ hasText: "全部" }).click();
+    assert.equal(await segmentCount(), allCount);
     await page.close();
   });
 

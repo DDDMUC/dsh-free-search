@@ -29,7 +29,7 @@ check("the separator is a real rule, not a comment", () => {
 
 check("only intra-tab sections carry the separator marker", () => {
   const count = (client.match(MARKER) ?? []).length;
-  assert.equal(count, 2, `expected 2 intra-tab separators (pools, diagnostics), found ${count}`);
+  assert.equal(count, 1, `expected 1 intra-tab separator (diagnostics), found ${count}`);
 });
 
 check("each marker sits on an intra-tab module, never on the first module of a tab", () => {
@@ -40,35 +40,31 @@ check("each marker sits on an intra-tab module, never on the first module of a t
     const window = client.slice(at - 400, at + 60);
     assert.ok(window.includes(`"data-dsh-sep": "above",`), `section ${id} has no separator`);
   }
-  for (const first of ["engines", "data", "fallback", "behavior", "fetch", "performance", "prompt", "extensions"]) {
+  for (const first of ["engines", "data", "fallback", "pools", "behavior", "fetch", "performance", "prompt", "extensions"]) {
     const win = client.slice(sectionAt(first) - 400, sectionAt(first) + 60);
     assert.equal(win.includes(`"data-dsh-sep": "above",`), false, `tab/sub-tab lead module "${first}" must not draw a line above itself`);
   }
 });
 
-check("the language pool draws one line for the whole module", () => {
-  // 语言池里有两个池字段 + 一个「按次计费参与池」字段。线只在模块开头一次，
-  // 否则语言池会被劈成两半。
+check("the language pool page is a sub-tab lead module without a separator", () => {
+  // Routing now splits fallback chain and language pools into two sub-tabs, so
+  // the pools page opens cleanly with no line above its first field.
   const pools = client.slice(client.indexOf("t.poolPolicyLabel") - 600, client.indexOf("renderPoolField(\"en\""));
-  assert.equal((pools.match(MARKER) ?? []).length, 1, "the pools module must draw exactly one line");
+  assert.equal((pools.match(MARKER) ?? []).length, 0, "the pools sub-tab lead module must not draw a line above itself");
 });
 
-check("fallback triggers close the fallback module, not the pools module", () => {
-  // 「回退触发条件」管的是失败类别能不能换引擎，跟语言池无关。它必须落在
-  // 回退分区的第一条线之后、语言池分区那条线之前，否则视觉上会被算进语言池。
+check("fallback triggers stay inside the fallback sub-tab, before the language pools page", () => {
   const fallbackSection = client.indexOf(`"data-dsh-section": "fallback"`);
   const triggers = client.indexOf("t.fallbackOnHint");
-  const poolsSep = client.lastIndexOf(`"data-dsh-sep": "above",`, client.indexOf("t.poolPolicyLabel"));
+  const poolsPane = client.indexOf('routingSubTab === "pools"');
+  const firstPool = client.indexOf(`renderPoolField("zh"`);
   assert.ok(fallbackSection > 0, "fallback section missing");
   assert.ok(triggers > 0, "fallback trigger checkbox group missing");
-  assert.ok(poolsSep > 0, "pools module separator missing");
+  assert.ok(poolsPane > 0, "pools sub-tab pane missing");
   assert.ok(
-    fallbackSection < triggers && triggers < poolsSep,
-    "fallback triggers must sit inside the fallback module (after its section marker, before the pools separator)",
+    fallbackSection < triggers && triggers < poolsPane && poolsPane < firstPool,
+    "fallback triggers must sit inside the fallback sub-tab before the language pools pane",
   );
-  // 也不该再插在语言池字段后面。
-  const firstPool = client.indexOf(`renderPoolField("zh"`);
-  assert.ok(triggers < firstPool, "fallback triggers must not follow the language pool fields");
 });
 
 console.log(`OK: ${checks} section separator checks passed`);

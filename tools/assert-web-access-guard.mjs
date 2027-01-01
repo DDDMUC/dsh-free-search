@@ -154,7 +154,7 @@ try {
     const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
     assert.match(client, /const renderWebAccessDeniedSegment = \(\) =>/);
     assert.match(client, /runtimeHead\(t\.runtimeWebAccessDeniedHint, t\.runtimeWebAccessDenied, runtimeLangButtons\(\)\)/);
-    assert.match(client, /renderWebAccessDeniedSegment\(\),/);
+    assert.match(client, /showScope\("result"\) \? renderWebAccessDeniedSegment\(\) : null/);
     assert.match(client, /用户已禁用网页搜索和 web_fetch，勿再次尝试；仅使用现有对话上下文和本地文件作答。/);
   });
 

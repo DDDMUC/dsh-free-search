@@ -126,7 +126,7 @@ try {
     const clientSrc = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
     assert.match(clientSrc, /const renderSwitchNoticeSegment = \(\) =>/);
     assert.match(clientSrc, /runtimeHead\(t\.runtimeSwitchNoticeHint, t\.runtimeSwitchNotice, runtimeLangButtons\(\)\)/);
-    assert.match(clientSrc, /renderSwitchNoticeSegment\(\),/);
+    assert.match(clientSrc, /showScope\("switch"\) \? renderSwitchNoticeSegment\(\) : null/);
     assert.match(clientSrc, /copy\.switchMuteTurn\(\{ turn: "N", prev: "<prev>" \}\)/);
     assert.match(clientSrc, /copy\.switchRestore\(\{ turn: "N", target: "<prev>" \}\)/);
     assert.match(clientSrc, /runtimeSwitchNotice:\s*"会话切换提醒"/);

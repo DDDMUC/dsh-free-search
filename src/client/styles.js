@@ -23,13 +23,13 @@ const css = [
   ".dshfs-body{flex-direction:column;gap:20px;padding:0 20px 20px;display:flex;animation:dshfsFadeIn 240ms cubic-bezier(.4,0,.2,1) forwards}",
   "@media (prefers-reduced-motion: reduce){.dshfs-body{animation:none}}",
   ".dshfs-tabs{display:flex;align-items:center;gap:4px;padding:4px;border:1px solid rgba(34,48,84,.08);border-radius:12px;background:rgba(34,48,84,.04);overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}",
-  ".dshfs-tabItem{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border:0;border-radius:9px;background:transparent;color:inherit;opacity:.72;font:inherit;font-size:13px;font-weight:500;line-height:1.25;white-space:nowrap;cursor:pointer;transition:background .15s ease,color .15s ease,opacity .15s ease,box-shadow .15s ease}",
+  ".dshfs-tabItem{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border:0;border-radius:9px;background:transparent;color:inherit;opacity:.72;font:inherit;font-size:13px;font-weight:500;line-height:1.25;white-space:nowrap;cursor:pointer;user-select:text;-webkit-user-select:text;transition:background .15s ease,color .15s ease,opacity .15s ease,box-shadow .15s ease}",
   ".dshfs-tabItem:hover{opacity:1;background:rgba(47,107,255,.07)}",
   ".dshfs-tabItemActive,.dshfs-tabItemActive:hover{opacity:1;font-weight:650;color:#fff;background:linear-gradient(135deg,#1f4ed1,#0c6ebd);box-shadow:0 4px 12px rgba(47,107,255,.22)}",
   ".dshfs-tabPane{display:none;flex-direction:column;gap:20px;min-width:0}",
   ".dshfs-tabPaneActive{display:flex}",
   ".dshfs-subtabs{display:flex;align-items:center;gap:18px;border-bottom:1px solid rgba(0,0,0,.08);padding:0 2px}",
-  ".dshfs-subtabItem{position:relative;border:0;background:transparent;color:inherit;opacity:.62;font:inherit;font-size:13px;font-weight:500;padding:8px 2px 10px;cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .15s ease,opacity .15s ease,border-color .15s ease}",
+  ".dshfs-subtabItem{position:relative;border:0;background:transparent;color:inherit;opacity:.62;font:inherit;font-size:13px;font-weight:500;padding:8px 2px 10px;cursor:pointer;white-space:nowrap;user-select:text;-webkit-user-select:text;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .15s ease,opacity .15s ease,border-color .15s ease}",
   ".dshfs-subtabItem:hover{opacity:.95}",
   ".dshfs-subtabItemActive{opacity:1;font-weight:600;color:#1f4ed1;border-bottom-color:#1f4ed1}",
   ".dshfs-subPane{display:none;flex-direction:column;gap:18px;min-width:0}",
@@ -211,6 +211,10 @@ const css = [
   ".dshfs-researchGrid>.dshfs-cell{justify-content:space-between}",
   ".dshfs-researchGrid>.dshfs-cellWide{flex:1 1 240px;max-width:none}",
   ".dshfs-fieldRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}",
+  ".dshfs-poolPolicy{gap:10px}",
+  ".dshfs-poolPolicy>.dshfs-fieldRow>.dshfs-label{flex:1 1 200px;min-width:0;font-weight:500;color:inherit}",
+  ".dshfs-poolPolicy .dshfs-dd{flex:0 1 360px;min-width:240px}",
+  ".dshfs-poolPolicy .dshfs-platform{align-self:flex-start}",
   ".dshfs-fieldRow>.dshfs-dd{width:auto;flex:0 1 220px;min-width:140px}",
   ".dshfs-hint{color:#6e6e73;margin:0;font-size:13px;line-height:1.4}",
   // 悬停卡片触发器：贴在标题末尾的 ⓘ 小按钮，不占行高。
@@ -1054,6 +1058,10 @@ const css = [
   ".dshfs-scopeTool{background:rgba(124,58,237,.10);color:#6d28d9}",
   ".dshfs-scopeResult{background:rgba(22,163,74,.10);color:#15803d}",
   ".dshfs-scopeSwitch{background:rgba(217,119,6,.12);color:#b45309}",
+  ".dshfs-scopeAll{background:rgba(255,196,0,.14);color:#8a6d00}",
+  ".dshfs-scopeFilter{appearance:none;border:0;margin:0;font-family:inherit;font-size:10.5px;font-weight:500;line-height:1.4;cursor:pointer}",
+  ".dshfs-scopeFilter:focus-visible{outline:2px solid rgba(0,113,227,.45);outline-offset:1px}",
+  "@media (prefers-color-scheme: dark){.dshfs-scopeAll{background:rgba(255,196,0,.16);color:#e8c15a}}",
   "@media (prefers-color-scheme: dark){.dshfs-scopeLegend{border-color:var(--dsw-alias-border-l1,rgba(255,255,255,.09));background:rgba(255,255,255,.03)}.dshfs-scopeSys{background:rgba(96,165,250,.18);color:#93c5fd}.dshfs-scopeTool{background:rgba(167,139,250,.18);color:#c4b5fd}.dshfs-scopeResult{background:rgba(48,209,88,.18);color:#6ee7a0}.dshfs-scopeSwitch{background:rgba(251,191,36,.18);color:#fcd34d}}"
 ].join("");
 const tagId = "dsh-free-search/card.css";

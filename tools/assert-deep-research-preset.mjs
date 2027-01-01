@@ -427,7 +427,7 @@ await check("settings UI renders deep-research prompt via shared renderPromptSeg
   assert.match(client, /deepResearchPromptPages/);
   assert.match(client, /deepResearchPromptIndex/);
   assert.match(client, /fold: \{ open: drPromptOpen, setOpen: setDrPromptOpen \}/);
-  assert.match(client, /renderPromptSegment\(promptSegments\[2\]\),\s*\n\s*researchInstalled\.length > 0 \? renderPromptSegment\(deepResearchPromptSegment\) : null,/);
+  assert.match(client, /showScope\("sys"\) \? renderPromptSegment\(promptSegments\[2\]\) : null,\s*\n\s*researchInstalled\.length > 0 && showScope\("sys"\) \? renderPromptSegment\(deepResearchPromptSegment\) : null,/);
   assert.match(client, /renderPromptPager\(segment\)/);
   assert.match(client, /readOnly: kind !== "user"/);
   assert.match(client, /先拟定唯一全面方案/);
