@@ -2,6 +2,7 @@
 import { bridgeActivity, bridgeActivityPayload, bridgeActivityClear, bridgeDeepResearchStatus } from "./bridge.js";
 import { activityText, countText, subscribeUiLocale, getUiLocale } from "./i18n.js";
 import { getOpenInSidebarBrowser } from "./state.js";
+import { activityMarkdown } from "../../lib/activity_markdown.js";
 import { el, isPageHidden, onPageVisible, activityAgo, activityFailureLabel, activitySkipLabel, ActivitySwitchBar } from "./activity_shared.js";
 // Keep SessionPolicyView imported before DeepResearchView so Rollup emits them in that order.
 import { SessionPolicyView } from "./session_policy_view.js";
@@ -101,6 +102,13 @@ function ActivitySources({ record, t }) {
                   el("span", { className: "dsfs-act-srcHost", children: source.host || "" }),
                 ],
               }),
+              Array.isArray(source.engines) && source.engines.length >= 2
+                ? el("span", {
+                    className: "dsfs-act-srcConsensus",
+                    title: t.consensusN ? t.consensusN(source.engines.length) : "",
+                    children: t.consensusN ? t.consensusN(source.engines.length) : `×${source.engines.length}`,
+                  }, "consensus")
+                : null,
               // 哪个引擎找到的这一条。合并去重后可能不止一个，所以是一组标签，
               // 贴在整行右侧、垂直居中。
               Array.isArray(source.engines) && source.engines.length > 0
@@ -852,6 +860,27 @@ function ActivityBody(props) {
       el("div", {
         className: "dsfs-act-foot",
         children: [
+          record
+            ? el("button", {
+                type: "button",
+                className: "dsfs-act-ghost",
+                title: t.exportMd,
+                onClick: () => {
+                  try {
+                    const blob = new Blob([activityMarkdown(record)], { type: "text/markdown;charset=utf-8" });
+                    const href = URL.createObjectURL(blob);
+                    const anchor = document.createElement("a");
+                    anchor.href = href;
+                    anchor.download = `free-search-${new Date().toISOString().replace(/[:.]/g, "-")}.md`;
+                    document.body.appendChild(anchor);
+                    anchor.click();
+                    anchor.remove();
+                    setTimeout(() => URL.revokeObjectURL(href), 1000);
+                  } catch {}
+                },
+                children: t.exportMd,
+              }, "export")
+            : null,
           el("button", { type: "button", className: "dsfs-act-ghost", onClick: clearAll, children: t.clear }),
           // 「模型收到的」和「历史」一样是一页，入口放在页脚这一排一起。
           record && record.text
@@ -902,4 +931,4 @@ function ActivityTitle(props) {
   return activityText(activeLive).title;
 }
 
-export { activityAgo, activityFailureLabel, activitySkipLabel, ActivityEngines, ActivitySources, ActivityCurrent, actEsc, actIsCjk, actWeight, actTokens, actEstimate, actLineKind, actTokenHtml, actUrlKey, actLinkLines, ActivityBody, ActivityTitle };
+export { activityAgo, activityFailureLabel, activitySkipLabel, ActivityEngines, ActivitySources, ActivityCurrent, actEsc, actIsCjk, actWeight, actTokens, actEstimate, actLineKind, actTokenHtml, actUrlKey, actLinkLines, activityMarkdown, ActivityBody, ActivityTitle };

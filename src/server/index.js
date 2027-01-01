@@ -40,7 +40,7 @@ import { createResearchHost } from "../../lib/research_host.js";
 import { installStatus, isValidPackageName, startInstall, startRemove, resolvePnpm, pnpmInvocation } from "../../lib/external_install.js";
 import { autoInstallMigrations, isPackageInstalled, readMigrationManifest } from "../../lib/engine_migrations.js";
 import { stripTrackingParams, normalizeUrlForDedupe } from "../../lib/url_norm.js";
-import { selectEngines, planCandidates, planTopUp, resolveMinSources, describeTarget, credentialRequirement, partitionByCredentials, rankMergedResults, domainOf, REQUIRED_CREDENTIALS , normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveMinSources, effectiveSearchBudgetMs } from "../../lib/multi_policy.js";
+import { selectEngines, planCandidates, planTopUp, resolveMinSources, describeTarget, credentialRequirement, partitionByCredentials, rankMergedResults, consensusOf, domainOf, REQUIRED_CREDENTIALS , normalizeSearchProfile, profileAppliesTo, profileWantsMulti, effectiveMaxEngines, effectiveMinSources, effectiveSearchBudgetMs } from "../../lib/multi_policy.js";
 import { assessResultQuality } from "../../lib/result_quality.js";
 import { summarizeEvidence, formatEvidenceSummary, appendEvidenceSummary, stripEvidenceSummary } from "../../lib/evidence_summary.js";
 import { attachSearchTrace, getSearchTrace, observabilityMeta } from "../../lib/search_trace.js";
@@ -3268,6 +3268,8 @@ function apply(ctx, config) {
       if (typeof source.authority === "number" && Number.isFinite(source.authority)) out.authority = source.authority;
       out.source_tier = classifySourceTier(source.url, source.source_tier);
       out.seenIn = Array.from(seenInSet);
+      out.corroboration = seenInSet.size;
+      out.consensus = consensusOf({ seenIn: out.seenIn });
       return out;
     });
 
@@ -4209,6 +4211,8 @@ function apply(ctx, config) {
                       score: { type: "number" },
                       authority: { type: "number" },
                       source_tier: { type: "string" },
+                      consensus: { type: "string" },
+                      corroboration: { type: "number" },
                       seenIn: {
                         type: "array",
                         items: { type: "string" },
@@ -4222,7 +4226,10 @@ function apply(ctx, config) {
             render(args, value) {
               const lines = value.sources.map((s) => {
                 const seenStr = Array.isArray(s.seenIn) && s.seenIn.length > 0 ? ` [seen in: ${s.seenIn.join(", ")}]` : "";
-                return `- [${s.title ?? s.url}](${s.url})${seenStr}${qualitySuffix(s)}${s.snippet ? ` - ${s.snippet}` : ""}${s.publishedAt ? ` (${s.publishedAt})` : ""}`;
+                const consensusStr = s.consensus === "consensus"
+                  ? ` [consensus ×${s.corroboration ?? s.seenIn?.length ?? 2}]`
+                  : s.consensus === "single" ? " [single-source]" : "";
+                return `- [${s.title ?? s.url}](${s.url})${seenStr}${consensusStr}${qualitySuffix(s)}${s.snippet ? ` - ${s.snippet}` : ""}${s.publishedAt ? ` (${s.publishedAt})` : ""}`;
               });
               const note = stripEvidenceSummary(value.content);
               // 空结果时区分「真的没搜到」与「引擎出错」：有 note（失败原因等）就展示，而不是谎报 No results

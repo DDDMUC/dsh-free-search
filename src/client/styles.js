@@ -676,6 +676,7 @@ const css = [
   // 来源行第二行：域名 + 找到它的引擎。引擎标签靠右，域名过长时先压缩域名。
   ".dsfs-act-srcEngines{flex:none;display:flex;align-items:center;gap:5px;margin-left:auto}",
   ".dsfs-act-srcEngine{flex:none;font-size:12px;color:#5a5a5f;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,.048);line-height:1.45;white-space:nowrap}",
+  ".dsfs-act-srcConsensus{flex:none;font-size:11px;font-weight:600;color:#15803d;background:rgba(22,163,74,.12);padding:2px 7px;border-radius:999px;line-height:1.4;white-space:nowrap}",
   ".dsfs-act-emptyLine{margin:0;font-size:12px;color:#8e8e93;line-height:1.5}",
   ".dsfs-act-foot{border-top:1px solid rgba(0,0,0,.07);background:rgba(250,250,252,.78);padding:8px 10px;display:flex;align-items:center;gap:4px;flex:none}",
   ".dsfs-act-ghost{font-size:11.5px;font-weight:500;color:#6e6e73;background:none;border:0;cursor:pointer;padding:4px 8px;border-radius:7px;transition:background 140ms ease,color 140ms ease;white-space:nowrap}",
@@ -891,7 +892,7 @@ const css = [
   ".dsfs-act-chipN{color:#6ce18a;background:rgba(48,209,88,.16)}",
   ".dsfs-act-chipTag{color:#c7c7cc;background:rgba(255,255,255,.10)}",
   ".dsfs-act-src:hover,.dsfs-act-srcRow:hover{background:rgba(255,255,255,.07)}",
-  ".dsfs-act-srcEngine{color:#c7c7cc;background:rgba(255,255,255,.10)}",
+  ".dsfs-act-srcEngine{color:#c7c7cc;background:rgba(255,255,255,.10)}.dsfs-act-srcConsensus{color:#6ee7a0;background:rgba(48,209,88,.18)}",
   ".dsfs-act-foot,.dsfs-act-sub{border-color:rgba(255,255,255,.09);background:rgba(28,28,30,.55)}",
   ".dsfs-act-state,.dsfs-act-subCount,.dsfs-act-histN{background:rgba(255,255,255,.08)}",
   ".dsfs-act-icon{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.11);color:#e5e5e7}",

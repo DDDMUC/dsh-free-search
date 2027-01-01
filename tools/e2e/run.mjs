@@ -556,7 +556,7 @@ try {
         ms: 1200,
         ok: true,
         engines: [{ id: "bing", status: "ok", count: 1, ms: 900 }],
-        sources: [{ title: "A", url: "https://a.example/one", host: "a.example" }],
+        sources: [{ title: "A", url: "https://a.example/one", host: "a.example", engines: ["bing", "anysearch"] }],
         totalResults: 1,
         cache: "miss",
         text: {
@@ -583,6 +583,16 @@ try {
       return window.__E2E__.mountRightbar({ sessionId: "e2e-sched-1", locale: "zh" });
     }, { longText, ctxText });
     await page.waitForSelector(".dsfs-act-ghostNav", { timeout: 10000 });
+    await page.waitForSelector(".dsfs-act-srcConsensus", { timeout: 10000 });
+    assert.equal(await page.locator(".dsfs-act-srcConsensus").innerText(), "共识 ×2");
+    const exportButton = page.locator(".dsfs-act-ghost").filter({ hasText: "导出 MD" });
+    const [mdDownload] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
+    assert.match(mdDownload.suggestedFilename(), /^free-search-.*\.md$/);
+    const mdStream = await mdDownload.createReadStream();
+    let md = "";
+    for await (const chunk of mdStream) md += chunk.toString("utf8");
+    assert.ok(md.includes("https://a.example/one"), "exported Markdown lists the source URL");
+    assert.ok(md.includes("- bing: ok (1)"), "exported Markdown lists engine status");
     await page.locator(".dsfs-act-ghostNav").filter({ hasText: "模型收到" }).click();
     await page.waitForSelector(".dsfs-act-foldNote", { timeout: 10000 });
     const foldText = await page.locator(".dsfs-act-foldNote").innerText();
