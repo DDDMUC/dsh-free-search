@@ -36,7 +36,11 @@
     safeSearch: "off",
     multiMaxResults: 20,
     searchBudgetMs: 30000,
-    toolbox: false,
+    toolbox: true,
+    enginePromptMode: "compact",
+    maxFetchesPerTurn: 4,
+    maxCharsPerTurn: 24000,
+    snippetBudgetChars: 6000,
     disabledTools: [],
     sessionEnginePolicy: { scheduled: { disabledEngines: [] }, rules: [] },
   });

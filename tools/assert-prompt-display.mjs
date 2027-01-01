@@ -21,6 +21,7 @@ const check = async (name, fn) => {
 
 const FRESH = {
   provider: "bing",
+  enginePromptMode: "full",
   promptLanguage: "en",
   promptStatePages: [],
   promptStateIndex: 0,

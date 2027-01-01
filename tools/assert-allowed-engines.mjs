@@ -95,12 +95,12 @@ check("auto routing stays inside the chain for normal, SERP and explicit-only en
 });
 
 check("the built-in prompt lists only allowed engines without preferred mode", () => {
-  const blocks = buildBuiltinPromptBlocks({ provider: "exa", allowedEngines: ["exa"] });
+  const blocks = buildBuiltinPromptBlocks({ provider: "exa", enginePromptMode: "full", allowedEngines: ["exa"] });
   const [line] = blocks.state.en.split("\n");
   assert.equal(line, "Enabled engines: exa.");
   assert.equal(blocks.state.en.includes("Current mode"), false);
   assert.equal(blocks.state.en.includes("tavily"), false);
-  const zh = buildBuiltinPromptBlocks({ provider: "auto", allowedEngines: ["exa"] }).state.zh;
+  const zh = buildBuiltinPromptBlocks({ provider: "auto", enginePromptMode: "full", allowedEngines: ["exa"] }).state.zh;
   assert.match(zh, /^已启用引擎：exa。/);
   assert.equal(zh.includes("tavily"), false);
 });

@@ -213,6 +213,15 @@ check("目标源数：没配时 deep = 2，其余 = 1",
       && poolPolicyBlock.includes("t.poolPolicyLabel")
       && poolPolicyBlock.includes("t.engineRotationLabel"),
   );
+  check(
+    "池策略计费警告只在切换策略时短暂显示，不再随已保存配置常驻",
+    /const \[poolWarnVisible, setPoolWarnVisible\] = react\.useState\(false\)/.test(clientSrc)
+      && clientSrc.includes("poolWarnTimerRef")
+      && clientSrc.includes("flashPoolWarn")
+      && poolPolicyBlock.includes("flashPoolWarn()")
+      && poolPolicyBlock.includes("poolWarnVisible")
+      && !/poolPolicy\s*!==\s*"off"\s*\?\s*react_jsx_runtime\.jsx\("p"/.test(poolPolicyBlock),
+  );
 }
 
 // ---------- H. 共用候选规划与等价能力层轮换（#69） ----------

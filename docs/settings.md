@@ -156,7 +156,8 @@ promptDisplayIndex: 0        # 当前注入第几页（0 = 内置英文，1 = �
 promptToolsLang: ""          # the language of the tool lines, zh or en; empty follows promptLanguage
 promptToolsLang: ""          # 工具段那句话的语言，zh 或 en；留空跟随 promptLanguage
 disabledTools: []           # 关掉的工具不再注册（例如 [domain_search]），schema 一并从上下文消失
-toolbox: false              # true = 长尾工具收进一个 extra_search 工具（volatile：保存后即时重注册，无需重启插件）
+toolbox: true               # 默认开启；false = 长尾工具逐个声明。开启时收进一个 extra_search 工具（volatile：保存后即时重注册，无需重启插件）
+enginePromptMode: compact   # 系统提示里的引擎清单：full（完整列表）/ compact（默认，一行路由说明）/ off（省略引擎信息）
 sessionEnginePolicy:        # #248：会话/来源级引擎硬排除（volatile，保存即生效）
   scheduled:
     disabledEngines: []     # 定时调度（source.kind=schedule）轮次默认排除的引擎，如 [yuanbao]；随后由人类发言的轮次不受影响

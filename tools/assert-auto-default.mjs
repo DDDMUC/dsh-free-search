@@ -97,14 +97,14 @@ await check("the generated prompt stays stable regardless of auto default", asyn
   let usText = "";
   await withEnv(undefined, () =>
     resolveAutoDefaultProvider({ fetchImpl: only(TRACE, "loc=CN"), force: true }).then(() => {
-      cnText = buildBuiltinPromptBlocks({}).state.en;
+      cnText = buildBuiltinPromptBlocks({ enginePromptMode: "full" }).state.en;
       assert.match(cnText, /^Enabled engines:/);
       assert.equal(cnText.includes("Current mode:"), false);
     })
   );
   await withEnv(undefined, () =>
     resolveAutoDefaultProvider({ fetchImpl: only(TRACE, "loc=US"), force: true }).then(() => {
-      usText = buildBuiltinPromptBlocks({}).state.en;
+      usText = buildBuiltinPromptBlocks({ enginePromptMode: "full" }).state.en;
       assert.equal(usText, cnText);
     })
   );

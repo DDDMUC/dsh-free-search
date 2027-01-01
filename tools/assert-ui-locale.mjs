@@ -965,6 +965,7 @@ await check("prompt preview uses the shared builder for tier, pools, ceiling and
     active: "en",
     value: {
       provider: "auto",
+      enginePromptMode: "full",
       searchProfile: "deep",
       promptLanguage: "en",
       toolbox: true,

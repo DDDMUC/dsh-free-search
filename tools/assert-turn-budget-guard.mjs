@@ -128,8 +128,8 @@ check("client bundle stays free of node builtins and wires 3 controls + tri-ling
 check("server Config and hooks wire turn budget guard", () => {
   const server = fs.readFileSync(new URL("../src/server/index.js", import.meta.url), "utf8");
   assert.match(server, /maxSearchesPerTurn: z\.number\(\)\.default\(0\)\.volatile\(\)/);
-  assert.match(server, /maxFetchesPerTurn: z\.number\(\)\.default\(0\)\.volatile\(\)/);
-  assert.match(server, /maxCharsPerTurn: z\.number\(\)\.default\(0\)\.volatile\(\)/);
+  assert.match(server, /maxFetchesPerTurn: z\.number\(\)\.default\(4\)\.volatile\(\)/);
+  assert.match(server, /maxCharsPerTurn: z\.number\(\)\.default\(24000\)\.volatile\(\)/);
   assert.match(server, /turnBudgetGuard\.check\(/);
   assert.match(server, /turnBudgetGuard\.recordStart\(/);
   assert.match(server, /turnBudgetGuard\.recordResultChars\(/);

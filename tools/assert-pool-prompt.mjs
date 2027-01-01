@@ -16,6 +16,7 @@ const check = (name, fn) => {
 const blocks = (cfg) =>
   buildBuiltinPromptBlocks({
     provider: "auto",
+    enginePromptMode: "full",
     allowedEngines: ["metaso", "bing"],
     zhPool: ["metaso", "bing"],
     enPool: ["bing"],
@@ -52,6 +53,7 @@ check("multi widens the wording to concurrent charges", () => {
 check("pool prompt stays stable across provider=multi vs bing while reflecting poolPolicy", () => {
   const withMulti = buildBuiltinPromptBlocks({
     provider: "multi",
+    enginePromptMode: "full",
     poolPolicy: "multi",
     allowedEngines: ["metaso", "bing"],
     fallbackOrder: ["bing", "metaso"],
@@ -59,6 +61,7 @@ check("pool prompt stays stable across provider=multi vs bing while reflecting p
   }).state.en;
   const withBing = buildBuiltinPromptBlocks({
     provider: "bing",
+    enginePromptMode: "full",
     poolPolicy: "multi",
     allowedEngines: ["metaso", "bing"],
     fallbackOrder: ["bing", "metaso"],

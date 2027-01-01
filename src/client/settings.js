@@ -4,7 +4,8 @@ import { tt, savedUiLang, sidebarEntryController, slashCommandsController, compo
 import { PLUGIN_VERSION, SOURCE_COUNTS, EXTENSION_VERSIONS, PLUGIN_REPO_URL, NAV_ITEMS, TAB_ITEMS, tabOfSection, sectionIdFromHash, findScrollParent, RUNTIME_OUTPUT_COPY, buildToolDetails } from "./copy.js";
 import { renderImageSearchSection } from "./image_tab.js";
 import { PROMPT_BUILTIN_LANGS, systemCopy } from "../../lib/prompt_i18n.js";
-import { TOOL_IDS, buildBlocksForLang } from "../../lib/prompt_builder.js";
+import { normalizeCustomPools, customPoolRuleError } from "../../lib/language_pools.js";
+import { TOOL_IDS, buildBlocksForLang, normalizeEnginePromptMode } from "../../lib/prompt_builder.js";
 import { recentPositionEdits, ENGINES, engineLabel, engineShortName, serverEngineCaps, setServerEngineCaps, engineBadge, externalEngines, setExternalEngines, engineCatalog, catalogEngine, isExternalEngine, engineTitle, engineCostGroup, engineCostLabel, isPlausibleEngineId, ENGINE_IDS, engineEnableLabel, normalizePoolPolicy, isExplicitOnlyEngine, ENGINE_COST_GROUPS, FALLBACK_CATALOG, DEFAULT_ALLOWED_ENGINES, DEFAULT_CHAIN_ENABLED, normalizeChainEnabled, normalizeFallbackOrder, sameSettingValue, DEFAULT_ZH_POOL, DEFAULT_EN_POOL, normalizePoolIds, FAILURE_CLASSES, normalizeFallbackOn, parseBlockedDomains, KEY_FREE_QUOTA_ENGINE_IDS, KEY_PAID_ONLY_ENGINE_IDS, MODEL_SEARCH_ENGINES } from "./catalog.js";
 import { Dropdown, HintCard } from "./components.js";
 import { useConfirmDialog } from "./confirm_dialog.js";
@@ -156,6 +157,7 @@ function FreeSearchCard(props) {
   const setFilter = (key, value) => setListFilters((prev) => ({ ...prev, [key]: value }));
   const [zhPool, setZhPool] = react.useState(DEFAULT_ZH_POOL);
   const [enPool, setEnPool] = react.useState(DEFAULT_EN_POOL);
+  const [customPools, setCustomPools] = react.useState([]);
   const [fallbackOn, setFallbackOn] = react.useState(FAILURE_CLASSES.map((cls) => cls.id));
   const [blockedDomains, setBlockedDomains] = react.useState("");
   const [sessionScheduledDisabled, setSessionScheduledDisabled] = react.useState([]);
@@ -181,7 +183,8 @@ function FreeSearchCard(props) {
   const [fetchPrefer, setFetchPrefer] = react.useState("exa");
   const [fetchProTier, setFetchProTier] = react.useState("off");
   const [parallelFetch, setParallelFetch] = react.useState("ask");
-  const [toolbox, setToolbox] = react.useState(false);
+  const [toolbox, setToolbox] = react.useState(true);
+  const [enginePromptMode, setEnginePromptMode] = react.useState("compact");
   const [deepseekFetchUrl, setDeepseekFetchUrl] = react.useState("");
   const [deepseekFetchKey, setDeepseekFetchKey] = react.useState("");
   const [anysearchKey, setAnysearchKey] = react.useState("");
@@ -224,7 +227,7 @@ function FreeSearchCard(props) {
   const [deepseekToolsKey, setDeepseekToolsKey] = react.useState("");
   const [deepseekToolsUrl, setDeepseekToolsUrl] = react.useState("");
   const [snippetMaxChars, setSnippetMaxChars] = react.useState("600");
-  const [snippetBudgetChars, setSnippetBudgetChars] = react.useState("0");
+  const [snippetBudgetChars, setSnippetBudgetChars] = react.useState("6000");
   const [deepseekToolsMinScore, setDeepseekToolsMinScore] = react.useState("0");
   const [youcomKey, setYoucomKey] = react.useState("");
   const [baiduKey, setBaiduKey] = react.useState("");
@@ -244,8 +247,8 @@ function FreeSearchCard(props) {
   const [searchBudgetSec, setSearchBudgetSec] = react.useState("0");
   const [engineTimeoutSec, setEngineTimeoutSec] = react.useState("0");
   const [maxSearchesPerTurn, setMaxSearchesPerTurn] = react.useState(0);
-  const [maxFetchesPerTurn, setMaxFetchesPerTurn] = react.useState(0);
-  const [maxCharsPerTurn, setMaxCharsPerTurn] = react.useState(0);
+  const [maxFetchesPerTurn, setMaxFetchesPerTurn] = react.useState(4);
+  const [maxCharsPerTurn, setMaxCharsPerTurn] = react.useState(24000);
   const [quotaKeyFailover, setQuotaKeyFailover] = react.useState(true);
   const [failoverSaved, setFailoverSaved] = react.useState(true);
   const [multiMaxEngines, setMultiMaxEngines] = react.useState(0);
@@ -277,6 +280,8 @@ function FreeSearchCard(props) {
   const hostLanguage = react.useSyncExternalStore(subscribeUiLocale, hostLocale, hostLocale);
   const [uiLang, setUiLang] = react.useState(savedUiLang);
   const [poolPolicy, setPoolPolicy] = react.useState("off");
+  const [poolWarnVisible, setPoolWarnVisible] = react.useState(false);
+  const poolWarnTimerRef = react.useRef(null);
   const [engineRotation, setEngineRotation] = react.useState(false);
   const [promptStatePages, setPromptStatePages] = react.useState([]);
   const [promptStateIndex, setPromptStateIndex] = react.useState(0);
@@ -296,6 +301,25 @@ function FreeSearchCard(props) {
   // 不同的字段。页面打开后配置文件又被外部改过时，没碰的字段不会被旧状态覆盖。
   const baselineOps = react.useRef(null);
   const baselinePending = react.useRef(false);
+  // 池策略的计费警告只在切换策略时短暂出现；已保存的配置重新打开设置页时不再常驻。
+  const clearPoolWarnTimer = () => {
+    if (poolWarnTimerRef.current !== null) {
+      clearTimeout(poolWarnTimerRef.current);
+      poolWarnTimerRef.current = null;
+    }
+  };
+  const hidePoolWarn = () => {
+    clearPoolWarnTimer();
+    setPoolWarnVisible(false);
+  };
+  const flashPoolWarn = () => {
+    clearPoolWarnTimer();
+    setPoolWarnVisible(true);
+    poolWarnTimerRef.current = setTimeout(() => {
+      poolWarnTimerRef.current = null;
+      setPoolWarnVisible(false);
+    }, 6000);
+  };
   const [runtimeLang, setRuntimeLang] = react.useState(() => { const id = localeId(resolveUiLocale(savedUiLang, hostLocale())); return id === "zh" ? "zh" : (id === "ru" ? "ru" : "en"); });
   react.useEffect(() => {
     if (runtimeLangPinned.current) return;
@@ -500,7 +524,7 @@ function FreeSearchCard(props) {
             }),
             engineSettingField("snippetBudgetChars", t.snippetBudgetLabel, snippetBudgetChars, setSnippetBudgetChars, {
               type: "number",
-              placeholder: "0",
+              placeholder: "6000",
               hint: t.snippetBudgetHint,
             }),
             engineSettingField("deepseekToolsMinScore", t.minScoreLabel, deepseekToolsMinScore, setDeepseekToolsMinScore, {
@@ -590,6 +614,7 @@ function FreeSearchCard(props) {
   };
   const load = react.useCallback(async (reuse) => {
     try {
+      hidePoolWarn();
       // 首帧复用模块级那一次 describe（设置页打开时已经发出）。
       // 其他调用点（保存后 / 丢弃 / 恢复 provider）需要新数据，传 undefined。
       const result = reuse ?? (await bridgeDescribe());
@@ -658,6 +683,7 @@ function FreeSearchCard(props) {
           setChainEnabled(normalizeChainEnabled(v.chainEnabled, listOpts));
           setZhPool(normalizePoolIds(v.zhPool, DEFAULT_ZH_POOL, listOpts));
           setEnPool(normalizePoolIds(v.enPool, DEFAULT_EN_POOL, listOpts));
+          setCustomPools(normalizeCustomPools(v.customPools));
           setPoolPolicy(normalizePoolPolicy(v.poolPolicy));
           setEngineRotation(v.engineRotation === true);
           setFallbackOn(normalizeFallbackOn(v.fallbackOn));
@@ -686,7 +712,8 @@ function FreeSearchCard(props) {
           setFetchProTier(v.fetchProTier === "afterBrowser" || v.fetchProTier === "beforeExa" ? v.fetchProTier : "off");
           const fetchMode = v.parallelFetch ?? "ask";
           setParallelFetch(["off", "ask", "keyless", "keyed"].includes(fetchMode) ? fetchMode : "ask");
-          setToolbox(v.toolbox === true);
+          setToolbox(v.toolbox !== false);
+          setEnginePromptMode(normalizeEnginePromptMode(v.enginePromptMode));
           setDeepseekFetchUrl(v.deepseekFetchBaseUrl ?? "");
           setDeepseekFetchKey(v.deepseekFetchApiKey ?? "");
           adoptUiLang(v.uiLang);
@@ -744,7 +771,7 @@ function FreeSearchCard(props) {
           setDeepseekToolsKey(v.deepseekToolsApiKey ?? "");
           setDeepseekToolsUrl(v.deepseekToolsBaseUrl ?? "");
           setSnippetMaxChars(String(v.snippetMaxChars ?? 600));
-          setSnippetBudgetChars(String(v.snippetBudgetChars ?? 0));
+          setSnippetBudgetChars(String(v.snippetBudgetChars ?? 6000));
           setDeepseekToolsMinScore(String(v.deepseekToolsMinScore ?? 0));
           setYoucomKey(v.youcomApiKey ?? "");
           setBaiduKey(v.baiduApiKey ?? "");
@@ -769,8 +796,8 @@ function FreeSearchCard(props) {
           setSearchBudgetSec(budgetMsToSeconds(v.searchBudgetMs));
           setEngineTimeoutSec(budgetMsToSeconds(normalizeEngineTimeoutMs(v.engineTimeoutMs)));
           setMaxSearchesPerTurn(v.maxSearchesPerTurn === undefined ? 0 : Math.min(Math.max(Math.floor(Number(v.maxSearchesPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_SEARCHES));
-          setMaxFetchesPerTurn(v.maxFetchesPerTurn === undefined ? 0 : Math.min(Math.max(Math.floor(Number(v.maxFetchesPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_FETCHES));
-          setMaxCharsPerTurn(v.maxCharsPerTurn === undefined ? 0 : Math.min(Math.max(Math.floor(Number(v.maxCharsPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_CHARS));
+          setMaxFetchesPerTurn(v.maxFetchesPerTurn === undefined ? 4 : Math.min(Math.max(Math.floor(Number(v.maxFetchesPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_FETCHES));
+          setMaxCharsPerTurn(v.maxCharsPerTurn === undefined ? 24000 : Math.min(Math.max(Math.floor(Number(v.maxCharsPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_CHARS));
           setMultiMaxEngines(v.multiMaxEngines === undefined ? 0 : Math.max(Number(v.multiMaxEngines) ?? 0, 0));
           setMultiMinSources(v.multiMinSources === undefined ? 0 : Math.max(Number(v.multiMinSources) ?? 0, 0));
           setMultiMaxResults(normalizeMultiMaxResults(v.multiMaxResults));
@@ -1149,6 +1176,7 @@ function FreeSearchCard(props) {
     ops.push({ op: "set", path: ["engineRotation"], value: engineRotation === true });
     ops.push({ op: "set", path: ["zhPool"], value: normalizePoolIds(zhPool, DEFAULT_ZH_POOL, listOpts) });
     ops.push({ op: "set", path: ["enPool"], value: normalizePoolIds(enPool, DEFAULT_EN_POOL, listOpts) });
+    ops.push({ op: "set", path: ["customPools"], value: normalizeCustomPools(customPools) });
     ops.push({ op: "set", path: ["fallbackOn"], value: normalizeFallbackOn(fallbackOn) });
     ops.push({ op: "set", path: ["quotaKeyFailover"], value: quotaKeyFailover !== false });
     ops.push({ op: "set", path: ["blockedDomains"], value: parseBlockedDomains(blockedDomains).domains });
@@ -1176,6 +1204,7 @@ function FreeSearchCard(props) {
     ops.push({ op: "set", path: ["promptDisplayIndex"], value: Math.max(0, Math.min(promptDisplayIndex, PROMPT_PAGE_COUNT - 1 + promptDisplayPages.length)) });
     ops.push({ op: "set", path: ["disabledTools"], value: disabledTools });
     ops.push({ op: "set", path: ["toolbox"], value: toolbox === true });
+    ops.push({ op: "set", path: ["enginePromptMode"], value: normalizeEnginePromptMode(enginePromptMode) });
     ops.push({
       op: "set",
       path: ["deepResearchTimeoutSec"],
@@ -1303,6 +1332,12 @@ function FreeSearchCard(props) {
   });
 
   const save = async () => {
+    const badCustomPool = normalizeCustomPools(customPools).find((pool) => customPoolRuleError(pool) === "invalid-regex");
+    if (badCustomPool) {
+      setFailed(true);
+      setSaveError(t.customPoolInvalidRegexSave(badCustomPool.name));
+      return;
+    }
     // 空白名单不是「全开」：状态没初始化好时宁可拒绝保存，也不能把 46 个引擎写回去。
     if (allowedEngines.length === 0) {
       setFailed(true);
@@ -1787,6 +1822,7 @@ function FreeSearchCard(props) {
 
   react.useEffect(() => () => {
     if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
+    if (poolWarnTimerRef.current !== null) clearTimeout(poolWarnTimerRef.current);
   }, []);
 
   const activeUiLocale = resolveUiLocale(uiLang, hostLanguage);
@@ -1861,6 +1897,7 @@ function FreeSearchCard(props) {
     parallelFetch,
     engineAccessPolicy,
     toolbox,
+    enginePromptMode,
   };
   const promptContext = {
     defaultProvider: effectiveDefault || "bing",
@@ -2172,6 +2209,30 @@ function FreeSearchCard(props) {
                   },
                 }),
                 react_jsx_runtime.jsx(HintCard, { text: t.toolboxHint, children: t.toolboxLabel }),
+              ],
+            }),
+          ],
+        }),
+        react_jsx_runtime.jsxs("div", {
+          className: "dshfs-fieldRow dshfs-enginePromptMode",
+          children: [
+            react_jsx_runtime.jsx("div", {
+              className: "dshfs-label",
+              children: react_jsx_runtime.jsx(HintCard, { text: t.enginePromptModeHint, children: t.enginePromptModeLabel }),
+            }),
+            react_jsx_runtime.jsx(Dropdown, {
+              value: enginePromptMode,
+              disabled: !ready || saving,
+              onChange: (e) => {
+                setEnginePromptMode(normalizeEnginePromptMode(e.target.value));
+                setDirty(true);
+                setFailed(false);
+                setSaveError("");
+              },
+              children: [
+                react_jsx_runtime.jsx("option", { value: "full", children: t.enginePromptFull }, "full"),
+                react_jsx_runtime.jsx("option", { value: "compact", children: t.enginePromptCompact }, "compact"),
+                react_jsx_runtime.jsx("option", { value: "off", children: t.enginePromptOff }, "off"),
               ],
             }),
           ],
@@ -2765,6 +2826,251 @@ function FreeSearchCard(props) {
       ],
     });
   };
+  const addCustomPool = () => {
+    setCustomPools((prev) => [
+      ...prev,
+      {
+        id: `pool_${Date.now().toString(36)}_${prev.length + 1}_${Math.random().toString(36).slice(2, 6)}`,
+        name: `${t.customPoolDefaultName} ${prev.length + 1}`,
+        matchType: "keyword",
+        rule: "",
+        engines: [],
+      },
+    ]);
+    setDirty(true);
+    setFailed(false);
+    setSaveError("");
+  };
+  const updateCustomPool = (id, patch) => {
+    setCustomPools((prev) => prev.map((pool) => (pool.id === id ? { ...pool, ...patch } : pool)));
+    setDirty(true);
+    setFailed(false);
+    setSaveError("");
+  };
+  const removeCustomPool = (id) => {
+    setCustomPools((prev) => prev.filter((pool) => pool.id !== id));
+    setDirty(true);
+    setFailed(false);
+    setSaveError("");
+  };
+  const moveCustomPoolTo = (fromIndex, toIndex) => {
+    setCustomPools((prev) => {
+      if (fromIndex < 0 || toIndex < 0 || fromIndex >= prev.length || toIndex >= prev.length || fromIndex === toIndex) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+    setDirty(true);
+    setFailed(false);
+    setSaveError("");
+  };
+  const moveCustomPoolEngineTo = (poolId, fromIndex, toIndex) => {
+    setCustomPools((prev) =>
+      prev.map((pool) => {
+        if (pool.id !== poolId) return pool;
+        const engines = Array.isArray(pool.engines) ? pool.engines : [];
+        if (fromIndex < 0 || toIndex < 0 || fromIndex >= engines.length || toIndex >= engines.length || fromIndex === toIndex) return pool;
+        const next = [...engines];
+        const [moved] = next.splice(fromIndex, 1);
+        next.splice(toIndex, 0, moved);
+        return { ...pool, engines: next };
+      })
+    );
+    setDirty(true);
+    setFailed(false);
+    setSaveError("");
+  };
+  const renderCustomPools = () => {
+    const billedAllowed = poolPolicy !== "off";
+    return react_jsx_runtime.jsxs("div", {
+      className: "dshfs-field dshfs-customPools",
+      id: "dshfs-custom-pools",
+      children: [
+        react_jsx_runtime.jsxs("div", {
+          className: "dshfs-customPoolHead",
+          children: [
+            react_jsx_runtime.jsx("div", {
+              className: "dshfs-label",
+              children: react_jsx_runtime.jsx(HintCard, { text: t.customPoolsHint, children: t.customPoolsLabel }),
+            }),
+            react_jsx_runtime.jsx("button", {
+              type: "button",
+              className: "dshfs-btn",
+              disabled: !ready || saving,
+              onClick: addCustomPool,
+              children: t.customPoolAdd,
+            }, "add"),
+          ],
+        }),
+        customPools.length === 0
+          ? null
+          : customPools.map((pool, poolIndex) => {
+              const engines = Array.isArray(pool.engines) ? pool.engines : [];
+              const ruleError = customPoolRuleError(pool);
+              const candidates = engineCatalog()
+                .filter((engine) => engine.id !== "auto" && engine.id !== "multi")
+                .map((engine) => engine.id)
+                .filter((id) => !engines.includes(id) && (billedAllowed || !isExplicitOnlyEngine(id)));
+              const dragKey = `custom:${pool.id}`;
+              const engineRows = engines.map((engineId, index) => {
+                const engine = catalogEngine(engineId);
+                if (!engine) return null;
+                const isDisabled = engineDisabled(engineId);
+                const dragging = poolDrag !== null && poolDrag.key === dragKey && poolDrag.index === index;
+                return react_jsx_runtime.jsxs("div", {
+                  className: "dshfs-priorityRow" + (isDisabled ? " dshfs-priorityRowDisabled" : "") + (dragging ? " dshfs-priorityRowDragging" : ""),
+                  draggable: ready && !saving,
+                  onDragStart: (e) => {
+                    setPoolDrag({ key: dragKey, index });
+                    try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(index)); } catch {}
+                  },
+                  onDragOver: (e) => {
+                    if (poolDrag !== null && poolDrag.key === dragKey) {
+                      e.preventDefault();
+                      try { e.dataTransfer.dropEffect = "move"; } catch {}
+                    }
+                  },
+                  onDrop: (e) => {
+                    e.preventDefault();
+                    const source = poolDrag;
+                    setPoolDrag(null);
+                    if (source !== null && source.key === dragKey && source.index !== index) {
+                      moveCustomPoolEngineTo(pool.id, source.index, index);
+                    }
+                  },
+                  onDragEnd: () => setPoolDrag(null),
+                  children: [
+                    react_jsx_runtime.jsx(PositionInput, {
+                      index,
+                      length: engines.length,
+                      moveTo: (from, to) => moveCustomPoolEngineTo(pool.id, from, to),
+                      locked: false,
+                      editScope: `custom-pool-engines-${pool.id}`,
+                    }),
+                    react_jsx_runtime.jsxs("span", {
+                      className: "dshfs-priorityName",
+                      children: [
+                        react_jsx_runtime.jsx("span", { className: "dshfs-priorityNameText", children: engineLabel(engine, activeUiLocale) }, "name"),
+                        engineCostLabel(engine, activeUiLocale)
+                          ? react_jsx_runtime.jsxs("span", {
+                              className: "dshfs-priorityTag",
+                              children: [
+                                react_jsx_runtime.jsx("span", { className: "dshfs-costDot", style: { background: engineCostGroup(engine)?.color ?? "#8e8e93" } }, "dot"),
+                                react_jsx_runtime.jsx("span", { children: engineCostLabel(engine, activeUiLocale) }, "text"),
+                              ],
+                            }, "tag")
+                          : null,
+                        isDisabled
+                          ? react_jsx_runtime.jsx("span", { className: "dshfs-priorityTag dshfs-priorityTagMuted", children: t.priorityDisabled }, "disabled")
+                          : null,
+                      ],
+                    }),
+                    react_jsx_runtime.jsxs("span", {
+                      className: "dshfs-priorityActions",
+                      children: [
+                        react_jsx_runtime.jsx("span", { className: "dshfs-priorityHandle", "aria-hidden": "true", children: "⋮⋮" }, "handle"),
+                        react_jsx_runtime.jsx("button", {
+                          type: "button",
+                          className: "dshfs-btn dshfs-priorityBtn",
+                          disabled: !ready || saving,
+                          onClick: () => updateCustomPool(pool.id, { engines: engines.filter((id) => id !== engineId) }),
+                          "aria-label": `${engineLabel(engine, activeUiLocale)} ${t.poolRemove}`,
+                          title: t.poolRemove,
+                          children: "×",
+                        }, "remove"),
+                      ],
+                    }),
+                  ],
+                }, engineId);
+              });
+              return react_jsx_runtime.jsxs("div", {
+                className: "dshfs-customPoolCard",
+                children: [
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-customPoolTitleRow",
+                    children: [
+                      react_jsx_runtime.jsx(PositionInput, {
+                        index: poolIndex,
+                        length: customPools.length,
+                        moveTo: (from, to) => moveCustomPoolTo(from, to),
+                        locked: false,
+                        editScope: "custom-pool-order",
+                      }),
+                      react_jsx_runtime.jsx("input", {
+                        className: "dshfs-input dshfs-customPoolName",
+                        type: "text",
+                        value: pool.name,
+                        placeholder: t.customPoolNamePlaceholder,
+                        "aria-label": t.customPoolNamePlaceholder,
+                        disabled: !ready || saving,
+                        onChange: (e) => updateCustomPool(pool.id, { name: e.target.value }),
+                      }),
+                      react_jsx_runtime.jsx("button", {
+                        type: "button",
+                        className: "dshfs-btn",
+                        disabled: !ready || saving,
+                        onClick: () => removeCustomPool(pool.id),
+                        children: t.poolRemove,
+                      }, "remove-pool"),
+                    ],
+                  }),
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-customPoolRuleRow",
+                    children: [
+                      react_jsx_runtime.jsx(Dropdown, {
+                        value: pool.matchType,
+                        disabled: !ready || saving,
+                        onChange: (e) => updateCustomPool(pool.id, { matchType: e.target.value === "regex" ? "regex" : "keyword" }),
+                        children: [
+                          react_jsx_runtime.jsx("option", { value: "keyword", children: t.customPoolMatchKeyword }, "keyword"),
+                          react_jsx_runtime.jsx("option", { value: "regex", children: t.customPoolMatchRegex }, "regex"),
+                        ],
+                      }, "matchType"),
+                      react_jsx_runtime.jsx("input", {
+                        className: "dshfs-input dshfs-customPoolRuleInput",
+                        type: "text",
+                        value: pool.rule,
+                        placeholder: pool.matchType === "regex" ? t.customPoolRegexPlaceholder : t.customPoolKeywordPlaceholder,
+                        "aria-label": pool.matchType === "regex" ? t.customPoolRegexPlaceholder : t.customPoolKeywordPlaceholder,
+                        disabled: !ready || saving,
+                        onChange: (e) => updateCustomPool(pool.id, { rule: e.target.value }),
+                      }),
+                    ],
+                  }),
+                  ruleError === "invalid-regex"
+                    ? react_jsx_runtime.jsx("p", { className: "dshfs-hint dshfs-warn", children: t.customPoolInvalidRegex })
+                    : react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: pool.matchType === "regex" ? t.customPoolRegexHint : t.customPoolKeywordHint }),
+                  engines.length > 0
+                    ? react_jsx_runtime.jsx("div", { className: "dshfs-priorityList", children: engineRows })
+                    : null,
+                  react_jsx_runtime.jsxs("div", {
+                    children: [
+                      react_jsx_runtime.jsxs(Dropdown, {
+                        value: "",
+                        disabled: !ready || saving || candidates.length === 0,
+                        onChange: (e) => {
+                          const id = e.target.value;
+                          if (!id) return;
+                          updateCustomPool(pool.id, { engines: [...engines, id] });
+                        },
+                        children: [
+                          react_jsx_runtime.jsx("option", { value: "", children: t.poolAddFirst }, "placeholder"),
+                          candidates.map((id) => {
+                            const engine = catalogEngine(id);
+                            return react_jsx_runtime.jsx("option", { value: id, children: engineTitle(engine, activeUiLocale) }, id);
+                          }),
+                        ],
+                      }),
+                    ],
+                  }),
+                ],
+              }, pool.id);
+            }),
+      ],
+    });
+  };
+
   const badgeClass =
     engineBadge(currentEngine) === "AUTO"
       ? "dshfs-badge dshfs-badgeAuto"
@@ -3440,13 +3746,19 @@ react_jsx_runtime.jsxs("div", {
                   react_jsx_runtime.jsxs("div", {
                     className: "dshfs-fieldRow",
                     children: [
-                      react_jsx_runtime.jsx("div", { className: "dshfs-label", children: t.poolPolicyLabel }, "label"),
+                      react_jsx_runtime.jsx("div", {
+                        className: "dshfs-label",
+                        children: react_jsx_runtime.jsx(HintCard, { text: t.poolPolicyWarn, children: t.poolPolicyLabel }),
+                      }, "label"),
                       react_jsx_runtime.jsx(Dropdown, {
                         // 命名空间前缀：选项值不能和引擎 id（auto / multi）撞车。
                         value: `billed:${poolPolicy}`,
                         disabled: !ready || saving,
                         onChange: (e) => {
-                          setPoolPolicy(normalizePoolPolicy(String(e.target.value).replace(/^billed:/, "")));
+                          const next = normalizePoolPolicy(String(e.target.value).replace(/^billed:/, ""));
+                          setPoolPolicy(next);
+                          if (next === "off") hidePoolWarn();
+                          else flashPoolWarn();
                           setDirty(true);
                           setFailed(false);
                           setSaveError("");
@@ -3459,8 +3771,8 @@ react_jsx_runtime.jsxs("div", {
                       }, "select"),
                     ],
                   }),
-                  poolPolicy !== "off"
-                    ? react_jsx_runtime.jsx("p", { className: "dshfs-hint dshfs-warn", children: t.poolPolicyWarn }, "warn")
+                  poolWarnVisible
+                    ? react_jsx_runtime.jsx("p", { className: "dshfs-hint dshfs-warn", role: "status", "aria-live": "polite", children: t.poolPolicyWarn }, "warn")
                     : null,
                   react_jsx_runtime.jsxs("label", {
                     className: "dshfs-platform",
@@ -3487,6 +3799,7 @@ react_jsx_runtime.jsxs("div", {
           provider !== "auto" && provider !== "multi" && (zhPool.join(",") !== DEFAULT_ZH_POOL.join(",") || enPool.join(",") !== DEFAULT_EN_POOL.join(","))
             ? react_jsx_runtime.jsx("p", { className: "dshfs-hint", children: t.languagePoolInactive })
             : null,
+          renderCustomPools(),
                 ],
               }),
                 ],

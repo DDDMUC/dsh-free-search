@@ -57,21 +57,27 @@ check("the resolved value is what the fetch layer actually receives", async () =
   assert.equal(getConfiguredFetchProxy(), "", "off means the env vars decide, not searchProxy");
 });
 
-check("every entry point that bypasses searchOnce sets the fetch proxy too", () => {  // 三个入口：runEngineTest（免费测试 / 多搜索 / 设置页「测试引擎」）、
-  // runMultiSearch、以及冷启动那次。少一处，那条路径就无声退回直连。
+check("every entry point that bypasses searchOnce sets the fetch proxy too", () => {
+  // 三个入口：searchOnce、runEngineTest（免费测试 / 多搜索 / 设置页「测试引擎」）、
+  // runMultiSearchOnce（multi_search 工具直连）。它们共用 applyActiveSearchContext；
+  // 少调一处，那条路径就无声退回直连。
   const flat = index.replace(/[ \t]+/g, " ");
-  const pairs = [
-    ["setActiveSearchProxy(cfg.searchProxy);", "setConfiguredFetchProxy(effectiveFetchProxy(cfg));"],
-    ["setActiveSearchProxy(current().searchProxy);", "setConfiguredFetchProxy(effectiveFetchProxy(current()));"],
-  ];
-  for (const [search, fetch] of pairs) {
-    const at = flat.indexOf(search);
-    assert.ok(at >= 0, "missing " + search);
-    // 紧跟其后（中间只允许注释行）
-    const tail = flat.slice(at, at + search.length + 240);
-    assert.ok(tail.includes(fetch), `${search} must be followed by ${fetch}`);
-  }
-  assert.equal((flat.match(/setConfiguredFetchProxy\(effectiveFetchProxy\(/g) ?? []).length, 3, "three call sites");
+  const helperAt = flat.indexOf("function applyActiveSearchContext(cfg)");
+  assert.ok(helperAt >= 0, "the shared active-context helper exists");
+  const helper = flat.slice(helperAt, helperAt + 420);
+  assert.match(helper, /setActiveBlockedDomains\(cfg\.blockedDomains\);/);
+  assert.match(helper, /setActiveSearchProxy\(cfg\.searchProxy\);/);
+  const at = helper.indexOf("setActiveSearchProxy(cfg.searchProxy);");
+  assert.ok(at >= 0, "missing search proxy write");
+  // 搜索代理与抓取代理必须成对写入（#155 / #197）
+  assert.ok(
+    helper.slice(at, at + 220).includes("setConfiguredFetchProxy(effectiveFetchProxy(cfg));"),
+    "setActiveSearchProxy(cfg.searchProxy); must be followed by setConfiguredFetchProxy(effectiveFetchProxy(cfg));"
+  );
+  assert.match(helper, /(?:activitySetPersistEnabled|setPersistEnabled)\(effectiveActivityPersist\(cfg\)\)/);
+  // 三个入口都必须调用它（searchOnce / runEngineTest 传 cfg，multi 传 current()）
+  assert.equal((flat.match(/\bapplyActiveSearchContext\((?:cfg|current\(\))\);/g) ?? []).length, 3, "three call sites");
+  assert.equal((flat.match(/setConfiguredFetchProxy\(effectiveFetchProxy\(/g) ?? []).length, 1, "fetch proxy is wired in one shared place");
 });
 
 check("the settings card round-trips both keys", () => {

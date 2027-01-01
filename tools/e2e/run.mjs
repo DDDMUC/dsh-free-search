@@ -618,6 +618,40 @@ try {
     await page.close();
   });
 
+  await scenario("custom language pools create, validate, add engines and save", async () => {
+    const page = await newPage();
+    await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
+    await page.waitForSelector(".dshfs-tabs", { timeout: 15000 });
+    await page.locator('.dshfs-tabItem[data-dsh-section="routing"]').click();
+    await page.locator('[data-dsh-tab="routing"] .dshfs-subtabItem', { hasText: "语言池" }).click();
+    await page.waitForSelector("#dshfs-custom-pools", { state: "visible", timeout: 10000 });
+    assert.match(await page.locator("#dshfs-custom-pools").innerText(), /自定义语言池/);
+    assert.doesNotMatch(await page.locator("#dshfs-custom-pools").innerText(), /还没有自定义语言池/);
+    await page.locator("#dshfs-custom-pools .dshfs-customPoolHead .dshfs-btn").click();
+    const card = page.locator(".dshfs-customPoolCard").first();
+    await card.waitFor({ timeout: 10000 });
+    await card.locator(".dshfs-customPoolName").fill("俄语池");
+    await card.locator(".dshfs-customPoolRuleRow .dshfs-ddButton").click();
+    await page.locator('.dshfs-ddOption', { hasText: "正则匹配" }).click();
+    const ruleInput = card.locator(".dshfs-customPoolRuleInput");
+    await ruleInput.fill("[");
+    assert.match(await card.innerText(), /正则表达式格式不正确/);
+    await ruleInput.fill("[\\u0400-\\u04FF]");
+    assert.doesNotMatch(await card.innerText(), /正则表达式格式不正确/);
+    assert.doesNotMatch(await card.innerText(), /还没有添加引擎/);
+    await card.locator(".dshfs-ddButton").last().click();
+    await page.locator('.dshfs-ddOption', { hasText: /Exa/ }).click();
+    assert.match(await card.innerText(), /Exa/);
+    await page.locator(".dshfs-footer button").filter({ hasText: /^保存$/ }).click();
+    await page.waitForFunction(() => Array.isArray(window.__E2E__.state.config.customPools) && window.__E2E__.state.config.customPools.length === 1, null, { timeout: 10000 });
+    const saved = await page.evaluate(() => window.__E2E__.state.config.customPools);
+    assert.equal(saved[0].name, "俄语池");
+    assert.equal(saved[0].matchType, "regex");
+    assert.equal(saved[0].rule, "[\\u0400-\\u04FF]");
+    assert.deepEqual(saved[0].engines, ["exa"]);
+    await page.close();
+  });
+
   await scenario("hot reload reuses the injected style tag", async () => {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));

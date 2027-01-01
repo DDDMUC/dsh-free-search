@@ -29,7 +29,9 @@ check("every dropdown goes through the custom component", () => {
   // #250 新增「抓取时提取正文」off/simple/cli 三档；
   // Discussion #226 新增「浏览器类型」自动 / Chromium / Moli 下拉（13 -> 14）；
   // #257 新增「元宝网页解析（FetchPro）档位」下拉（14 -> 15）。
-  assert.equal(uses, 15, `expected 15 Dropdown usages, found ${uses}`);
+  // 自定义语言池新增规则类型与添加引擎两处下拉（15 -> 17）。
+  // 引擎列表提示模式下拉（17 -> 18）。
+  assert.equal(uses, 18, `expected 18 Dropdown usages, found ${uses}`);
   assert.match(client, /jsx[s]?\(Dropdown, \{\s*value: parallelFetch,/);
 });
 

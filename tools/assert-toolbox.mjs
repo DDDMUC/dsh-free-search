@@ -167,7 +167,7 @@ await check("disabledTools removes a mode; all hidden tools off removes extra_se
 
 await check("toolbox is volatile and saving it re-registers tools without a restart (#247)", async () => {
   const source = fs.readFileSync(new URL("../src/server/index.js", import.meta.url), "utf8");
-  assert.match(source, /toolbox: z\.boolean\(\)\.default\(false\)\.volatile\(\)/);
+  assert.match(source, /toolbox: z\.boolean\(\)\.default\(true\)\.volatile\(\)/);
 
   const host = load({ toolbox: false });
   assert.deepEqual([...host.tools.keys()], TOOL_IDS);

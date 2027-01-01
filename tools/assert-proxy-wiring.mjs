@@ -28,8 +28,13 @@ const check = (name, fn) => {
 check("every entry point that bypasses searchOnce sets the active proxy", () => {
   // runEngineTest 被 free_search_test / multi_search / 设置页 bridge 共用。
   const fn = index.slice(index.indexOf("const runEngineTest = async"), index.indexOf("const attempt = async"));
-  assert.match(fn, /setActiveBlockedDomains\(cfg\.blockedDomains\)/, "the #72 choke point is there");
-  assert.match(fn, /setActiveSearchProxy\(cfg\.searchProxy\)/, "the proxy must be set here too");
+  assert.match(fn, /applyActiveSearchContext\(cfg\)/, "runEngineTest applies the shared active context");
+  const helperAt = index.indexOf("function applyActiveSearchContext(cfg)");
+  assert.ok(helperAt > 0, "the shared active-context helper exists");
+  const helper = index.slice(helperAt, helperAt + 420);
+  assert.match(helper, /setActiveBlockedDomains\(cfg\.blockedDomains\)/, "the #72 choke point is there");
+  assert.match(helper, /setActiveSearchProxy\(cfg\.searchProxy\)/, "the proxy must be set here too");
+  assert.match(helper, /setConfiguredFetchProxy\(effectiveFetchProxy\(cfg\)\)/, "and the #197 fetch proxy");
 });
 
 check("runMultiSearch sets it as well", () => {
@@ -45,7 +50,7 @@ check("runMultiSearch sets it as well", () => {
   const endAt = index.indexOf("const q = String(query).trim()", startAt);
   assert.ok(endAt > startAt, "the multi entry point has its config preamble");
   const fn = index.slice(startAt, endAt);
-  assert.match(fn, /setActiveSearchProxy\(/, "multi_search has its own choke point");
+  assert.match(fn, /applyActiveSearchContext\(current\(\)\)/, "multi_search has its own choke point");
 });
 
 check("the plugin registers a live-config fallback for the proxy", () => {

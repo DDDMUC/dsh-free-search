@@ -23,6 +23,7 @@ const { normalizeDisabledTools, buildBuiltinPromptBlocks, TOOL_IDS, composeInjec
 
 const FRESH = {
   provider: "bing",
+  enginePromptMode: "full",
   disabledEngines: [],
   safeSearch: "off",
   bingMarket: "zh-CN",
@@ -99,7 +100,7 @@ check("the three segments are joined, and all-empty means no injection", () => {
 });
 
 check("every segment carries every built-in language and follows the config", () => {
-  const blocks = buildBuiltinPromptBlocks({ provider: "bing", promptLanguage: "zh" });
+  const blocks = buildBuiltinPromptBlocks({ provider: "bing", enginePromptMode: "full", promptLanguage: "zh" });
   assert.deepEqual(Object.keys(blocks), ["state", "tools", "constraints", "display"]);
   for (const segment of PROMPT_SEGMENTS) {
     assert.deepEqual(

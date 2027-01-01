@@ -72,6 +72,7 @@ import { searchPerplexity } from "../../lib/engines/perplexity.js";
 import { searchDeepSeekOfficial } from "../../lib/engines/deepseek-official.js";
 import { searchDeepSeekTools } from "../../lib/engines/deepseek-tools.js";
 import { formatImageSearchBody, runImageSearch } from "../../lib/image_search.js";
+import { toImageSearchArgs, mapWebImageSearchResult } from "../../lib/web_image_search.js";
 import { searchSerpbase } from "../../lib/engines/serpbase.js";
 import { searchSerper } from "../../lib/engines/serper.js";
 import { searchSerply } from "../../lib/engines/serply.js";
@@ -186,8 +187,8 @@ const Config = z.object({
   engineTimeoutMs: z.number().default(0).volatile(),
   // #69 Phase 2.2: per-turn cumulative hard-stop budgets (0 = unlimited; resets on turn/end).
   maxSearchesPerTurn: z.number().default(0).volatile(),
-  maxFetchesPerTurn: z.number().default(0).volatile(),
-  maxCharsPerTurn: z.number().default(0).volatile(),
+  maxFetchesPerTurn: z.number().default(4).volatile(),
+  maxCharsPerTurn: z.number().default(24000).volatile(),
   // #69：是否启用同优先级引擎轮换（默认关闭，保持用户配置的池内固定顺序）。
   engineRotation: z.boolean().default(false).volatile(),
   multiMaxEngines: z.number().default(0).volatile(),
@@ -217,7 +218,10 @@ const Config = z.object({
   // Hide the long-tail tools behind one extra_search tool. Volatile: the
   // toolbox flag is part of each localizedEffect key, so saving it re-registers
   // the long-tail tools and extra_search without restarting the plugin.
-  toolbox: z.boolean().default(false).volatile(),
+  toolbox: z.boolean().default(true).volatile(),
+  // Engine-list system-prompt size (#267): full | compact | off. Compact keeps a
+  // short routing line without dumping all engine IDs into every turn.
+  enginePromptMode: z.string().default("compact").volatile(),
   // #248：按定时/自动来源或 sessionId / cwd / agentPreset 硬排除引擎。
   // 整个字段 .volatile() 使改动即时生效；内层字段不可再标 volatile（Schemastery 禁止嵌套 volatile）。
   sessionEnginePolicy: z.object({
@@ -351,7 +355,7 @@ const Config = z.object({
   deepseekFetchBaseUrl: z.string().default("").volatile(),
   // deepseek-tools 单条摘要上限（0 = 不截断）与总预算（0 = 关闭）。
   snippetMaxChars: z.number().default(600).volatile(),
-  snippetBudgetChars: z.number().default(0).volatile(),
+  snippetBudgetChars: z.number().default(6000).volatile(),
   // #165：按官方 rerank_score 过滤（0 = 不过滤；1.5 是官方"高质量"线）。
   deepseekToolsMinScore: z.number().default(0).volatile(),
   youcomApiKey: z.string().role("secret").volatile(),
@@ -365,6 +369,13 @@ const Config = z.object({
   // 语言分池（评审意见 B）：auto 的 routeHead 与 multi 的并发池按查询语言二选一；未配置用默认两组
   zhPool: z.array(z.string()).volatile(),
   enPool: z.array(z.string()).volatile(),
+  customPools: z.array(z.object({
+    id: z.string().default(""),
+    name: z.string().default(""),
+    matchType: z.string().default("keyword"),
+    rule: z.string().default(""),
+    engines: z.array(z.string()).default([]),
+  })).default([]).volatile(),
   // #152：按次计费引擎入池策略。off = 现状（永不入池）；auto = 只允许 Auto 路由使用；
   // multi = Auto 与 Multi 并发池都允许（Multi 会并发整池，每次搜索产生多份费用）。
   poolPolicy: z.string().default("off").volatile(),
@@ -383,6 +394,34 @@ const Config = z.object({
   // 旧版 settings.yaml `free-search:` 段的一次性迁移标记（见 readLegacyFreeSearchSection）
   legacyYamlMigrated: z.boolean().default(false).volatile(),
 });
+
+// 每次搜索请求生效的活动上下文：域名黑名单、搜索代理、抓取代理、活动落盘开关。
+// searchOnce / runEngineTest / runMultiSearchOnce 三个入口共用这一处，只改这里就能同时覆盖。
+// 历史原因：#72 黑名单；#155（回归）代理（runEngineTest 也被 multi_search 工具 / 设置页
+// bridge 直接调用，不经 searchOnce；漏设会让冷进程下的测试走直连，受限网络全红、
+// 能直连的则假阳性）；#197 抓取层走 node:http(s)，看不到搜索链的 undici dispatcher，
+// 需要单独的活动值。
+function applyActiveSearchContext(cfg) {
+  setActiveBlockedDomains(cfg.blockedDomains);
+  setActiveSearchProxy(cfg.searchProxy);
+  setConfiguredFetchProxy(effectiveFetchProxy(cfg));
+  activitySetPersistEnabled(effectiveActivityPersist(cfg));
+}
+
+// 搜索结果的证据摘要行。缓存命中、单引擎成功/低置信回退、多引擎合并、工具渲染
+// 都走同一套「质量评估结果 + summarizeEvidence + formatEvidenceSummary」组合。
+function evidenceSummaryFor({ query, sources, quality } = {}) {
+  return formatEvidenceSummary(
+    summarizeEvidence({ query, sources: sources ?? [], quality })
+  );
+}
+
+// 把证据摘要追加到结果内容上（已有同类摘要时由 appendEvidenceSummary 去重）。
+function appendEvidenceToResult(result, { query, quality }) {
+  const line = evidenceSummaryFor({ query, sources: result.sources, quality });
+  if (line) result.content = appendEvidenceSummary(result.content, line);
+  return result;
+}
 
 
 function apply(ctx, config) {
@@ -1441,14 +1480,7 @@ function apply(ctx, config) {
       const cfg = current();
       const searchStartedAt = Date.now();
       const budgetMs = effectiveSearchBudgetMs({ searchBudgetMs: cfg.searchBudgetMs, searchProfile: cfg.searchProfile });
-      // #72：本次请求生效的域名黑名单（模块级活动值；各结果咽喉点过滤读取它）
-      setActiveBlockedDomains(cfg.blockedDomains);
-      // #155：本次搜索生效的代理（空 = 交给平台 fetch，它跟随代理环境变量）。
-      // 各引擎的 proxyFetch 读取这个模块级活动值。
-      setActiveSearchProxy(cfg.searchProxy);
-      // #197：抓取层看不到上面那个（它走 node:http(s)，不经过 undici dispatcher）。
-      setConfiguredFetchProxy(effectiveFetchProxy(cfg));
-      activitySetPersistEnabled(effectiveActivityPersist(cfg));
+      applyActiveSearchContext(cfg);
       // #92：Accept-Language 跟随 lang（显式 bingMarket 优先），不再固定中文
       setActiveAcceptLanguage(acceptLanguageFor(cfg));
       setActiveOutputLanguage(outputLanguage(configLanguage(cfg)));
@@ -1500,6 +1532,7 @@ function apply(ctx, config) {
             cfg.poolPolicy,
             {
               searchProfile,
+              customPools: cfg.customPools ?? [],
               searchBudgetMs: budgetMs,
               multiMaxResults: normalizeMultiMaxResults(cfg.multiMaxResults),
               fallbackOn: normalizeFallbackOn(cfg.fallbackOn),
@@ -1543,10 +1576,7 @@ function apply(ctx, config) {
           // #72：缓存命中同样过一遍黑名单——首版修复前写入的缓存里可能残留屏蔽域名
           const cachedResult = applyBlockedFilterToResult({ ...hit.value, sources: hit.value.sources?.slice() });
           const cachedQuality = assessResultQuality({ query: request.query, sources: cachedResult.sources ?? [] });
-          const cachedEvidence = formatEvidenceSummary(
-            summarizeEvidence({ query: request.query, sources: cachedResult.sources ?? [], quality: cachedQuality })
-          );
-          if (cachedEvidence) cachedResult.content = appendEvidenceSummary(cachedResult.content, cachedEvidence);
+          appendEvidenceToResult(cachedResult, { query: request.query, quality: cachedQuality });
           attachSearchTrace(cachedResult, {
             engineUsed: hit.value?.provider ?? hit.value?.engine ?? "",
             latencyMs: 0,
@@ -1612,6 +1642,7 @@ function apply(ctx, config) {
         zhPool: cfg.zhPool,
         enPool: cfg.enPool,
         poolPolicy: cfg.poolPolicy,
+        customPools: cfg.customPools ?? [],
         engineRotation: cfg.engineRotation === true,
         rotationOffset: currentRotationOffset,
         keylessFirst: cfg.keylessFirst === true,
@@ -1677,10 +1708,7 @@ function apply(ctx, config) {
           s.snippet ? { ...s, snippet: cleanSnippet(s.snippet, snippetCap(engine)) } : s
         );
         appendContentNote(result, "Note: low-confidence results (" + quality.reasons.join(", ") + ").");
-        const evidenceLine = formatEvidenceSummary(
-          summarizeEvidence({ query: request.query, sources: result.sources, quality })
-        );
-        if (evidenceLine) result.content = appendEvidenceSummary(result.content, evidenceLine);
+        appendEvidenceToResult(result, { query: request.query, quality });
         const cached = { ...result, provider: engine, engine };
         attachSearchTrace(cached, buildTrace(engine, cached, quality));
         return { ...cached, _cache: "miss" };
@@ -1791,10 +1819,7 @@ function apply(ctx, config) {
             if (quality.lowConfidence) {
               appendContentNote(result, "Note: low-confidence results (" + quality.reasons.join(", ") + ").");
             }
-            const evidenceLine = formatEvidenceSummary(
-              summarizeEvidence({ query: request.query, sources: result.sources, quality })
-            );
-            if (evidenceLine) result.content = appendEvidenceSummary(result.content, evidenceLine);
+            appendEvidenceToResult(result, { query: request.query, quality });
             // 写入缓存（只缓存成功且非低置信结果，失败走 throw 天然不缓存）
             const cached = { ...result, provider: engine, engine: engine };
             attachSearchTrace(cached, buildTrace(engine, cached, quality));
@@ -1894,6 +1919,42 @@ function apply(ctx, config) {
       }
       if (lowQualityFallback) return finishLowQuality(lowQualityFallback);
       throw lastError ?? new Error("all search engines failed");
+    },
+    // DSH 0.4.1-alpha.2+: native web_search image requests (type:"image" / image).
+    // Map the host's WebImageSearchRequest onto the existing image_search pipeline
+    // and return the host's WebImageSearchResult shape.
+    async searchImages(request, signal) {
+      const args = toImageSearchArgs(request);
+      const key =
+        (await resolveApiKey("DEEPSEEK_TOOLS_API_KEY", "deepseekToolsApiKey")) ||
+        (await resolveApiKey("DEEPSEEK_API_KEY", "deepseekApiKey"));
+      const saucenaoKey = await resolveApiKey("SAUCENAO_API_KEY", "saucenaoApiKey");
+      const googleVisionKey = await resolveApiKey("GOOGLE_VISION_API_KEY", "googleVisionApiKey");
+      const serpapiKey = await resolveApiKey("SERPAPI_API_KEY", "serpapiApiKey");
+      const result = await activityScoped(
+        {
+          query: args.query || (args.image ? "[image]" : ""),
+          engine: (value) => value?.provider ?? "deepseek-image",
+          mode: "image",
+        },
+        () =>
+          runImageSearch({
+            engine: "auto",
+            image: args.image,
+            query: args.query,
+            region: args.region,
+            count: args.count,
+            needContent: false,
+            apiKey: key,
+            baseUrl: current().deepseekToolsBaseUrl,
+            saucenaoApiKey: saucenaoKey,
+            googleVisionApiKey: googleVisionKey,
+            serpapiApiKey: serpapiKey,
+            allowedCidrs: current().allowFakeIpCidrs ?? [],
+            signal,
+          }),
+      );
+      return mapWebImageSearchResult(result, { maxResults: request?.maxResults });
     },
   };
 
@@ -2626,16 +2687,9 @@ function apply(ctx, config) {
       return { ok: false, error: `engine "${engine}" is disabled by session policy`, failureClass: "disabled" };
     }
     const cfg = current();
-    // #72：runEngineTest 也被 multi_search 工具 / 设置页 bridge 直接调用，
-    // 不经过 provider.search，所以这里必须自行设置活动黑名单
-    setActiveBlockedDomains(cfg.blockedDomains);
-    // #155（回归）：同一批入口也绕过了 searchOnce，代理的活动值同样要在这里写。
-    // 漏了这一行，冷进程下 free_search_test / multi_search / 设置页「测试引擎」
-    // 会退回直连：受限网络里全红（被误判成「代理没配好」），能直连的网络里则是
-    // 假阳性——测试给了绿灯，但实际根本没走代理。
-    setActiveSearchProxy(cfg.searchProxy);
-    setConfiguredFetchProxy(effectiveFetchProxy(cfg));
-      activitySetPersistEnabled(effectiveActivityPersist(cfg));
+    // runEngineTest 也被 multi_search 工具 / 设置页 bridge 直接调用，绕过 searchOnce，
+    // 所以这里必须自行设置活动上下文（#72 / #155 / #197）。
+    applyActiveSearchContext(cfg);
     const q = query || "DeepSeek Harness";
     const n = Math.min(Math.max(Number(maxResults) || 2, 1), 20);
     const tr = parseTimeRange(timeRange);
@@ -2941,12 +2995,9 @@ function apply(ctx, config) {
     const abortError = () => (signal?.reason instanceof Error ? signal.reason : new Error("search aborted"));
     if (signal?.aborted) throw abortError();
     const multiStartedAt = Date.now();
-    // #72：multi_search 工具直连本函数、不经过 provider.search，自行设置活动黑名单
-    setActiveBlockedDomains(current().blockedDomains);
-    // #155（回归）：同理，代理也不能只指望 searchOnce 写。
-    setActiveSearchProxy(current().searchProxy);
-    setConfiguredFetchProxy(effectiveFetchProxy(current()));
-    activitySetPersistEnabled(effectiveActivityPersist(current()));
+    // #72 / #155 / #197：multi_search 工具直连本函数、不经过 provider.search，
+    // 自行设置活动上下文。
+    applyActiveSearchContext(current());
     const q = String(query).trim();
     const limit = multiResultLimit(maxResults, current().multiMaxResults);
     // #248：显式 engines、语言池与池外兜底链都在下面复用这个 disabled 集合（闭包变量，不受排队切换影响）。
@@ -2965,6 +3016,7 @@ function apply(ctx, config) {
             zhPool: Array.isArray(cfgNow.zhPool) ? cfgNow.zhPool : undefined,
             poolPolicy: multiPoolPolicy,
             enPool: Array.isArray(cfgNow.enPool) ? cfgNow.enPool : undefined,
+            customPools: cfgNow.customPools ?? [],
           });
           const zhihuUsable = pool.some((engine) => engine.startsWith("zhihu"))
             ? Boolean(await resolveZhihuKey(true)) && !isCoolingDown("zhihu_global") && !isCoolingDown("zhihu_site")
@@ -2984,6 +3036,7 @@ function apply(ctx, config) {
             fallbackOrder: cfgNow.fallbackOrder,
             zhPool: Array.isArray(cfgNow.zhPool) ? cfgNow.zhPool : undefined,
             enPool: Array.isArray(cfgNow.enPool) ? cfgNow.enPool : undefined,
+            customPools: cfgNow.customPools ?? [],
           }).filter((engine) => !poolSet.has(engine) && !isCoolingDown(engine));
         })();
 
@@ -3150,6 +3203,7 @@ function apply(ctx, config) {
         poolPolicy: normalizePoolPolicy(cfgMulti.poolPolicy) === "multi" ? "multi" : "off",
         zhPool: Array.isArray(cfgMulti.zhPool) ? cfgMulti.zhPool : undefined,
         enPool: Array.isArray(cfgMulti.enPool) ? cfgMulti.enPool : undefined,
+        customPools: cfgMulti.customPools ?? [],
       }).filter((engine) => !poolSet.has(engine) && !disabled.has(engine) && !isCoolingDown(engine));
       for (const engine of planTopUp({
         attempted: attemptedEngines,
@@ -3296,9 +3350,7 @@ function apply(ctx, config) {
     const finalSourceList = dedupeNearDuplicates(sanitizeSources(finalSources));
     const quality = assessResultQuality({ query: q, sources: finalSourceList });
     if (quality.lowConfidence) notes.push(`lowConfidence: [${quality.reasons.join(", ")}]`);
-    const multiEvidence = formatEvidenceSummary(
-      summarizeEvidence({ query: q, sources: finalSourceList, quality })
-    );
+    const multiEvidence = evidenceSummaryFor({ query: q, sources: finalSourceList, quality });
     const result = {
       provider: "multi_search",
       // #108: the multi tool bypasses provider.search, so sanitize here as well
@@ -4104,9 +4156,7 @@ function apply(ctx, config) {
                 quality && quality.level === "low"
                   ? `\n\nResult quality: low${Array.isArray(quality.reasons) && quality.reasons.length > 0 ? ` — ${quality.reasons.join("; ")}` : ""}`
                   : "";
-              const evidenceSummary = formatEvidenceSummary(
-                summarizeEvidence({ query: args.query, sources: value.sources, quality: value.meta?.quality })
-              );
+              const evidenceSummary = evidenceSummaryFor({ query: args.query, sources: value.sources, quality: value.meta?.quality });
               const evidenceNote = evidenceSummary ? `\n\n${evidenceSummary}` : "";
               return [{ type: "text", text: `Search (${value.provider}${args.timeRange ? `, timeRange=${args.timeRange}` : ""}):\n${wrapUntrustedBlock(body)}${confidence}${qualityNote}${evidenceNote}` }];
             },
@@ -4244,9 +4294,7 @@ function apply(ctx, config) {
                 quality && quality.level === "low"
                   ? `\n\nResult quality: low${Array.isArray(quality.reasons) && quality.reasons.length > 0 ? ` — ${quality.reasons.join("; ")}` : ""}`
                   : "";
-              const evidenceSummary = formatEvidenceSummary(
-                summarizeEvidence({ query: args.query, sources: value.sources, quality: value.meta?.quality })
-              );
+              const evidenceSummary = evidenceSummaryFor({ query: args.query, sources: value.sources, quality: value.meta?.quality });
               const evidenceNote = evidenceSummary ? `\n\n${evidenceSummary}` : "";
               return [{ type: "text", text: `Multi-Search (${value.provider}):\n${wrapUntrustedBlock(body)}${confidence}${qualityNote}${evidenceNote}` }];
             },
@@ -4569,6 +4617,7 @@ export {
   normalizeDisabledEngines,
   normalizeAllowedEngines,
   normalizeLanguagePool,
+  languagePool,
   normalizePoolPolicy,
   POOL_POLICIES,
   normalizeMultiMaxResults,

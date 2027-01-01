@@ -12,6 +12,7 @@ import { classifyIntent, preferForIntent } from "../../lib/intent.js";
 import { searchYoucom, resolveYoucomApiKey } from "../../lib/engines/you.js";
 import { PACKAGE_VERSION } from "../../lib/package_version.js";
 import { fetchPackageLatestVersion } from "../../lib/npm_version.js";
+import { normalizeCustomPools, customPoolMatches } from "../../lib/language_pools.js";
 
 // rc.1: settings moved into the profile-owned plugin Config. The namespace is the
 // composition entry id (the `web-search-free` row the bundle's cordis.patch.yml
@@ -427,13 +428,32 @@ function normalizeLanguagePool(value, fallback, poolPolicy = "off") {
   return configured.length > 0 ? configured : [...fallback];
 }
 
-function languagePool(query, { zhPool, enPool, poolPolicy } = {}) {
-  return isCjkQuery(query)
-    ? normalizeLanguagePool(zhPool, DEFAULT_ZH_POOL, poolPolicy)
-    : normalizeLanguagePool(enPool, DEFAULT_EN_POOL, poolPolicy);
+function normalizeCustomPoolEngines(pool, poolPolicy = "off") {
+  const allowBilled = normalizePoolPolicy(poolPolicy) !== "off";
+  return [
+    ...new Set(
+      (Array.isArray(pool?.engines) ? pool.engines : []).filter(
+        (engine) => isKnownEngine(engine) && (allowBilled || !isExplicitOnlyEngine(engine))
+      )
+    ),
+  ];
 }
 
-function routeEngines(query, { timeRange, disabledEngines = [], fallbackOrder = [], allowedEngines = [], chainEnabled = [], zhPool, enPool, poolPolicy, engineRotation = false, rotationOffset = 0, keylessFirst = false } = {}) {
+function languagePool(query, { zhPool, enPool, poolPolicy, customPools } = {}) {
+  const policy = normalizePoolPolicy(poolPolicy);
+  // Custom pools take precedence in their listed order; a matching pool with no
+  // usable engines is skipped so it can never shadow a later pool or zh/en.
+  for (const pool of normalizeCustomPools(customPools)) {
+    if (!customPoolMatches(query, pool)) continue;
+    const engines = normalizeCustomPoolEngines(pool, policy);
+    if (engines.length > 0) return engines;
+  }
+  return isCjkQuery(query)
+    ? normalizeLanguagePool(zhPool, DEFAULT_ZH_POOL, policy)
+    : normalizeLanguagePool(enPool, DEFAULT_EN_POOL, policy);
+}
+
+function routeEngines(query, { timeRange, disabledEngines = [], fallbackOrder = [], allowedEngines = [], chainEnabled = [], zhPool, enPool, poolPolicy, customPools, engineRotation = false, rotationOffset = 0, keylessFirst = false } = {}) {
   const disabled = new Set(normalizeDisabledEngines(disabledEngines));
   const allowed = normalizeAllowedEngines(allowedEngines);
   const hasCustomOrder = hasCustomFallbackOrder(fallbackOrder);
@@ -442,7 +462,7 @@ function routeEngines(query, { timeRange, disabledEngines = [], fallbackOrder = 
   const enabled = enabledEngines(disabledEngines, fallbackOrder, allowed, chainEnabled);
   const enabledSet = new Set(enabled);
   // 池的顺序就是路由头的顺序；再用 enabled 过滤掉关闭/禁用/不在白名单的。
-  const routeHead = languagePool(query, { zhPool, enPool, poolPolicy }).filter((engine) => enabledSet.has(engine));
+  const routeHead = languagePool(query, { zhPool, enPool, poolPolicy, customPools }).filter((engine) => enabledSet.has(engine));
   const head = routeHead.slice();
 
   const routerHead = hasCustomOrder ? head : preferForIntent(head, classifyIntent(query));
@@ -621,9 +641,12 @@ function buildCacheKey(query, maxResults, timeRangeLabel, preferred, disabledEng
   const poolKey = `${policy}|${normalizeLanguagePool(zhPool, DEFAULT_ZH_POOL, policy).join(",")}|${normalizeLanguagePool(enPool, DEFAULT_EN_POOL, policy).join(",")}`;
   // #69：搜索总预算、multi 结果上限以及其它会改变结果语义的配置也必须进 key，
   // 否则改完设置后 5 分钟内仍会命中旧结果。调用方把新增设置放在这个可选对象里，
-  // 保持旧的 12 个位置参数兼容。
-  const extraKey = JSON.stringify(canonicalCacheKeyValue(extra));
-  return [query ?? "", maxResults ?? 5, timeRangeLabel ?? "", preferred, disabledKey, orderKey, blockedKey, multiKey, poolKey, extraKey].join("\u0000");
+  // 保持旧的 12 个位置参数兼容。自定义语言池的规则/引擎顺序同样改变路由。
+  const extraObj = extra && typeof extra === "object" && !Array.isArray(extra) ? extra : {};
+  const { customPools: rawCustomPools, ...restExtra } = extraObj;
+  const customPoolsKey = JSON.stringify(normalizeCustomPools(rawCustomPools));
+  const extraKey = JSON.stringify(canonicalCacheKeyValue(restExtra));
+  return [query ?? "", maxResults ?? 5, timeRangeLabel ?? "", preferred, disabledKey, orderKey, blockedKey, multiKey, poolKey, customPoolsKey, extraKey].join("\u0000");
 }
 //#endregion
 
