@@ -11,7 +11,7 @@
 **DeepSeek Harness 的多引擎网页搜索与抓取插件：免 key 免费引擎开箱即可用，也支持可选扩展引擎、学术检索、图片搜索和独立 MCP server。**
 **Multi-engine web search and fetching for DeepSeek Harness: keyless engines work out of the box, with optional keyed extensions, academic search, image search and a standalone MCP server.**
 
-> **感谢大家的支持，项目突破 3,000+ ⭐ Star，26年目标已达成！**  
+> **感谢大家的支持，项目突破 3,000+ ⭐ Star，2026年目标已达成！**  
 > 如果这个插件帮到了你，欢迎继续点颗 ⭐ Star 支持我们，也随时欢迎提 Issue 或 PR 一起完善它。  
 > *Thank you all for your support — the project has passed 3,000+ ⭐ Stars and reached its 2026 goal! If this plugin has helped you, please keep starring it to support us, and feel free to open Issues or PRs to help improve it.*
 
