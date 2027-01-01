@@ -1,6 +1,6 @@
 {
   "name": "dsh-free-search",
-  "version": "1.8.7",
+  "version": "1.8.8",
   "packageManager": "pnpm@11.21.0",
   "description": "Free web search for DeepSeek Harness: 37 built-in engines (21 keyless + 16 keyed) plus 15 optional extension engines (webz, brave, outcrawl, tinyfish, jina, baidu, kimi, aliyun, openai, gemini, claude, bocha, linkup, specstream, tapline), with auto routing, fallback, toolbox mode, image search, web settings UI, in-plugin update migration and a standalone stdio MCP server.",
   "type": "module",
