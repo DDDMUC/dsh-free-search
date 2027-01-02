@@ -913,9 +913,9 @@ await check("one unified search tier control drives routing and Multi numbers", 
     assert.deepEqual(tierButtons().map((n) => nodeText(n)), [
       "Fast · 8s",
       "Normal · 30s",
-      "Balanced · 3/1",
-      "Deep · 6/2",
-      "Unlimited · ∞/1",
+      "Balanced · 15s · 3/1",
+      "Deep · 30s · 6/2",
+      "Unlimited · 30s · ∞/1",
       "Custom",
     ]);
     const groupLabels = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-tierGroupLabel")
@@ -930,7 +930,7 @@ await check("one unified search tier control drives routing and Multi numbers", 
     assert.equal(button("Normal").props["aria-pressed"], true);
     assert.equal(button("Unlimited").props["aria-pressed"], true);
     assert.equal(maxEnginesInput().props.disabled, true);
-    assert.equal(maxEnginesInput().props.value, 0);
+    assert.equal(maxEnginesInput().props.value, "∞");
 
     await act(async () => button("Fast").props.onClick());
     assert.equal(button("Fast").props["aria-pressed"], true);
@@ -938,7 +938,7 @@ await check("one unified search tier control drives routing and Multi numbers", 
     await act(async () => button("Deep").props.onClick());
     assert.equal(button("Fast").props["aria-pressed"], true, "concurrency tier does not change single tier");
     assert.equal(button("Deep").props["aria-pressed"], true);
-    assert.equal(maxEnginesInput().props.value, 6);
+    assert.equal(maxEnginesInput().props.value, "6");
     assert.equal(maxEnginesInput().props.disabled, true, "preset locks the tier numbers");
     await act(async () => saveButton(r.card).props.onClick());
     assert.equal(f.config.provider, "bing", "changing tier settings does not switch default search mode");
@@ -949,9 +949,11 @@ await check("one unified search tier control drives routing and Multi numbers", 
 
     await act(async () => button("Custom").props.onClick());
     assert.equal(button("Custom").props["aria-pressed"], true);
+    assert.equal(nodeText(button("Custom")), "Custom · 30s · 6/2");
     assert.equal(button("Fast").props["aria-pressed"], true, "Custom only changes the concurrency tier");
     assert.equal(maxEnginesInput().props.disabled, false, "Custom unlocks the tier numbers");
     await act(async () => maxEnginesInput().props.onChange({ target: { value: "7" } }));
+    assert.equal(nodeText(button("Custom")), "Custom · 30s · 7/2");
     await act(async () => saveButton(r.card).props.onClick());
     assert.equal(f.config.provider, "bing");
     assert.equal(f.config.singleTier, "fast");
@@ -1040,22 +1042,31 @@ await check("toolbox toggle is exposed in the tools segment and saves", async ()
   } finally { await r.close(); }
 });
 
-// 并发上限与目标源数跟在搜索总预算下面；结果上限单独留在原来的 Multi 数字区。
-await check("Multi concurrency fields sit under the search budget and result cap stays in its grid", async () => {
+// 并发数值三项自适应同一行；单引擎超时、每轮上限与 Multi 结果上限五项合并到同一行自适应网格。
+await check("Multi concurrency fields share one row with search budget and timeout/turn/result caps share one row", async () => {
   const f = fixture({ active: "en", value: { provider: "multi" } });
   const r = await render(f);
   try {
     await openTab(r.card, "fetch");
-    const cols = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-cell"));
-    assert.equal(cols.length, 3, "three Multi fields total");
-    const rows = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-multiGrid"));
-    const counts = rows.map((row) => row.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-cell")).length);
-    assert.deepEqual(counts, [2, 1], "first row holds ceiling + target sources, last row holds max results");
     const labelsOf = (row) => row.findAll((n) => n.props["aria-label"]).map((n) => n.props["aria-label"]);
-    assert.deepEqual(labelsOf(rows[0]), ["Multi concurrency ceiling", "Multi target successful sources"]);
-    assert.deepEqual(labelsOf(rows[1]), ["Multi result ceiling"]);
-    const inputs = cols.map((c) => c.findAll((n) => n.props.type === "number")[0]);
-    assert.equal(inputs.filter(Boolean).length, 3, "each column has its own input");
+    const multiRows = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-multiGrid"));
+    assert.equal(multiRows.length, 1, "one concurrency numeric row");
+    assert.deepEqual(labelsOf(multiRows[0]), ["Search total budget (s)", "Multi concurrency ceiling", "Multi target successful sources"]);
+    const budgetRows = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-budgetGrid"));
+    assert.equal(budgetRows.length, 1, "one budget/timeout/result row");
+    assert.deepEqual(labelsOf(budgetRows[0]), [
+      "Per-engine timeout (s)",
+      "Max searches per turn",
+      "Max fetches per turn",
+      "Max returned chars per turn",
+      "Multi result ceiling",
+    ]);
+    const allCells = [
+      ...multiRows[0].findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-cell")),
+      ...budgetRows[0].findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-budgetCell")),
+    ];
+    assert.equal(allCells.length, 8, "three concurrency fields plus five budget/limit fields");
+    assert.equal(allCells.map((c) => c.findAllByType("input")[0]).filter(Boolean).length, 8, "each column has its own input");
   } finally { await r.close(); }
 });
 console.log(`OK: ${checks} UI-locale behavior checks passed`);

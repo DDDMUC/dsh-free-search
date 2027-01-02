@@ -43,4 +43,14 @@ check("image engine cards carry stable spec.id keys", () => {
   assert.match(source, /\}, spec\.id\)/);
 });
 
+check("every internal sub-tab group persists and validates its active tab", () => {
+  assert.match(source, /const SUBTAB_KEYS = \{[\s\S]*?engines: "dsh-free-search:subtab:engines"[\s\S]*?routing: "dsh-free-search:subtab:routing"[\s\S]*?fetch: "dsh-free-search:subtab:fetch"/);
+  assert.match(source, /const \[enginesSubTab, setEnginesSubTab\] = react\.useState\(\(\) => readPersistedSubTab\("engines", "web"\)\);/);
+  assert.match(source, /const \[routingSubTab, setRoutingSubTab\] = react\.useState\(\(\) => readPersistedSubTab\("routing", "fallback"\)\);/);
+  assert.match(source, /const \[fetchSubTab, setFetchSubTab\] = react\.useState\(\(\) => readPersistedSubTab\("fetch", "chain"\)\);/);
+  assert.match(source, /writePersistedSubTab\("engines", enginesSubTab\)/);
+  assert.match(source, /writePersistedSubTab\("routing", routingSubTab\)/);
+  assert.match(source, /writePersistedSubTab\("fetch", fetchSubTab\)/);
+});
+
 console.log(`OK: ${checks} tab key checks passed`);

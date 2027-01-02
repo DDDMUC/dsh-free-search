@@ -72,6 +72,31 @@ function normalizeSessionPolicyState(value) {
   return { scheduledDisabled, rules };
 }
 
+const SUBTAB_KEYS = {
+  engines: "dsh-free-search:subtab:engines",
+  routing: "dsh-free-search:subtab:routing",
+  fetch: "dsh-free-search:subtab:fetch",
+};
+const SUBTAB_OPTIONS = {
+  engines: ["web", "image", "data"],
+  routing: ["fallback", "pools"],
+  fetch: ["chain", "perf"],
+};
+const readPersistedSubTab = (group, fallback) => {
+  try {
+    if (typeof localStorage === "undefined") return fallback;
+    const raw = localStorage.getItem(SUBTAB_KEYS[group]);
+    return SUBTAB_OPTIONS[group].includes(raw) ? raw : fallback;
+  } catch {
+    return fallback;
+  }
+};
+const writePersistedSubTab = (group, value) => {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(SUBTAB_KEYS[group], value);
+  } catch {}
+};
+
 function FreeSearchSummary() {
   const active = react.useSyncExternalStore(subscribeUiLocale, getUiLocale, getUiLocale);
   return tt(active).description;
@@ -84,9 +109,12 @@ function FreeSearchCard(props) {
   const [open, setOpen] = react.useState(pageMode);
   const [railActive, setRailActive] = react.useState(TAB_ITEMS[0].id);
   const [showScrollTop, setShowScrollTop] = react.useState(false);
-  const [enginesSubTab, setEnginesSubTab] = react.useState("web");
-  const [routingSubTab, setRoutingSubTab] = react.useState("fallback");
-  const [fetchSubTab, setFetchSubTab] = react.useState("chain");
+  const [enginesSubTab, setEnginesSubTab] = react.useState(() => readPersistedSubTab("engines", "web"));
+  const [routingSubTab, setRoutingSubTab] = react.useState(() => readPersistedSubTab("routing", "fallback"));
+  const [fetchSubTab, setFetchSubTab] = react.useState(() => readPersistedSubTab("fetch", "chain"));
+  react.useEffect(() => { writePersistedSubTab("engines", enginesSubTab); }, [enginesSubTab]);
+  react.useEffect(() => { writePersistedSubTab("routing", routingSubTab); }, [routingSubTab]);
+  react.useEffect(() => { writePersistedSubTab("fetch", fetchSubTab); }, [fetchSubTab]);
   // 顶层 Tab 懒挂载：首次切到才渲染，之后保留挂载（display:none）以保存状态。
   const [visitedTabs, setVisitedTabs] = react.useState(() => ({ [TAB_ITEMS[0].id]: true }));
   react.useEffect(() => {
@@ -253,6 +281,7 @@ function FreeSearchCard(props) {
   const [quotaKeyFailover, setQuotaKeyFailover] = react.useState(true);
   const [failoverSaved, setFailoverSaved] = react.useState(true);
   const [multiMaxEngines, setMultiMaxEngines] = react.useState(0);
+  const [maxEnginesEditing, setMaxEnginesEditing] = react.useState(false);
   const [multiMinSources, setMultiMinSources] = react.useState(0);
   const [multiMaxResults, setMultiMaxResults] = react.useState(MULTI_RESULTS_DEFAULT);
   // 单引擎组：只改单引擎档位，不影响并发组和默认搜索模式。
@@ -3189,7 +3218,19 @@ function FreeSearchCard(props) {
   const customActive = multiTierNormalized === "custom";
   const displayBudgetSec = customActive ? searchBudgetSec : String(activeTier.budgetMs / 1000);
   const displayMaxEngines = customActive ? multiMaxEngines : activeTier.maxEngines;
+  const displayMaxEnginesText = maxEnginesEditing && displayMaxEngines === 0
+    ? ""
+    : (displayMaxEngines === 0 ? "∞" : String(displayMaxEngines));
   const displayMinSources = customActive ? multiMinSources : activeTier.minSources;
+  const customBudgetLabel = (() => {
+    const n = Number(searchBudgetSec);
+    return `${Number.isFinite(n) && n > 0 ? n : activeTier.budgetMs / 1000}s`;
+  })();
+  const customMaxLabel = (Number(multiMaxEngines) || 0) === 0 ? "∞" : String(Math.max(Number(multiMaxEngines) || 0, 0));
+  const customMinLabel = (Number(multiMinSources) || 0) > 0 ? String(Number(multiMinSources)) : String(activeTier.minSources);
+  const customTierLabel = customActive
+    ? `${t.searchProfileCustom} · ${customBudgetLabel} · ${customMaxLabel}/${customMinLabel}`
+    : t.searchProfileCustom;
 
   const badgeClass =
     engineBadge(currentEngine) === "AUTO"
@@ -5277,10 +5318,10 @@ react_jsx_runtime.jsxs("div", {
                           react_jsx_runtime.jsx("div", {
                             className: "dshfs-presetRow",
                             children: [
-                              ["balanced", `Balanced · ${SEARCH_TIERS.balanced.maxEngines}/${SEARCH_TIERS.balanced.minSources}`],
-                              ["deep", `Deep · ${SEARCH_TIERS.deep.maxEngines}/${SEARCH_TIERS.deep.minSources}`],
-                              ["unlimited", "Unlimited · ∞/1"],
-                              ["custom", t.searchProfileCustom],
+                              ["balanced", `Balanced · ${SEARCH_TIERS.balanced.budgetMs / 1000}s · ${SEARCH_TIERS.balanced.maxEngines}/${SEARCH_TIERS.balanced.minSources}`],
+                              ["deep", `Deep · ${SEARCH_TIERS.deep.budgetMs / 1000}s · ${SEARCH_TIERS.deep.maxEngines}/${SEARCH_TIERS.deep.minSources}`],
+                              ["unlimited", `Unlimited · ${SEARCH_TIERS.off.budgetMs / 1000}s · ∞/1`],
+                              ["custom", customTierLabel],
                             ].map(([id, label]) => {
                               const active = multiTierNormalized === id;
                               return react_jsx_runtime.jsx("button", {
@@ -5304,54 +5345,62 @@ react_jsx_runtime.jsxs("div", {
                 className: "dshfs-tierNumeric",
                 children: [
                   react_jsx_runtime.jsx("div", { className: "dshfs-tierNumericHead", children: t.searchProfileNumericGroupLabel }),
-                  react_jsx_runtime.jsxs("div", {
-                    className: "dshfs-field",
-                    children: [
-                      react_jsx_runtime.jsx("div", {
-                        className: "dshfs-label",
-                        children: react_jsx_runtime.jsx(HintCard, {
-                          text: t.searchBudgetMsHint(SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS),
-                          children: t.searchBudgetMs,
-                        }),
-                      }),
-                      react_jsx_runtime.jsx("input", {
-                        className: "dshfs-input dshfs-ttl",
-                        type: "number",
-                        min: 0,
-                        max: SEARCH_BUDGET_MAX_MS / 1000,
-                        step: SEARCH_BUDGET_STEP_MS / 1000,
-                        "aria-label": t.searchBudgetMs,
-                        title: !customActive ? t.searchProfileCustomLockedHint : undefined,
-                        value: displayBudgetSec,
-                        disabled: !customActive || !ready || saving,
-                        onChange: (e) => {
-                          setSearchBudgetSec(e.target.value);
-                          setDirty(true);
-                          setFailed(false);
-                          setSaveError("");
-                        },
-                      }),
-                    ],
-                  }),
                   react_jsx_runtime.jsx("div", {
-                    className: "dshfs-multiGrid",
+                    className: "dshfs-multiGrid dshfs-tierNumericGrid",
                     children: [
+                      react_jsx_runtime.jsxs("div", {
+                        className: "dshfs-cell",
+                        children: [
+                          react_jsx_runtime.jsx("div", {
+                            className: "dshfs-label",
+                            children: react_jsx_runtime.jsx(HintCard, {
+                              text: t.searchBudgetMsHint(SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS),
+                              children: t.searchBudgetMs,
+                            }),
+                          }),
+                          react_jsx_runtime.jsx("input", {
+                            className: "dshfs-input dshfs-ttl",
+                            type: "number",
+                            min: 0,
+                            max: SEARCH_BUDGET_MAX_MS / 1000,
+                            step: SEARCH_BUDGET_STEP_MS / 1000,
+                            "aria-label": t.searchBudgetMs,
+                            title: !customActive ? t.searchProfileCustomLockedHint : undefined,
+                            value: displayBudgetSec,
+                            disabled: !customActive || !ready || saving,
+                            onChange: (e) => {
+                              setSearchBudgetSec(e.target.value);
+                              setDirty(true);
+                              setFailed(false);
+                              setSaveError("");
+                            },
+                          }),
+                        ],
+                      }, "searchBudget"),
                       react_jsx_runtime.jsxs("div", {
                         className: "dshfs-cell",
                         children: [
                           react_jsx_runtime.jsx("div", { className: "dshfs-label", children: react_jsx_runtime.jsx(HintCard, { text: t.multiMaxEnginesHint, children: t.multiMaxEngines }) }),
                           react_jsx_runtime.jsx("input", {
                             className: "dshfs-input dshfs-ttl",
-                            type: "number",
-                            min: 0,
-                            max: 24,
-                            step: 1,
+                            type: "text",
+                            inputMode: "numeric",
+                            placeholder: "∞",
                             "aria-label": t.multiMaxEngines,
                             title: !customActive ? t.searchProfileCustomLockedHint : undefined,
-                            value: displayMaxEngines,
+                            value: displayMaxEnginesText,
                             disabled: !customActive || !ready || saving,
+                            onFocus: () => setMaxEnginesEditing(true),
+                            onBlur: () => setMaxEnginesEditing(false),
                             onChange: (e) => {
-                              setMultiMaxEngines(Math.max(Number(e.target.value) || 0, 0));
+                              const raw = String(e.target.value ?? "").trim();
+                              if (raw === "" || raw === "∞" || raw.toLowerCase() === "infinity") {
+                                setMultiMaxEngines(0);
+                              } else {
+                                const digits = raw.replace(/\D+/g, "");
+                                const parsed = digits === "" ? 0 : Math.min(Math.max(Number(digits) || 0, 0), 24);
+                                setMultiMaxEngines(parsed);
+                              }
                               setDirty(true);
                               setFailed(false);
                               setSaveError("");
@@ -5386,37 +5435,37 @@ react_jsx_runtime.jsxs("div", {
                   }),
                 ],
               }),
-              react_jsx_runtime.jsxs("div", {
-                className: "dshfs-field",
-                children: [
-                  react_jsx_runtime.jsx("div", {
-                    className: "dshfs-label",
-                    children: react_jsx_runtime.jsx(HintCard, {
-                      text: t.engineTimeoutMsHint,
-                      children: t.engineTimeoutMs,
-                    }),
-                  }),
-                  react_jsx_runtime.jsx("input", {
-                    className: "dshfs-input dshfs-ttl",
-                    type: "number",
-                    min: 0,
-                    max: 60,
-                    step: 0.5,
-                    "aria-label": t.engineTimeoutMs,
-                    value: engineTimeoutSec,
-                    disabled: !ready || saving,
-                    onChange: (e) => {
-                      setEngineTimeoutSec(e.target.value);
-                      setDirty(true);
-                      setFailed(false);
-                      setSaveError("");
-                    },
-                  }),
-                ],
-              }),
               react_jsx_runtime.jsx("div", {
                 className: "dshfs-budgetGrid",
                 children: [
+                  react_jsx_runtime.jsxs("div", {
+                    className: "dshfs-budgetCell",
+                    children: [
+                      react_jsx_runtime.jsx("div", {
+                        className: "dshfs-label",
+                        children: react_jsx_runtime.jsx(HintCard, {
+                          text: t.engineTimeoutMsHint,
+                          children: t.engineTimeoutMs,
+                        }),
+                      }),
+                      react_jsx_runtime.jsx("input", {
+                        className: "dshfs-input dshfs-ttl",
+                        type: "number",
+                        min: 0,
+                        max: 60,
+                        step: 0.5,
+                        "aria-label": t.engineTimeoutMs,
+                        value: engineTimeoutSec,
+                        disabled: !ready || saving,
+                        onChange: (e) => {
+                          setEngineTimeoutSec(e.target.value);
+                          setDirty(true);
+                          setFailed(false);
+                          setSaveError("");
+                        },
+                      }),
+                    ],
+                  }, "engineTimeoutMs"),
                   react_jsx_runtime.jsxs("div", {
                     className: "dshfs-budgetCell",
                     children: [
@@ -5483,13 +5532,8 @@ react_jsx_runtime.jsxs("div", {
                       }),
                     ],
                   }, "maxCharsPerTurn"),
-                ],
-              }),
-              react_jsx_runtime.jsx("div", {
-                className: "dshfs-multiGrid",
-                children: [
                   react_jsx_runtime.jsxs("div", {
-                    className: "dshfs-cell",
+                    className: "dshfs-budgetCell",
                     children: [
                       react_jsx_runtime.jsx("div", { className: "dshfs-label", children: react_jsx_runtime.jsx(HintCard, { text: t.multiMaxResultsHint(MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX), children: t.multiMaxResults }) }),
                       react_jsx_runtime.jsx("input", {
