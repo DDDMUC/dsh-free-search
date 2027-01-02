@@ -84,7 +84,7 @@ const css = [
   ".dshfs-diagRestoreCheck{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:inherit;cursor:pointer;user-select:none}",
   ".dshfs-diagStatus{display:flex;flex-wrap:wrap;gap:8px;align-items:center}",
   "@media (max-width:720px){.dshfs-imageKeyGrid,.dshfs-imageGrid{grid-template-columns:1fr}.dshfs-imageCardWide{flex-direction:column;align-items:flex-start}}",
-  "@media (prefers-color-scheme: dark){.dshfs-tabs{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}.dshfs-tabItem:hover{background:rgba(106,168,255,.1)}.dshfs-tabItemActive,.dshfs-tabItemActive:hover{color:#0d1626;background:linear-gradient(135deg,#8bbcff,#61d4c9);box-shadow:0 4px 12px rgba(0,0,0,.22)}.dshfs-subtabs{border-bottom-color:rgba(255,255,255,.1)}.dshfs-subtabItemActive{color:#8bbcff;border-bottom-color:#8bbcff}.dshfs-imageFlow{border-color:rgba(139,188,255,.22);background:linear-gradient(135deg,rgba(139,188,255,.08),rgba(167,139,250,.06))}.dshfs-imageRoutingTitle{color:#8bbcff}.dshfs-flowTagViolet{background:rgba(167,139,250,.18);color:#c4b5fd}.dshfs-flowTagBlue{background:rgba(96,165,250,.18);color:#93c5fd}.dshfs-flowTagTeal{background:rgba(45,212,191,.18);color:#5eead4}.dshfs-flowChip{border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.08);color:#f5f5f7}.dshfs-imageKeyCard{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.03)}.dshfs-imageKeyCardReuse{background:rgba(255,255,255,.02);border-color:rgba(255,255,255,.16)}.dshfs-imageJumpBtn{border-color:rgba(139,188,255,.35);background:rgba(139,188,255,.12);color:#93c5fd}.dshfs-imageCard{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.04)}.dshfs-imageCardName:hover{color:#93c5fd}.dshfs-imageCardId{background:rgba(255,255,255,.08)}.dshfs-imgPillGreen{background:rgba(48,209,88,.18);color:#6ee7a0}.dshfs-imgPillAmber{background:rgba(251,191,36,.18);color:#fcd34d}.dshfs-imgPillRose{background:rgba(251,113,133,.18);color:#fda4af}.dshfs-imgPillViolet{background:rgba(167,139,250,.18);color:#c4b5fd}.dshfs-imgPillBlue{background:rgba(96,165,250,.18);color:#93c5fd}.dshfs-imgPillTeal{background:rgba(45,212,191,.18);color:#5eead4}.dshfs-imgPillSlate{background:rgba(148,163,184,.18);color:#cbd5e1}}",
+  "@media (prefers-color-scheme: dark){.dshfs-tabs{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}.dshfs-tabItem:hover{background:rgba(106,168,255,.1)}.dshfs-tabItemActive,.dshfs-tabItemActive:hover{color:#0d1626;background:linear-gradient(135deg,#8bbcff,#61d4c9);box-shadow:0 4px 12px rgba(0,0,0,.22)}.dshfs-subtabs{border-bottom-color:rgba(255,255,255,.1)}.dshfs-subtabsBar{border-bottom-color:rgba(255,255,255,.1)}.dshfs-subtabItemActive{color:#8bbcff;border-bottom-color:#8bbcff}.dshfs-imageFlow{border-color:rgba(139,188,255,.22);background:linear-gradient(135deg,rgba(139,188,255,.08),rgba(167,139,250,.06))}.dshfs-imageRoutingTitle{color:#8bbcff}.dshfs-flowTagViolet{background:rgba(167,139,250,.18);color:#c4b5fd}.dshfs-flowTagBlue{background:rgba(96,165,250,.18);color:#93c5fd}.dshfs-flowTagTeal{background:rgba(45,212,191,.18);color:#5eead4}.dshfs-flowChip{border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.08);color:#f5f5f7}.dshfs-imageKeyCard{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.03)}.dshfs-imageKeyCardReuse{background:rgba(255,255,255,.02);border-color:rgba(255,255,255,.16)}.dshfs-imageJumpBtn{border-color:rgba(139,188,255,.35);background:rgba(139,188,255,.12);color:#93c5fd}.dshfs-imageCard{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.04)}.dshfs-imageCardName:hover{color:#93c5fd}.dshfs-imageCardId{background:rgba(255,255,255,.08)}.dshfs-imgPillGreen{background:rgba(48,209,88,.18);color:#6ee7a0}.dshfs-imgPillAmber{background:rgba(251,191,36,.18);color:#fcd34d}.dshfs-imgPillRose{background:rgba(251,113,133,.18);color:#fda4af}.dshfs-imgPillViolet{background:rgba(167,139,250,.18);color:#c4b5fd}.dshfs-imgPillBlue{background:rgba(96,165,250,.18);color:#93c5fd}.dshfs-imgPillTeal{background:rgba(45,212,191,.18);color:#5eead4}.dshfs-imgPillSlate{background:rgba(148,163,184,.18);color:#cbd5e1}}",
   "@media (prefers-reduced-motion: reduce){.dshfs-tabItem{transition:none}.dshfs-subtabItem{transition:none}.dshfs-imageCard{transition:none}.dshfs-imageJumpBtn{transition:none}}",
   // 保存栏在独立页和插件详情页（plugins.row.config / plugins.bundle.config）都要常驻在
   // 卡片底部：两处都渲染 dshfs-pageMode，sticky 以宿主各自的滚动容器为参照。
@@ -227,6 +227,14 @@ const css = [
   ".dshfs-customPoolRuleRow .dshfs-dd{flex:0 0 150px;min-width:130px}",
   ".dshfs-customPoolRuleInput{flex:1;min-width:200px}",
   ".dshfs-fieldRow>.dshfs-dd{width:auto;flex:0 1 220px;min-width:140px}",
+  ".dshfs-subtabsBar{display:flex;align-items:center;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;border-bottom:1px solid rgba(0,0,0,.08)}",
+  ".dshfs-subtabsBar>.dshfs-subtabs{border-bottom:0;flex:0 1 auto;min-width:0}",
+  ".dshfs-subtabsLang{margin-left:auto;flex:0 0 auto;padding-bottom:6px}",
+  ".dshfs-subtabsLang>.dshfs-fieldRow{flex-wrap:nowrap;gap:8px}",
+  ".dshfs-subtabsLang>.dshfs-fieldRow>.dshfs-label{font-size:12px;font-weight:500;opacity:.75;white-space:nowrap;flex:none}",
+  ".dshfs-subtabsLang>.dshfs-fieldRow>.dshfs-dd{width:auto;flex:0 0 auto;min-width:128px}",
+  ".dshfs-subtabsLang .dshfs-ddButton{height:30px;padding:0 10px;font-size:12px;border-radius:8px}",
+  ".dshfs-subtabsLang .dshfs-ddPanel{left:auto;min-width:140px}",
   ".dshfs-hint{color:#6e6e73;margin:0;font-size:13px;line-height:1.4}",
   // 悬停卡片触发器：贴在标题末尾的 ⓘ 小按钮，不占行高。
   ".dshfs-hintHost{display:inline-flex;align-items:center;gap:6px;min-width:0;vertical-align:middle}",
@@ -585,6 +593,8 @@ const css = [
   ".dshfs-toolRow>.dshfs-toolBody{margin-left:0}",
   ".dshfs-toolLine{flex:1 1 100%;font-size:12px}",
   ".dshfs-fieldRow{align-items:stretch}",
+  ".dshfs-subtabsLang{margin-left:0;width:100%;padding-bottom:8px}",
+  ".dshfs-subtabsLang>.dshfs-fieldRow{align-items:center;justify-content:space-between;width:100%}",
   ".dshfs-ttl{width:100%}",
   ".dshfs-priorityRow{flex-wrap:wrap;padding:8px}",
   ".dshfs-priorityName{flex:1 1 auto;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}",

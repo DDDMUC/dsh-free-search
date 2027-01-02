@@ -67,6 +67,10 @@ import { searchTavily } from "../../lib/engines/tavily.js";
 import { searchFirecrawl } from "../../lib/engines/firecrawl.js";
 import { searchParallel, searchParallelMCP } from "../../lib/engines/parallel.js";
 import { searchZhipu, ZHIPU_URL } from "../../lib/engines/zhipu.js";
+import { searchZhipuCoding, ZHIPU_CODING_URLS } from "../../lib/engines/zhipu_coding.js";
+import { searchKimiGlobal, KIMI_GLOBAL_URL } from "../../lib/engines/kimi_global.js";
+import { searchStepfun, STEPFUN_URL, normalizeStepfunCategory } from "../../lib/engines/stepfun.js";
+import { searchStepfunPlan, STEPFUN_PLAN_URL } from "../../lib/engines/stepfun_plan.js";
 import { searchKeenable, searchKeenableREST, searchKeenableMCP, formatKeenableRelative } from "../../lib/engines/keenable.js";
 import { searchPerplexity } from "../../lib/engines/perplexity.js";
 import { searchDeepSeekOfficial } from "../../lib/engines/deepseek-official.js";
@@ -340,6 +344,12 @@ const Config = z.object({
   braveApiKey: z.string().role("secret").volatile(),
   zhipuApiKey: z.string().role("secret").volatile(),
   zhipuSearchEngine: z.string().default("search_std").volatile(),
+  zhipuCodingApiKey: z.string().role("secret").volatile(),
+  zhipuCodingRegion: z.string().default("cn").volatile(),
+  kimiGlobalApiKey: z.string().role("secret").volatile(),
+  stepfunApiKey: z.string().role("secret").volatile(),
+  stepfunCategory: z.string().default("").volatile(),
+  stepfunPlanApiKey: z.string().role("secret").volatile(),
   perplexityApiKey: z.string().role("secret").volatile(),
   // Optional OpenAI-compatible gateway URL and model name (e.g. http://127.0.0.1:8787/v1 + sonar-pro).
   perplexityBaseUrl: z.string().default("").volatile(),
@@ -1129,6 +1139,14 @@ function apply(ctx, config) {
     },
     zhipu: async ({ query, maxResults, timeRange, signal }) =>
       searchZhipu(query, maxResults, await requireEngineKey("ZHIPU_API_KEY", "zhipuApiKey", "Zhipu"), timeRange, signal, current().zhipuSearchEngine),
+    "zhipu-coding": async ({ query, maxResults, timeRange, signal }) =>
+      searchZhipuCoding(query, maxResults, await requireEngineKey("ZHIPU_CODING_API_KEY", "zhipuCodingApiKey", "Zhipu Coding"), timeRange, signal, current().zhipuCodingRegion),
+    "kimi-global": async ({ query, maxResults, timeRange, signal }) =>
+      searchKimiGlobal(query, maxResults, await requireEngineKey("MOONSHOT_AI_API_KEY", "kimiGlobalApiKey", "Kimi Global"), timeRange, signal),
+    stepfun: async ({ query, maxResults, timeRange, signal }) =>
+      searchStepfun(query, maxResults, await requireEngineKey("STEPFUN_API_KEY", "stepfunApiKey", "StepFun"), timeRange, signal, current().stepfunCategory),
+    "stepfun-plan": async ({ query, maxResults, timeRange, signal }) =>
+      searchStepfunPlan(query, maxResults, await requireEngineKey("STEPFUN_PLAN_API_KEY", "stepfunPlanApiKey", "StepFun Step Plan"), timeRange, signal),
     perplexity: async ({ query, maxResults, cfg, signal }) => {
       const baseUrl = String(cfg?.perplexityBaseUrl ?? "").trim();
       const key = baseUrl
@@ -1580,6 +1598,8 @@ function apply(ctx, config) {
               snippetBudgetChars: cfg.snippetBudgetChars ?? 0,
               deepseekToolsMinScore: cfg.deepseekToolsMinScore ?? 0,
               zhipuSearchEngine: cfg.zhipuSearchEngine ?? "",
+        zhipuCodingRegion: cfg.zhipuCodingRegion ?? "cn",
+        stepfunCategory: cfg.stepfunCategory ?? "",
               metasoScope: cfg.metasoScope ?? "",
               yandexSearchType: cfg.yandexSearchType ?? "",
               yuanbaoMode: cfg.yuanbaoMode ?? 0,
@@ -2861,6 +2881,26 @@ function apply(ctx, config) {
           const key = await resolveApiKey("ZHIPU_API_KEY", "zhipuApiKey");
           if (!key) return { ok: false, error: "ZHIPU_API_KEY not configured" };
           return await searchZhipu(q, n, key, tr, signal, cfg.zhipuSearchEngine);
+        }
+        case "zhipu-coding": {
+          const key = await resolveApiKey("ZHIPU_CODING_API_KEY", "zhipuCodingApiKey");
+          if (!key) return { ok: false, error: "ZHIPU_CODING_API_KEY not configured" };
+          return await searchZhipuCoding(q, n, key, tr, signal, cfg.zhipuCodingRegion);
+        }
+        case "kimi-global": {
+          const key = await resolveApiKey("MOONSHOT_AI_API_KEY", "kimiGlobalApiKey");
+          if (!key) return { ok: false, error: "MOONSHOT_AI_API_KEY not configured" };
+          return await searchKimiGlobal(q, n, key, tr, signal);
+        }
+        case "stepfun": {
+          const key = await resolveApiKey("STEPFUN_API_KEY", "stepfunApiKey");
+          if (!key) return { ok: false, error: "STEPFUN_API_KEY not configured" };
+          return await searchStepfun(q, n, key, tr, signal, cfg.stepfunCategory);
+        }
+        case "stepfun-plan": {
+          const key = await resolveApiKey("STEPFUN_PLAN_API_KEY", "stepfunPlanApiKey");
+          if (!key) return { ok: false, error: "STEPFUN_PLAN_API_KEY not configured" };
+          return await searchStepfunPlan(q, n, key, tr, signal);
         }
         case "perplexity": {
           const key = await resolveApiKey("PERPLEXITY_API_KEY", "perplexityApiKey");
@@ -4763,6 +4803,10 @@ export {
   searchDoubao,
   searchBing,
   searchZhipu,
+  searchZhipuCoding,
+  searchKimiGlobal,
+  searchStepfun,
+  searchStepfunPlan,
   searchBilibili,
   searchDeepSeekOfficial,
   searchDeepSeekTools,

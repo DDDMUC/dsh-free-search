@@ -24,6 +24,7 @@ const keys = {
   firecrawl: "firecrawl-secret-key",
   you: "you-secret-key",
   linkup: "",
+  parallel: "",
 };
 
 const bodies = {
@@ -34,6 +35,7 @@ const bodies = {
   "api.firecrawl.dev": { success: true, data: { remainingCredits: 800, planCredits: 1000, billingPeriodEnd: "2027-01-31T23:59:59Z" } },
   "api.you.com": { data: { type: "account", attributes: { balance: 7189.245 } } },
   "api.linkup.so": { balance: 123.456 },
+  "api.parallel.ai": { org_id: "org-1", credit_balance_cents: 1250, pending_debit_balance_cents: 125, will_invoice: false },
 };
 
 const fetchStub = (calls, overrides = {}) => async (url, init = {}) => {
@@ -85,7 +87,9 @@ await check("configured providers are queried read-only and normalized; unconfig
   assert.equal(byId.you.remaining, 71.89);
   assert.equal(byId.you.unit, "usd");
   assert.equal(byId.linkup.status, "unconfigured");
-  assert.equal(calls.length, 6, "unconfigured Linkup must not be requested");
+  assert.equal(byId.parallel.status, "unconfigured");
+  assert.equal(byId.parallel.field, "PARALLEL_ACCOUNT_TOKEN");
+  assert.equal(calls.length, 6, "unconfigured Linkup and Parallel must not be requested");
   assert.ok(calls.every((call) => call.method === "GET"), "quota lookups are GET only");
   assert.ok(calls.some((call) => call.host === "serpapi.com" && call.url.includes("api_key=serp-secret-key")));
   assert.ok(calls.some((call) => call.host === "searchapi.io" && call.headers.Authorization === "Bearer searchapi-secret-key"));
@@ -149,6 +153,38 @@ await check("provider errors stay safe and never include secrets", async () => {
   const tavily = invalid.engines.find((entry) => entry.id === "tavily");
   assert.equal(tavily.status, "error");
   assert.equal(tavily.error, "invalid response");
+});
+
+await check("parallel uses Account API Bearer token for prepaid and invoiced accounts", async () => {
+  resetQuotaCache();
+  const calls = [];
+  const token = "parallel-oauth-secret";
+  const prepaid = await queryQuotaStatus({
+    resolveKey: async (provider) => (provider.id === "parallel" ? token : ""),
+    fetchImpl: fetchStub(calls),
+    now: () => 1_800_000_000_000,
+    provider: "parallel",
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://api.parallel.ai/account/service/v1/balance");
+  assert.equal(calls[0].headers.Authorization, `Bearer ${token}`);
+  assert.equal(prepaid.engines[0].status, "ok");
+  assert.equal(prepaid.engines[0].remaining, 11.25);
+  assert.equal(prepaid.engines[0].unit, "usd");
+  assert.equal(prepaid.engines[0].detail, "pending: $1.25");
+  assert.equal(JSON.stringify(prepaid).includes(token), false);
+
+  resetQuotaCache();
+  const invoiced = await queryQuotaStatus({
+    resolveKey: async (provider) => (provider.id === "parallel" ? token : ""),
+    fetchImpl: fetchStub([], { "api.parallel.ai": () => jsonResponse({ org_id: "org-2", credit_balance_cents: 0, pending_debit_balance_cents: 0, will_invoice: true }) }),
+    now: () => 1_800_000_000_000,
+    provider: "parallel",
+  });
+  assert.equal(invoiced.engines[0].status, "ok");
+  assert.equal(invoiced.engines[0].remaining, null);
+  assert.equal(invoiced.engines[0].plan, "postpaid");
+  assert.equal(invoiced.engines[0].detail, "invoiced billing");
 });
 
 await check("the quota bridge route, client tab and API wiring exist", () => {

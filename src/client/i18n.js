@@ -1,7 +1,7 @@
 // Client module (i18n); edit here and run `npm run build`.
 import { PLUGIN_VERSION } from "./copy.js";
 
-const CRED_HINT_KEYS = ["anysearch", "exa", "tavily", "keenable", "firecrawl", "parallel", "brave", "zhipu", "perplexity", "serpbase", "serper", "serply", "outcrawl", "specstream", "tapline", "searchapi", "serpapi", "deepseek", "deepseekFetch", "youcom", "baidu", "kimi", "aliyun", "doubao", "openai", "gemini", "claude"];
+const CRED_HINT_KEYS = ["anysearch", "exa", "tavily", "keenable", "firecrawl", "parallel", "brave", "zhipu", "zhipuCoding", "perplexity", "serpbase", "serper", "serply", "outcrawl", "specstream", "tapline", "searchapi", "serpapi", "deepseek", "deepseekFetch", "youcom", "baidu", "kimi", "kimiGlobal", "stepfun", "stepfunPlan", "aliyun", "doubao", "openai", "gemini", "claude"];
 const formatCredHintKeys = (c, none) => CRED_HINT_KEYS.filter((k) => c[k]).map((k) => k.toUpperCase()).join(", ") || none;
 const I18N = {
   zh: {
@@ -338,6 +338,17 @@ const I18N = {
     zhipuEnginePro: "高阶版（¥0.03/次）",
     zhipuEngineSogou: "搜狗（¥0.05/次）",
     zhipuEngineQuark: "夸克（¥0.05/次）",
+    zhipuCodingRegionLabel: "智谱套餐站点",
+    zhipuCodingRegionHint: "国内 GLM Coding Plan 用 open.bigmodel.cn，国际 Z.ai 用 api.z.ai；Coding Plan Key 与普通平台 Key 不通用。",
+    zhipuCodingRegionCn: "国内站（open.bigmodel.cn）",
+    zhipuCodingRegionGlobal: "国际站 Z.ai（api.z.ai）",
+    stepfunCategoryLabel: "阶跃搜索场景",
+    stepfunCategoryHint: "仅对独立 REST 接口 api.stepfun.com/v1/search 生效（国内站专用，¥0.04/次）。Step Plan MCP 使用独立的 STEPFUN_PLAN_API_KEY，与按量池共用月度 Credit。",
+    stepfunCategoryAll: "全部场景（默认）",
+    stepfunCategoryProgramming: "代码编程（programming）",
+    stepfunCategoryResearch: "学术研究（research）",
+    stepfunCategoryGov: "政务信息（gov）",
+    stepfunCategoryBusiness: "商业财经（business）",
     restoreOfficial: "卸载前一键恢复官方默认",
     restoreOfficialHint: "把 web.searchProvider 改回 deepseek-official、web.fetchProvider 改回 http。停用或卸载本插件前建议先点一次，避免宿主报 configured web provider \"ddg\" is not registered；下方三项默认不勾选，按需选择是否一并清理。",
     restoringOfficial: "恢复中…",
@@ -894,6 +905,17 @@ const I18N = {
     zhipuEnginePro: "Pro (¥0.03/call)",
     zhipuEngineSogou: "Sogou (¥0.05/call)",
     zhipuEngineQuark: "Quark (¥0.05/call)",
+    zhipuCodingRegionLabel: "Zhipu Coding Plan region",
+    zhipuCodingRegionHint: "Use open.bigmodel.cn for mainland China GLM Coding Plan or api.z.ai for global Z.ai. Coding Plan keys are isolated from standard Zhipu keys.",
+    zhipuCodingRegionCn: "Mainland China (open.bigmodel.cn)",
+    zhipuCodingRegionGlobal: "Global Z.ai (api.z.ai)",
+    stepfunCategoryLabel: "StepFun search category",
+    stepfunCategoryHint: "Applies to standalone REST api.stepfun.com/v1/search (mainland China only, ¥0.04/call). Step Plan MCP uses a separate STEPFUN_PLAN_API_KEY and shares monthly Step Plan Credits.",
+    stepfunCategoryAll: "All categories (default)",
+    stepfunCategoryProgramming: "Programming (programming)",
+    stepfunCategoryResearch: "Research (research)",
+    stepfunCategoryGov: "Government (gov)",
+    stepfunCategoryBusiness: "Business & finance (business)",
     restoreOfficial: "Restore official defaults before uninstall",
     restoreOfficialHint: "Sets web.searchProvider back to deepseek-official and web.fetchProvider back to http. Run this before disabling or uninstalling the plugin, otherwise the host reports configured web provider \"ddg\" is not registered. All cleanup boxes below default to unchecked.",
     restoringOfficial: "Restoring…",
@@ -1430,6 +1452,17 @@ const I18N = {
     zhipuEnginePro: "Pro (¥0.03/вызов)",
     zhipuEngineSogou: "Sogou (¥0.05/вызов)",
     zhipuEngineQuark: "Quark (¥0.05/вызов)",
+    zhipuCodingRegionLabel: "Регион Zhipu Coding Plan",
+    zhipuCodingRegionHint: "Для китайского GLM Coding Plan выберите open.bigmodel.cn, для международного Z.ai — api.z.ai. Ключи Coding Plan несовместимы с обычными ключами Zhipu.",
+    zhipuCodingRegionCn: "Китай (open.bigmodel.cn)",
+    zhipuCodingRegionGlobal: "Международный Z.ai (api.z.ai)",
+    stepfunCategoryLabel: "Категория поиска StepFun",
+    stepfunCategoryHint: "Действует только для отдельного REST api.stepfun.com/v1/search (только Китай, ¥0.04/вызов). Step Plan MCP использует отдельный STEPFUN_PLAN_API_KEY и списывает месячные Credits.",
+    stepfunCategoryAll: "Все категории (по умолчанию)",
+    stepfunCategoryProgramming: "Программирование (programming)",
+    stepfunCategoryResearch: "Исследования (research)",
+    stepfunCategoryGov: "Госсектор (gov)",
+    stepfunCategoryBusiness: "Бизнес и финансы (business)",
     restoreOfficial: "Сбросить к официальным перед удалением",
     restoreOfficialHint: "Возвращает web.searchProvider на deepseek-official и web.fetchProvider на http. Запустить перед отключением или удалением плагина, иначе хост сообщит: настроенный web-провайдер \"ddg\" не зарегистрирован. Все пункты очистки ниже по умолчанию выключены.",
     restoringOfficial: "Возврат…",

@@ -225,6 +225,12 @@ function FreeSearchCard(props) {
   const [braveKey, setBraveKey] = react.useState("");
   const [zhipuKey, setZhipuKey] = react.useState("");
   const [zhipuEngine, setZhipuEngine] = react.useState("search_std");
+  const [zhipuCodingKey, setZhipuCodingKey] = react.useState("");
+  const [zhipuCodingRegion, setZhipuCodingRegion] = react.useState("cn");
+  const [kimiGlobalKey, setKimiGlobalKey] = react.useState("");
+  const [stepfunKey, setStepfunKey] = react.useState("");
+  const [stepfunCategory, setStepfunCategory] = react.useState("");
+  const [stepfunPlanKey, setStepfunPlanKey] = react.useState("");
   const [perplexityKey, setPerplexityKey] = react.useState("");
   const [perplexityUrl, setPerplexityUrl] = react.useState("");
   const [perplexityModel, setPerplexityModel] = react.useState("");
@@ -402,6 +408,10 @@ function FreeSearchCard(props) {
     firecrawl: [firecrawlKey, setFirecrawlKey],
     parallel: [parallelKey, setParallelKey],
     zhipu: [zhipuKey, setZhipuKey],
+    "zhipu-coding": [zhipuCodingKey, setZhipuCodingKey],
+    "kimi-global": [kimiGlobalKey, setKimiGlobalKey],
+    stepfun: [stepfunKey, setStepfunKey],
+    "stepfun-plan": [stepfunPlanKey, setStepfunPlanKey],
     perplexity: [perplexityKey, setPerplexityKey],
     "deepseek-official": [deepseekKey, setDeepseekKey],
     "deepseek-tools": [deepseekKey, setDeepseekKey],
@@ -459,7 +469,7 @@ function FreeSearchCard(props) {
   };
 
   const OFFICIAL_DEEPSEEK_FETCH_RE = /^https:\/\/api\.deepseek\.com(?:\/v1(?:\/tools(?:\/fetch)?)?)?\/?$/i;
-  const ENGINE_SETTINGS_IDS = ["google", "deepseek-tools", "perplexity", "zhipu", "metaso", "yandex", "yuanbao"];
+  const ENGINE_SETTINGS_IDS = ["google", "deepseek-tools", "perplexity", "zhipu", "zhipu-coding", "stepfun", "metaso", "yandex", "yuanbao"];
   const engineHasSettings = (id) => ENGINE_SETTINGS_IDS.includes(id);
   const markEngineDirty = () => {
     setDirty(true);
@@ -593,6 +603,19 @@ function FreeSearchCard(props) {
         ["search_pro_sogou", t.zhipuEngineSogou],
         ["search_pro_quark", t.zhipuEngineQuark],
       ], t.zhipuEngineHint)];
+    } else if (id === "zhipu-coding") {
+      fields = [engineSettingSelect("zhipuCodingRegion", t.zhipuCodingRegionLabel, zhipuCodingRegion, setZhipuCodingRegion, [
+        ["cn", t.zhipuCodingRegionCn],
+        ["global", t.zhipuCodingRegionGlobal],
+      ], t.zhipuCodingRegionHint)];
+    } else if (id === "stepfun") {
+      fields = [engineSettingSelect("stepfunCategory", t.stepfunCategoryLabel, stepfunCategory, setStepfunCategory, [
+        ["", t.stepfunCategoryAll],
+        ["programming", t.stepfunCategoryProgramming],
+        ["research", t.stepfunCategoryResearch],
+        ["gov", t.stepfunCategoryGov],
+        ["business", t.stepfunCategoryBusiness],
+      ], t.stepfunCategoryHint)];
     } else if (id === "metaso") {
       fields = [engineSettingSelect("metasoScope", t.metasoScopeLabel, metasoScope, setMetasoScope, [
         ["webpage", t.metasoScopeWebpage],
@@ -785,6 +808,12 @@ function FreeSearchCard(props) {
           setBraveKey(v.braveApiKey ?? "");
           setZhipuKey(v.zhipuApiKey ?? "");
           setZhipuEngine(["search_std", "search_pro", "search_pro_sogou", "search_pro_quark"].includes(v.zhipuSearchEngine) ? v.zhipuSearchEngine : "search_std");
+          setZhipuCodingKey(v.zhipuCodingApiKey ?? "");
+          setZhipuCodingRegion(v.zhipuCodingRegion === "global" ? "global" : "cn");
+          setKimiGlobalKey(v.kimiGlobalApiKey ?? "");
+          setStepfunKey(v.stepfunApiKey ?? "");
+          setStepfunCategory(["programming", "research", "gov", "business"].includes(v.stepfunCategory) ? v.stepfunCategory : "");
+          setStepfunPlanKey(v.stepfunPlanApiKey ?? "");
           setPerplexityKey(v.perplexityApiKey ?? "");
           setPerplexityUrl(v.perplexityBaseUrl ?? "");
           setPerplexityModel(v.perplexityModel ?? "");
@@ -918,6 +947,10 @@ function FreeSearchCard(props) {
               if (path === "parallelApiKey") configured.parallel = true;
               if (path === "braveApiKey") configured.brave = true;
               if (path === "zhipuApiKey") configured.zhipu = true;
+            if (path === "zhipuCodingApiKey") configured.zhipuCoding = true;
+            if (path === "kimiGlobalApiKey") configured.kimiGlobal = true;
+            if (path === "stepfunApiKey") configured.stepfun = true;
+            if (path === "stepfunPlanApiKey") configured.stepfunPlan = true;
               if (path === "perplexityApiKey") configured.perplexity = true;
               if (path === "deepseekApiKey") configured.deepseek = true;
               if (path === "serpbaseApiKey") configured.serpbase = true;
@@ -961,7 +994,7 @@ function FreeSearchCard(props) {
             const cred = await bridgeCredentialsStatus();
             if (cred.ok) {
               const cc = {};
-              const map = { anysearchApiKey: "anysearch", exaApiKey: "exa", tavilyApiKey: "tavily", keenableApiKey: "keenable", firecrawlApiKey: "firecrawl", parallelApiKey: "parallel", braveApiKey: "brave", zhipuApiKey: "zhipu", perplexityApiKey: "perplexity", deepseekApiKey: "deepseek", serpbaseApiKey: "serpbase", serperApiKey: "serper", serplyApiKey: "serply", outcrawlApiKey: "outcrawl", specstreamApiKey: "specstream", taplineApiKey: "tapline", searchapiApiKey: "searchapi", serpapiApiKey: "serpapi", openalexApiKey: "openalex", semanticScholarApiKey: "semanticScholar", context7ApiKey: "context7", saucenaoApiKey: "saucenao", googleVisionApiKey: "googleVision", youcomApiKey: "youcom", degoogApiKey: "degoog", googleCseApiKey: "google", metasoApiKey: "metaso", yandexApiKey: "yandex", yuanbaoApiKey: "yuanbao", deepseekToolsApiKey: "deepseek", deepseekFetchApiKey: "deepseekFetch", baiduApiKey: "baidu", kimiApiKey: "kimi", aliyunApiKey: "aliyun", doubaoApiKey: "doubao", zhihuApiKey: "zhihu", tinyfishApiKey: "tinyfish", jinaApiKey: "jina", searxngBearerToken: "searxng" };
+              const map = { anysearchApiKey: "anysearch", exaApiKey: "exa", tavilyApiKey: "tavily", keenableApiKey: "keenable", firecrawlApiKey: "firecrawl", parallelApiKey: "parallel", braveApiKey: "brave", zhipuApiKey: "zhipu", zhipuCodingApiKey: "zhipuCoding", kimiGlobalApiKey: "kimiGlobal", stepfunApiKey: "stepfun", stepfunPlanApiKey: "stepfunPlan", perplexityApiKey: "perplexity", deepseekApiKey: "deepseek", serpbaseApiKey: "serpbase", serperApiKey: "serper", serplyApiKey: "serply", outcrawlApiKey: "outcrawl", specstreamApiKey: "specstream", taplineApiKey: "tapline", searchapiApiKey: "searchapi", serpapiApiKey: "serpapi", openalexApiKey: "openalex", semanticScholarApiKey: "semanticScholar", context7ApiKey: "context7", saucenaoApiKey: "saucenao", googleVisionApiKey: "googleVision", youcomApiKey: "youcom", degoogApiKey: "degoog", googleCseApiKey: "google", metasoApiKey: "metaso", yandexApiKey: "yandex", yuanbaoApiKey: "yuanbao", deepseekToolsApiKey: "deepseek", deepseekFetchApiKey: "deepseekFetch", baiduApiKey: "baidu", kimiApiKey: "kimi", aliyunApiKey: "aliyun", doubaoApiKey: "doubao", zhihuApiKey: "zhihu", tinyfishApiKey: "tinyfish", jinaApiKey: "jina", searxngBearerToken: "searxng" };
               for (const [k, v] of Object.entries(cred.value.configured ?? {})) {
                 if (map[k]) cc[map[k]] = Boolean(cc[map[k]] || v);
               }
@@ -1227,6 +1260,10 @@ function FreeSearchCard(props) {
     ["parallelApiKey", parallelKey],
     ["braveApiKey", braveKey],
     ["zhipuApiKey", zhipuKey],
+    ["zhipuCodingApiKey", zhipuCodingKey],
+    ["kimiGlobalApiKey", kimiGlobalKey],
+    ["stepfunApiKey", stepfunKey],
+    ["stepfunPlanApiKey", stepfunPlanKey],
     ["perplexityApiKey", perplexityKey],
     ["deepseekApiKey", deepseekKey],
     ["deepseekToolsApiKey", deepseekToolsKey],
@@ -1346,6 +1383,8 @@ function FreeSearchCard(props) {
     ops.push({ op: "set", path: ["perplexityBaseUrl"], value: perplexityUrl.trim() });
     ops.push({ op: "set", path: ["perplexityModel"], value: perplexityModel.trim() });
     ops.push({ op: "set", path: ["zhipuSearchEngine"], value: ["search_std", "search_pro", "search_pro_sogou", "search_pro_quark"].includes(zhipuEngine) ? zhipuEngine : "search_std" });
+    ops.push({ op: "set", path: ["zhipuCodingRegion"], value: zhipuCodingRegion === "global" ? "global" : "cn" });
+    ops.push({ op: "set", path: ["stepfunCategory"], value: ["programming", "research", "gov", "business"].includes(stepfunCategory) ? stepfunCategory : "" });
     ops.push({
       op: "set",
       path: ["snippetMaxChars"],
@@ -3427,43 +3466,51 @@ function FreeSearchCard(props) {
                   }),
                 ],
               }),
+              // 二级切换（网页搜索 / 图片搜索 / 数据源）与界面语言合并为一行，语言在右边
               react_jsx_runtime.jsxs("div", {
-                className: "dshfs-fieldRow",
+                className: "dshfs-subtabsBar",
                 children: [
-                  react_jsx_runtime.jsx("span", { className: "dshfs-label", children: t.uiLangLabel }),
-                  react_jsx_runtime.jsxs(Dropdown, {
-                    "aria-label": t.uiLangLabel,
-                    value: ["en", "zh", "ru"].includes(localeId(uiLang)) ? localeId(uiLang) : "",
-                    disabled: !ready || saving,
-                    onChange: (e) => changeUiLang(e.target.value),
+                  react_jsx_runtime.jsx("div", {
+                    className: "dshfs-subtabs",
+                    role: "tablist",
+                    "aria-label": t.tabEngines,
                     children: [
-                      react_jsx_runtime.jsx("option", { value: "", children: t.uiLangAuto }),
-                      react_jsx_runtime.jsx("option", { value: "en", children: t.uiLangEn }),
-                      react_jsx_runtime.jsx("option", { value: "zh", children: t.uiLangZh }),
-                      react_jsx_runtime.jsx("option", { value: "ru", children: t.uiLangRu }),
-                    ],
+                      ["web", t.subWeb],
+                      ["image", t.subImage],
+                      ["data", t.subData],
+                    ].map(([subId, label]) =>
+                      react_jsx_runtime.jsx("button", {
+                        type: "button",
+                        role: "tab",
+                        "aria-selected": enginesSubTab === subId,
+                        className: "dshfs-subtabItem" + (enginesSubTab === subId ? " dshfs-subtabItemActive" : ""),
+                        onClick: () => setEnginesSubTab(subId),
+                        children: label,
+                      }, subId)
+                    ),
+                  }),
+                  react_jsx_runtime.jsx("div", {
+                    className: "dshfs-subtabsLang",
+                    children: react_jsx_runtime.jsxs("div", {
+                      className: "dshfs-fieldRow",
+                      children: [
+                        react_jsx_runtime.jsx("span", { className: "dshfs-label", children: t.uiLangLabel }),
+                        react_jsx_runtime.jsxs(Dropdown, {
+                          "aria-label": t.uiLangLabel,
+                          value: ["en", "zh", "ru"].includes(localeId(uiLang)) ? localeId(uiLang) : "",
+                          disabled: !ready || saving,
+                          onChange: (e) => changeUiLang(e.target.value),
+                          children: [
+                            react_jsx_runtime.jsx("option", { value: "", children: t.uiLangAuto }),
+                            react_jsx_runtime.jsx("option", { value: "en", children: t.uiLangEn }),
+                            react_jsx_runtime.jsx("option", { value: "zh", children: t.uiLangZh }),
+                            react_jsx_runtime.jsx("option", { value: "ru", children: t.uiLangRu }),
+                          ],
+                        }),
+                      ],
+                    }),
                   }),
                 ],
-              }),
-              // 二级切换：网页搜索 / 图片搜索 / 数据源
-              react_jsx_runtime.jsx("div", {
-                className: "dshfs-subtabs",
-                role: "tablist",
-                "aria-label": t.tabEngines,
-                children: [
-                  ["web", t.subWeb],
-                  ["image", t.subImage],
-                  ["data", t.subData],
-                ].map(([subId, label]) =>
-                  react_jsx_runtime.jsx("button", {
-                    type: "button",
-                    role: "tab",
-                    "aria-selected": enginesSubTab === subId,
-                    className: "dshfs-subtabItem" + (enginesSubTab === subId ? " dshfs-subtabItemActive" : ""),
-                    onClick: () => setEnginesSubTab(subId),
-                    children: label,
-                  }, subId)
-                ),
               }),
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-subPane" + (enginesSubTab === "web" ? " dshfs-subPaneActive" : ""),

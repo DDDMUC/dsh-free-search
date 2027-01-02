@@ -159,8 +159,8 @@ const KEY_FREE_QUOTA_ENGINE_IDS = [
   "webz", "brave", "outcrawl", "tinyfish", "jina", "baidu", "aliyun", "bocha", "linkup", "tapline",
 ];
 const KEY_PAID_ONLY_ENGINE_IDS = [
-  "zhipu", "perplexity", "yandex", "deepseek-official", "deepseek-tools",
-  "kimi", "specstream",
+  "zhipu", "zhipu-coding", "perplexity", "yandex", "deepseek-official", "deepseek-tools",
+  "kimi", "kimi-global", "stepfun", "stepfun-plan", "specstream",
 ];
 
 const ENGINE_COST_GROUPS = [

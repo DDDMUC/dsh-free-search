@@ -59,7 +59,7 @@ check("the settings client lists exactly the server engine ids", () => {
 });
 
 check("the catalog covers every wired engine", () => {
-  assert.equal(meta.ALL_ENGINES.length, 37);
+  assert.equal(meta.ALL_ENGINES.length, 41);
   assert.equal(meta.KEYLESS_ENGINES.length, 21);
   assert.deepEqual(meta.EXPLICIT_ONLY_ENGINES, ["metaso", "yandex", "yuanbao", "searchapi", "serpapi"]);
   assert.equal(new Set(meta.ALL_ENGINES).size, meta.ALL_ENGINES.length);
