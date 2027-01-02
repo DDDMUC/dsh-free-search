@@ -1,7 +1,7 @@
 // Client module (i18n); edit here and run `npm run build`.
 import { PLUGIN_VERSION } from "./copy.js";
 
-const CRED_HINT_KEYS = ["anysearch", "exa", "tavily", "keenable", "firecrawl", "parallel", "brave", "zhipu", "zhipuCoding", "perplexity", "serpbase", "serper", "serply", "outcrawl", "specstream", "tapline", "searchapi", "serpapi", "deepseek", "deepseekFetch", "youcom", "baidu", "kimi", "kimiGlobal", "stepfun", "stepfunPlan", "aliyun", "doubao", "openai", "gemini", "claude"];
+const CRED_HINT_KEYS = ["anysearch", "exa", "tavily", "keenable", "firecrawl", "parallel", "brave", "zhipu", "zhipuCoding", "perplexity", "serpbase", "serper", "serply", "outcrawl", "specstream", "tapline", "searchapi", "serpapi", "deepseek", "deepseekFetch", "youcom", "baidu", "kimi", "kimiGlobal", "stepfun", "stepfunPlan", "minimaxPlan", "aliyun", "doubao", "openai", "gemini", "claude"];
 const formatCredHintKeys = (c, none) => CRED_HINT_KEYS.filter((k) => c[k]).map((k) => k.toUpperCase()).join(", ") || none;
 const I18N = {
   zh: {
@@ -349,6 +349,10 @@ const I18N = {
     stepfunCategoryResearch: "学术研究（research）",
     stepfunCategoryGov: "政务信息（gov）",
     stepfunCategoryBusiness: "商业财经（business）",
+    minimaxPlanRegionLabel: "MiniMax M Plan 站点",
+    minimaxPlanRegionHint: "国内站用 api.minimaxi.com，国际站用 api.minimax.io。使用 M Plan / Coding Plan Key（通常以 sk-cp- 开头），受 5 小时 / 每周套餐限额约束。",
+    minimaxPlanRegionCn: "国内站（api.minimaxi.com）",
+    minimaxPlanRegionGlobal: "国际站（api.minimax.io）",
     restoreOfficial: "卸载前一键恢复官方默认",
     restoreOfficialHint: "把 web.searchProvider 改回 deepseek-official、web.fetchProvider 改回 http。停用或卸载本插件前建议先点一次，避免宿主报 configured web provider \"ddg\" is not registered；下方三项默认不勾选，按需选择是否一并清理。",
     restoringOfficial: "恢复中…",
@@ -916,6 +920,10 @@ const I18N = {
     stepfunCategoryResearch: "Research (research)",
     stepfunCategoryGov: "Government (gov)",
     stepfunCategoryBusiness: "Business & finance (business)",
+    minimaxPlanRegionLabel: "MiniMax M Plan region",
+    minimaxPlanRegionHint: "Use api.minimaxi.com for mainland China or api.minimax.io for global. Requires an M Plan / Coding Plan key (typically sk-cp-...) subject to 5-hour / weekly quotas.",
+    minimaxPlanRegionCn: "Mainland China (api.minimaxi.com)",
+    minimaxPlanRegionGlobal: "Global (api.minimax.io)",
     restoreOfficial: "Restore official defaults before uninstall",
     restoreOfficialHint: "Sets web.searchProvider back to deepseek-official and web.fetchProvider back to http. Run this before disabling or uninstalling the plugin, otherwise the host reports configured web provider \"ddg\" is not registered. All cleanup boxes below default to unchecked.",
     restoringOfficial: "Restoring…",
@@ -1463,6 +1471,10 @@ const I18N = {
     stepfunCategoryResearch: "Исследования (research)",
     stepfunCategoryGov: "Госсектор (gov)",
     stepfunCategoryBusiness: "Бизнес и финансы (business)",
+    minimaxPlanRegionLabel: "Регион MiniMax M Plan",
+    minimaxPlanRegionHint: "Для Китая выберите api.minimaxi.com, для международного региона — api.minimax.io. Нужен ключ M Plan / Coding Plan (обычно sk-cp-...) с лимитами на 5 часов / неделю.",
+    minimaxPlanRegionCn: "Китай (api.minimaxi.com)",
+    minimaxPlanRegionGlobal: "Международный (api.minimax.io)",
     restoreOfficial: "Сбросить к официальным перед удалением",
     restoreOfficialHint: "Возвращает web.searchProvider на deepseek-official и web.fetchProvider на http. Запустить перед отключением или удалением плагина, иначе хост сообщит: настроенный web-провайдер \"ddg\" не зарегистрирован. Все пункты очистки ниже по умолчанию выключены.",
     restoringOfficial: "Возврат…",

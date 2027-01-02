@@ -11,7 +11,7 @@ npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 
 `test:changed` 根据改动文件与断言脚本的依赖关系选择脚本（直接引用路径、`join/resolve`、basename 读取、import 传递闭包、`readdirSync` 目录扫描）；import 传递闭包在生成的入口 bundle（`lib/index.js` / `lib/client.js`）处停止，避免「import 整包」把无关 lib 改动放大；自包含断言可在文件顶部加 `// changed-deps: self-only` 只依赖自身。改动 `src/**` 或客户端共享模块时先自动 `npm run build`，并把 `lib/client.js` / `lib/index.js` 作为受影响产物。想看会跑哪些脚本而不执行：`node tools/run-assertions.mjs --changed --list`。
 
-当前全量：**221 个脚本，2873 项检查**（master）。
+当前全量：**222 个脚本，2882 项检查**（master）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发 `min(8, CPU 数 - 1)`（至少 1），可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
@@ -23,8 +23,8 @@ node tools/assert-parallel-ask.mjs
 
 ## 覆盖范围
 
-- **引擎目录与路由**：内置 41 个引擎、21 个免 key 引擎、10 个扩展引擎（含 `openai` / `gemini` / `claude` 模型内置搜索）的边界；语言池、Auto 路由、意图重排、回退顺序、冷却与失败分类。
-- **各引擎实现**：`assert-engines.mjs`、`assert-brave.mjs`、`assert-baidu.mjs`、`assert-zhipu.mjs`、`assert-zhipu-coding.mjs`、`assert-kimi-global.mjs`、`assert-stepfun.mjs`、`assert-yandex.mjs`、`assert-yuanbao.mjs`、`assert-serp-engines.mjs`、`assert-searchapi.mjs`、`assert-serpapi.mjs`、`assert-tapline.mjs`、`assert-youcom.mjs` 等。
+- **引擎目录与路由**：内置 42 个引擎、21 个免 key 引擎、10 个扩展引擎（含 `openai` / `gemini` / `claude` 模型内置搜索）的边界；语言池、Auto 路由、意图重排、回退顺序、冷却与失败分类。
+- **各引擎实现**：`assert-engines.mjs`、`assert-brave.mjs`、`assert-baidu.mjs`、`assert-zhipu.mjs`、`assert-zhipu-coding.mjs`、`assert-kimi-global.mjs`、`assert-stepfun.mjs`、`assert-minimax-plan.mjs`、`assert-yandex.mjs`、`assert-yuanbao.mjs`、`assert-serp-engines.mjs`、`assert-searchapi.mjs`、`assert-serpapi.mjs`、`assert-tapline.mjs`、`assert-youcom.mjs` 等。
 - **扩展引擎**：
   - `assert-external-engines.mjs`：发现规则、manifest 校验、入口越界保护、坏包隔离、结果归一化；
   - `assert-webz-engine.mjs`：Webz 扩展包契约与请求/解析；

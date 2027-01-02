@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 import { chromium } from "playwright";
+import { QUOTA_PROVIDERS } from "../../lib/quota_providers.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
@@ -278,7 +279,7 @@ try {
     await page.locator('.dshfs-tabItem[data-dsh-section="quota"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "quota");
     await page.waitForSelector("#dshfs-anchor-quota .dsfs-quota-card", { timeout: 10000 });
-    assert.equal(await page.locator("#dshfs-anchor-quota .dsfs-quota-card").count(), 8);
+    assert.equal(await page.locator("#dshfs-anchor-quota .dsfs-quota-card").count(), QUOTA_PROVIDERS.length);
     const immediateQuotaText = await page.locator("#dshfs-anchor-quota").innerText();
     assert.match(immediateQuotaText, /SerpApi/);
     assert.match(immediateQuotaText, /查询中/);

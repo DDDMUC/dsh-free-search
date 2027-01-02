@@ -580,7 +580,7 @@ for (const active of ["en", "zh"]) {
       const parts = (i) => Array.from(pair(i).props.children, (c) => String(c.props.children));
       assert.equal(parts(0).join(""), "1/1", "first row is chain position 1 of list position 1");
       assert.equal(pair(0).props.disabled, false);
-      assert.match(pair(0).props["aria-label"], active === "en" ? /Position 1 in the chain, 1 of 41 in the list/ : /回退链第 1 位，清单第 1 位，共 41 位/);
+      assert.match(pair(0).props["aria-label"], active === "en" ? new RegExp(`Position 1 in the chain, 1 of ${ALL_ENGINES.length} in the list`) : new RegExp(`回退链第 1 位，清单第 1 位，共 ${ALL_ENGINES.length} 位`));
 
       // 点击进入编辑，输入 3 并回车。
       await act(async () => pair(0).props.onClick());
@@ -601,11 +601,11 @@ for (const active of ["en", "zh"]) {
       // Enter 和紧随其后的 blur 读的是同一份旧 props，若不去重就会移动两行。
 
       const order = rows().map((row) => nodeText(row));
-      assert.equal(order.length, 41, "the list always holds every engine");
+      assert.equal(order.length, ALL_ENGINES.length, "the list always holds every engine");
       assert.match(order[0], /DuckDuckGo/, "the row that was below is now first");
       assert.match(order[1], /Exa/, "the middle row is untouched");
       assert.match(order[2], /Bing/, "the row that was first is now third");
-      assert.equal(new Set(order).size, 41, "no duplicates after the move");
+      assert.equal(new Set(order).size, ALL_ENGINES.length, "no duplicates after the move");
       assert.match(order[2], /Bing/, "moved exactly once: Bing sits at 3, not shifted again");
       assert.equal(f.mutations.length, 0, "reordering is draft-only");
     } finally { await r.close(); }
@@ -650,8 +650,8 @@ for (const active of ["en", "zh"]) {
       // Clearing brings the rows back, draggable again.
       const clear = fallbackField().findAllByProps({ className: "dshfs-btn dshfs-filterClear" })[0];
       await act(async () => clear.props.onClick());
-      assert.equal(rowsIn(fallbackField()).length, 41, "clearing restores the whole list");
-      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, 41);
+      assert.equal(rowsIn(fallbackField()).length, ALL_ENGINES.length, "clearing restores the whole list");
+      assert.equal(listIn(fallbackField()).findAll((n) => n.props.draggable === true).length, ALL_ENGINES.length);
       assert.equal(f.mutations.length, 0);
 
       // A filter that matches nothing says so instead of showing an empty list.
@@ -715,10 +715,21 @@ await check("an installed external engine joins the keyed group with an EXT badg
     assert.ok(keyedFree, "the keyed free-quota group is present");
     assert.match(nodeText(keyedFree), /Webz\.io News/, "the extension pill is inside the keyed free-quota group");
     assert.match(nodeText(keyedFree), /EXT/, "the extension pill keeps its EXT badge");
-    assert.match(nodeText(keyedFree), /1\s*\/\s*11/, "the keyed free-quota count includes the installed extension");
+    const catalogSrc = fs.readFileSync(new URL("src/client/catalog.js", root), "utf8");
+    const parseIdList = (name) => {
+      const m = catalogSrc.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
+      return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
+    };
+    const freeIds = parseIdList("KEY_FREE_QUOTA_ENGINE_IDS");
+    const paidIds = parseIdList("KEY_PAID_ONLY_ENGINE_IDS");
+    assert.equal(freeIds.filter((id) => paidIds.includes(id)).length, 0, "KEY_FREE_QUOTA and KEY_PAID_ONLY must be disjoint");
+    const builtinSet = new Set(ALL_ENGINES);
+    const expectedFreeCount = freeIds.filter((id) => builtinSet.has(id)).length + 1; // +1 installed webz fixture
+    const expectedPaidCount = paidIds.filter((id) => builtinSet.has(id)).length;
+    assert.match(nodeText(keyedFree), new RegExp(`1\\s*\\/\\s*${expectedFreeCount}`), "the keyed free-quota count includes the installed extension");
     const keyedPaid = groups.find((group) => /Needs key · Paid only|需 KEY · 仅付费/.test(nodeText(group)));
     assert.ok(keyedPaid, "the keyed paid-only group is present");
-    assert.match(nodeText(keyedPaid), /0\s*\/\s*9/, "the built-in paid-only engines are listed separately");
+    assert.match(nodeText(keyedPaid), new RegExp(`0\\s*\\/\\s*${expectedPaidCount}`), "the built-in paid-only engines are listed separately");
   } finally { await r.close(); }
 });
 // The fallback trigger conditions belong to the fallback chain: they decide when
@@ -750,11 +761,11 @@ await check("the fallback list holds every engine, and a switch governs chain me
     await openTab(r.card, "routing");
     const fallback = r.card.root.findByProps({ id: "dshfs-anchor-fallback" });
     const rows = fallback.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-priorityRow"));
-    assert.equal(rows.length, 41, "the list lists every engine - all 41, not just the default chain");
+    assert.equal(rows.length, ALL_ENGINES.length, "the list lists every engine, not just the default chain");
 
     // 每行一个开关，一个开关一个引擎。
     const switches = fallback.findAll((n) => n.props.role === "switch");
-    assert.equal(switches.length, 41, "one switch per row, one per engine");
+    assert.equal(switches.length, ALL_ENGINES.length, "one switch per row, one per engine");
 
     // 默认开关与默认白名单一致：许可开了、链上却在外面，那张表就是死的。
     // 默认链是 11 个（白名单 19 个里，8 个 HTML 引擎按设计不入 auto 链）。
@@ -809,7 +820,7 @@ await check("the fallback list cannot gain or lose members", async () => {
 
     // 拖动仍然可用：整行 draggable。
     const draggable = fallback.findAll((n) => n.props.draggable === true);
-    assert.equal(draggable.length, 41, "every row is still draggable");
+    assert.equal(draggable.length, ALL_ENGINES.length, "every row is still draggable");
   } finally { await r.close(); }
 });
 // const 声明有暂时性死区：在定义之前调用会抛 ReferenceError，而设置页的加载

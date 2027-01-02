@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { ENGINE_REGISTRY } from "../lib/engine_meta.js";
 const root = new URL("..", import.meta.url);
 const index = fs.readFileSync(new URL("lib/index.js", root), "utf8");
 const install = fs.readFileSync(new URL("lib/external_install.js", root), "utf8");
@@ -42,8 +43,8 @@ const check = async (name, fn) => {
 
 // ------------------------------------------------------------------ 判据
 await check("the built-in catalog is untouched", async () => {
-  assert.equal(ALL_ENGINES.length, 41, "the 41 built-in engines are all present");
-  assert.equal(new Set(ALL_ENGINES).size, 41);
+  assert.equal(ALL_ENGINES.length, ENGINE_REGISTRY.length, "ALL_ENGINES matches ENGINE_REGISTRY");
+  assert.equal(new Set(ALL_ENGINES).size, ALL_ENGINES.length, "ALL_ENGINES has no duplicates");
 });
 
 await check("an unknown id is not a known engine until it is registered", async () => {

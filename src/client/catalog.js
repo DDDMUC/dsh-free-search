@@ -160,7 +160,7 @@ const KEY_FREE_QUOTA_ENGINE_IDS = [
 ];
 const KEY_PAID_ONLY_ENGINE_IDS = [
   "zhipu", "zhipu-coding", "perplexity", "yandex", "deepseek-official", "deepseek-tools",
-  "kimi", "kimi-global", "stepfun", "stepfun-plan", "specstream",
+  "kimi", "kimi-global", "stepfun", "stepfun-plan", "minimax-plan", "specstream",
 ];
 
 const ENGINE_COST_GROUPS = [

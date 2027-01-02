@@ -42,6 +42,8 @@ const LEGACY_MIGRATABLE_KEYS = [
   "stepfunApiKey",
   "stepfunCategory",
   "stepfunPlanApiKey",
+  "minimaxPlanApiKey",
+  "minimaxPlanRegion",
   "perplexityApiKey",
   "perplexityBaseUrl",
   "perplexityModel",

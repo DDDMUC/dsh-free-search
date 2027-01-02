@@ -59,8 +59,12 @@ check("the settings client lists exactly the server engine ids", () => {
 });
 
 check("the catalog covers every wired engine", () => {
-  assert.equal(meta.ALL_ENGINES.length, 41);
-  assert.equal(meta.KEYLESS_ENGINES.length, 21);
+  assert.equal(meta.ALL_ENGINES.length, meta.ENGINE_REGISTRY.length);
+  assert.deepEqual(
+    meta.KEYLESS_ENGINES,
+    meta.ENGINE_REGISTRY.filter((entry) => entry.keyless).map((entry) => entry.id),
+    "KEYLESS_ENGINES must match ENGINE_REGISTRY keyless flags",
+  );
   assert.deepEqual(meta.EXPLICIT_ONLY_ENGINES, ["metaso", "yandex", "yuanbao", "searchapi", "serpapi"]);
   assert.equal(new Set(meta.ALL_ENGINES).size, meta.ALL_ENGINES.length);
 });

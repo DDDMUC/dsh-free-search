@@ -71,6 +71,7 @@ import { searchZhipuCoding, ZHIPU_CODING_URLS } from "../../lib/engines/zhipu_co
 import { searchKimiGlobal, KIMI_GLOBAL_URL } from "../../lib/engines/kimi_global.js";
 import { searchStepfun, STEPFUN_URL, normalizeStepfunCategory } from "../../lib/engines/stepfun.js";
 import { searchStepfunPlan, STEPFUN_PLAN_URL } from "../../lib/engines/stepfun_plan.js";
+import { searchMinimaxPlan, MINIMAX_PLAN_URLS } from "../../lib/engines/minimax_plan.js";
 import { searchKeenable, searchKeenableREST, searchKeenableMCP, formatKeenableRelative } from "../../lib/engines/keenable.js";
 import { searchPerplexity } from "../../lib/engines/perplexity.js";
 import { searchDeepSeekOfficial } from "../../lib/engines/deepseek-official.js";
@@ -350,6 +351,8 @@ const Config = z.object({
   stepfunApiKey: z.string().role("secret").volatile(),
   stepfunCategory: z.string().default("").volatile(),
   stepfunPlanApiKey: z.string().role("secret").volatile(),
+  minimaxPlanApiKey: z.string().role("secret").volatile(),
+  minimaxPlanRegion: z.string().default("cn").volatile(),
   perplexityApiKey: z.string().role("secret").volatile(),
   // Optional OpenAI-compatible gateway URL and model name (e.g. http://127.0.0.1:8787/v1 + sonar-pro).
   perplexityBaseUrl: z.string().default("").volatile(),
@@ -1147,6 +1150,8 @@ function apply(ctx, config) {
       searchStepfun(query, maxResults, await requireEngineKey("STEPFUN_API_KEY", "stepfunApiKey", "StepFun"), timeRange, signal, current().stepfunCategory),
     "stepfun-plan": async ({ query, maxResults, timeRange, signal }) =>
       searchStepfunPlan(query, maxResults, await requireEngineKey("STEPFUN_PLAN_API_KEY", "stepfunPlanApiKey", "StepFun Step Plan"), timeRange, signal),
+    "minimax-plan": async ({ query, maxResults, timeRange, signal }) =>
+      searchMinimaxPlan(query, maxResults, await requireEngineKey("MINIMAX_PLAN_API_KEY", "minimaxPlanApiKey", "MiniMax Plan"), timeRange, signal, current().minimaxPlanRegion),
     perplexity: async ({ query, maxResults, cfg, signal }) => {
       const baseUrl = String(cfg?.perplexityBaseUrl ?? "").trim();
       const key = baseUrl
@@ -1600,6 +1605,7 @@ function apply(ctx, config) {
               zhipuSearchEngine: cfg.zhipuSearchEngine ?? "",
         zhipuCodingRegion: cfg.zhipuCodingRegion ?? "cn",
         stepfunCategory: cfg.stepfunCategory ?? "",
+        minimaxPlanRegion: cfg.minimaxPlanRegion ?? "cn",
               metasoScope: cfg.metasoScope ?? "",
               yandexSearchType: cfg.yandexSearchType ?? "",
               yuanbaoMode: cfg.yuanbaoMode ?? 0,
@@ -2901,6 +2907,11 @@ function apply(ctx, config) {
           const key = await resolveApiKey("STEPFUN_PLAN_API_KEY", "stepfunPlanApiKey");
           if (!key) return { ok: false, error: "STEPFUN_PLAN_API_KEY not configured" };
           return await searchStepfunPlan(q, n, key, tr, signal);
+        }
+        case "minimax-plan": {
+          const key = await resolveApiKey("MINIMAX_PLAN_API_KEY", "minimaxPlanApiKey");
+          if (!key) return { ok: false, error: "MINIMAX_PLAN_API_KEY not configured" };
+          return await searchMinimaxPlan(q, n, key, tr, signal, cfg.minimaxPlanRegion);
         }
         case "perplexity": {
           const key = await resolveApiKey("PERPLEXITY_API_KEY", "perplexityApiKey");
@@ -4807,6 +4818,7 @@ export {
   searchKimiGlobal,
   searchStepfun,
   searchStepfunPlan,
+  searchMinimaxPlan,
   searchBilibili,
   searchDeepSeekOfficial,
   searchDeepSeekTools,

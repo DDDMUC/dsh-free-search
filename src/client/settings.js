@@ -231,6 +231,8 @@ function FreeSearchCard(props) {
   const [stepfunKey, setStepfunKey] = react.useState("");
   const [stepfunCategory, setStepfunCategory] = react.useState("");
   const [stepfunPlanKey, setStepfunPlanKey] = react.useState("");
+  const [minimaxPlanKey, setMinimaxPlanKey] = react.useState("");
+  const [minimaxPlanRegion, setMinimaxPlanRegion] = react.useState("cn");
   const [perplexityKey, setPerplexityKey] = react.useState("");
   const [perplexityUrl, setPerplexityUrl] = react.useState("");
   const [perplexityModel, setPerplexityModel] = react.useState("");
@@ -412,6 +414,7 @@ function FreeSearchCard(props) {
     "kimi-global": [kimiGlobalKey, setKimiGlobalKey],
     stepfun: [stepfunKey, setStepfunKey],
     "stepfun-plan": [stepfunPlanKey, setStepfunPlanKey],
+    "minimax-plan": [minimaxPlanKey, setMinimaxPlanKey],
     perplexity: [perplexityKey, setPerplexityKey],
     "deepseek-official": [deepseekKey, setDeepseekKey],
     "deepseek-tools": [deepseekKey, setDeepseekKey],
@@ -469,7 +472,7 @@ function FreeSearchCard(props) {
   };
 
   const OFFICIAL_DEEPSEEK_FETCH_RE = /^https:\/\/api\.deepseek\.com(?:\/v1(?:\/tools(?:\/fetch)?)?)?\/?$/i;
-  const ENGINE_SETTINGS_IDS = ["google", "deepseek-tools", "perplexity", "zhipu", "zhipu-coding", "stepfun", "metaso", "yandex", "yuanbao"];
+  const ENGINE_SETTINGS_IDS = ["google", "deepseek-tools", "perplexity", "zhipu", "zhipu-coding", "stepfun", "minimax-plan", "metaso", "yandex", "yuanbao"];
   const engineHasSettings = (id) => ENGINE_SETTINGS_IDS.includes(id);
   const markEngineDirty = () => {
     setDirty(true);
@@ -616,6 +619,11 @@ function FreeSearchCard(props) {
         ["gov", t.stepfunCategoryGov],
         ["business", t.stepfunCategoryBusiness],
       ], t.stepfunCategoryHint)];
+    } else if (id === "minimax-plan") {
+      fields = [engineSettingSelect("minimaxPlanRegion", t.minimaxPlanRegionLabel, minimaxPlanRegion, setMinimaxPlanRegion, [
+        ["cn", t.minimaxPlanRegionCn],
+        ["global", t.minimaxPlanRegionGlobal],
+      ], t.minimaxPlanRegionHint)];
     } else if (id === "metaso") {
       fields = [engineSettingSelect("metasoScope", t.metasoScopeLabel, metasoScope, setMetasoScope, [
         ["webpage", t.metasoScopeWebpage],
@@ -814,6 +822,8 @@ function FreeSearchCard(props) {
           setStepfunKey(v.stepfunApiKey ?? "");
           setStepfunCategory(["programming", "research", "gov", "business"].includes(v.stepfunCategory) ? v.stepfunCategory : "");
           setStepfunPlanKey(v.stepfunPlanApiKey ?? "");
+          setMinimaxPlanKey(v.minimaxPlanApiKey ?? "");
+          setMinimaxPlanRegion(v.minimaxPlanRegion === "global" ? "global" : "cn");
           setPerplexityKey(v.perplexityApiKey ?? "");
           setPerplexityUrl(v.perplexityBaseUrl ?? "");
           setPerplexityModel(v.perplexityModel ?? "");
@@ -951,6 +961,7 @@ function FreeSearchCard(props) {
             if (path === "kimiGlobalApiKey") configured.kimiGlobal = true;
             if (path === "stepfunApiKey") configured.stepfun = true;
             if (path === "stepfunPlanApiKey") configured.stepfunPlan = true;
+            if (path === "minimaxPlanApiKey") configured.minimaxPlan = true;
               if (path === "perplexityApiKey") configured.perplexity = true;
               if (path === "deepseekApiKey") configured.deepseek = true;
               if (path === "serpbaseApiKey") configured.serpbase = true;
@@ -994,7 +1005,7 @@ function FreeSearchCard(props) {
             const cred = await bridgeCredentialsStatus();
             if (cred.ok) {
               const cc = {};
-              const map = { anysearchApiKey: "anysearch", exaApiKey: "exa", tavilyApiKey: "tavily", keenableApiKey: "keenable", firecrawlApiKey: "firecrawl", parallelApiKey: "parallel", braveApiKey: "brave", zhipuApiKey: "zhipu", zhipuCodingApiKey: "zhipuCoding", kimiGlobalApiKey: "kimiGlobal", stepfunApiKey: "stepfun", stepfunPlanApiKey: "stepfunPlan", perplexityApiKey: "perplexity", deepseekApiKey: "deepseek", serpbaseApiKey: "serpbase", serperApiKey: "serper", serplyApiKey: "serply", outcrawlApiKey: "outcrawl", specstreamApiKey: "specstream", taplineApiKey: "tapline", searchapiApiKey: "searchapi", serpapiApiKey: "serpapi", openalexApiKey: "openalex", semanticScholarApiKey: "semanticScholar", context7ApiKey: "context7", saucenaoApiKey: "saucenao", googleVisionApiKey: "googleVision", youcomApiKey: "youcom", degoogApiKey: "degoog", googleCseApiKey: "google", metasoApiKey: "metaso", yandexApiKey: "yandex", yuanbaoApiKey: "yuanbao", deepseekToolsApiKey: "deepseek", deepseekFetchApiKey: "deepseekFetch", baiduApiKey: "baidu", kimiApiKey: "kimi", aliyunApiKey: "aliyun", doubaoApiKey: "doubao", zhihuApiKey: "zhihu", tinyfishApiKey: "tinyfish", jinaApiKey: "jina", searxngBearerToken: "searxng" };
+              const map = { anysearchApiKey: "anysearch", exaApiKey: "exa", tavilyApiKey: "tavily", keenableApiKey: "keenable", firecrawlApiKey: "firecrawl", parallelApiKey: "parallel", braveApiKey: "brave", zhipuApiKey: "zhipu", zhipuCodingApiKey: "zhipuCoding", kimiGlobalApiKey: "kimiGlobal", stepfunApiKey: "stepfun", stepfunPlanApiKey: "stepfunPlan", minimaxPlanApiKey: "minimaxPlan", perplexityApiKey: "perplexity", deepseekApiKey: "deepseek", serpbaseApiKey: "serpbase", serperApiKey: "serper", serplyApiKey: "serply", outcrawlApiKey: "outcrawl", specstreamApiKey: "specstream", taplineApiKey: "tapline", searchapiApiKey: "searchapi", serpapiApiKey: "serpapi", openalexApiKey: "openalex", semanticScholarApiKey: "semanticScholar", context7ApiKey: "context7", saucenaoApiKey: "saucenao", googleVisionApiKey: "googleVision", youcomApiKey: "youcom", degoogApiKey: "degoog", googleCseApiKey: "google", metasoApiKey: "metaso", yandexApiKey: "yandex", yuanbaoApiKey: "yuanbao", deepseekToolsApiKey: "deepseek", deepseekFetchApiKey: "deepseekFetch", baiduApiKey: "baidu", kimiApiKey: "kimi", aliyunApiKey: "aliyun", doubaoApiKey: "doubao", zhihuApiKey: "zhihu", tinyfishApiKey: "tinyfish", jinaApiKey: "jina", searxngBearerToken: "searxng" };
               for (const [k, v] of Object.entries(cred.value.configured ?? {})) {
                 if (map[k]) cc[map[k]] = Boolean(cc[map[k]] || v);
               }
@@ -1264,6 +1275,7 @@ function FreeSearchCard(props) {
     ["kimiGlobalApiKey", kimiGlobalKey],
     ["stepfunApiKey", stepfunKey],
     ["stepfunPlanApiKey", stepfunPlanKey],
+    ["minimaxPlanApiKey", minimaxPlanKey],
     ["perplexityApiKey", perplexityKey],
     ["deepseekApiKey", deepseekKey],
     ["deepseekToolsApiKey", deepseekToolsKey],
@@ -1385,6 +1397,7 @@ function FreeSearchCard(props) {
     ops.push({ op: "set", path: ["zhipuSearchEngine"], value: ["search_std", "search_pro", "search_pro_sogou", "search_pro_quark"].includes(zhipuEngine) ? zhipuEngine : "search_std" });
     ops.push({ op: "set", path: ["zhipuCodingRegion"], value: zhipuCodingRegion === "global" ? "global" : "cn" });
     ops.push({ op: "set", path: ["stepfunCategory"], value: ["programming", "research", "gov", "business"].includes(stepfunCategory) ? stepfunCategory : "" });
+    ops.push({ op: "set", path: ["minimaxPlanRegion"], value: minimaxPlanRegion === "global" ? "global" : "cn" });
     ops.push({
       op: "set",
       path: ["snippetMaxChars"],

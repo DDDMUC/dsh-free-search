@@ -706,6 +706,7 @@ const KEY_REF_MAP = {
   kimiGlobalApiKey: "MOONSHOT_AI_API_KEY",
   stepfunApiKey: "STEPFUN_API_KEY",
   stepfunPlanApiKey: "STEPFUN_PLAN_API_KEY",
+  minimaxPlanApiKey: "MINIMAX_PLAN_API_KEY",
   perplexityApiKey: "PERPLEXITY_API_KEY",
   serpbaseApiKey: "SERPBASE_API_KEY",
   serperApiKey: "SERPER_API_KEY",
