@@ -247,12 +247,12 @@ try {
     await page.close();
   });
 
-  await scenario("7 top-level tabs switch instantly and Image Search exposes SauceNAO & Vision keys", async () => {
+  await scenario("6 top-level tabs switch instantly and Image Search exposes SauceNAO & Vision keys", async () => {
     const page = await newPage();
     await page.evaluate(() => window.__E2E__.mount({ mode: "standalone", locale: "zh" }));
     await page.waitForSelector(".dshfs-tabs", { timeout: 15000 });
     const tabLabels = await page.locator(".dshfs-tabItem").allInnerTexts();
-    assert.deepEqual(tabLabels, ["引擎与 Key", "工具与提示词", "路由", "行为", "抓取与性能", "额度", "扩展与诊断"]);
+    assert.deepEqual(tabLabels, ["引擎与 Key", "工具与提示词", "路由与行为", "抓取与性能", "额度", "扩展与诊断"]);
     await page.locator(".dshfs-subtabItem", { hasText: "图片搜索" }).click();
     const imgText = await page.locator("#dshfs-anchor-image").innerText();
     assert.match(imgText, /SauceNAO API Key/);
@@ -264,17 +264,18 @@ try {
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "routing");
     assert.ok(await page.locator("#dshfs-anchor-fallback").isVisible());
     const routingSubLabels = await page.locator('[data-dsh-tab="routing"] .dshfs-subtabItem').allInnerTexts();
-    assert.deepEqual(routingSubLabels, ["回退链", "语言池"]);
+    assert.deepEqual(routingSubLabels, ["回退链", "语言池", "行为"]);
     assert.equal(await page.locator("#dshfs-anchor-pools").isVisible(), false);
     await page.locator('[data-dsh-tab="routing"] .dshfs-subtabItem', { hasText: "语言池" }).click();
     assert.ok(await page.locator("#dshfs-anchor-pools").isVisible());
     assert.equal(await page.locator("#dshfs-anchor-fallback").isVisible(), false);
+    assert.equal(await page.locator("#dshfs-anchor-behavior").isVisible(), false);
+    await page.locator('[data-dsh-tab="routing"] .dshfs-subtabItem', { hasText: "行为" }).click();
+    assert.ok(await page.locator("#dshfs-anchor-behavior").isVisible());
+    assert.equal(await page.locator("#dshfs-anchor-pools").isVisible(), false);
     await page.locator('[data-dsh-tab="routing"] .dshfs-subtabItem', { hasText: "回退链" }).click();
     assert.ok(await page.locator("#dshfs-anchor-fallback").isVisible());
     assert.equal(await page.locator("#dshfs-anchor-behavior").isVisible(), false);
-    await page.locator('.dshfs-tabItem[data-dsh-section="behavior"]').click();
-    assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "behavior");
-    assert.ok(await page.locator("#dshfs-anchor-behavior").isVisible());
     await page.evaluate(() => { window.__E2E__.state.quotaDelayMs = 500; });
     await page.locator('.dshfs-tabItem[data-dsh-section="quota"]').click();
     assert.equal(await page.locator(".dshfs-card").getAttribute("data-dsh-panel-section"), "quota");
@@ -447,7 +448,8 @@ try {
       },
     }));
     await page.waitForSelector(".dshfs-tabs", { timeout: 15000 });
-    await page.locator('.dshfs-tabItem[data-dsh-section="behavior"]').click();
+    await page.locator('.dshfs-tabItem[data-dsh-section="routing"]').click();
+    await page.locator('[data-dsh-tab="routing"] .dshfs-subtabItem', { hasText: "行为" }).click();
     await page.waitForSelector("#dshfs-session-policy", { state: "visible", timeout: 15000 });
     const initialText = await page.locator("#dshfs-session-policy").innerText();
     assert.match(initialText, /按定时\/会话排除引擎/);

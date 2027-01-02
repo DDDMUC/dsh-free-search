@@ -24,6 +24,8 @@ const textOf = (node) => {
   if (Array.isArray(node)) return node.map(textOf).join("");
   return textOf(node.children);
 };
+const findTrigger = (root) =>
+  root.find((n) => typeof n.props?.className === "string" && n.props.className.split(/\s+/).includes("dshfs-csTrigger"));
 
 async function flush() {
   for (let i = 0; i < 6; i++) {
@@ -254,8 +256,9 @@ await check("shares initial describe, filters enabled engines, and supports sear
   });
   await flush();
   assert.equal(host.requests.filter((x) => x === "describe").length, 1, "two switchers and apply() share initial readSettingsOnce()");
-  const trigger1 = r1.root.findByProps({ className: "dshfs-csTrigger" });
-  assert.equal(textOf(trigger1.findByProps({ className: "dshfs-csLabel" })), "Auto");
+  const trigger1 = findTrigger(r1.root);
+  assert.equal(findTrigger(r1.root).props.className.includes("dshfs-csTriggerAuto"), true, "auto trigger matches AUTO badge color");
+  assert.equal(textOf(findTrigger(r1.root).findByProps({ className: "dshfs-csLabel" })), "Auto");
 
   await act(async () => { trigger1.props.onClick(); });
   await flush();
@@ -293,7 +296,7 @@ await check("rolls back and shows alert on mutate failure, and supports opening 
     r = TestRenderer.create(React.createElement(entry.component, {}));
   });
   await flush();
-  await act(async () => { r.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await act(async () => { findTrigger(r.root).props.onClick(); });
   await flush();
   const bingOpt = r.root.find((n) => n.props?.role === "option" && n.props?.["data-engine-id"] === "bing");
   await act(async () => { bingOpt.props.onClick(); });
@@ -316,18 +319,18 @@ await check("supports keyboard navigation (ArrowDown + Enter + Escape) and local
     r = TestRenderer.create(React.createElement(entry.component, {}));
   });
   await flush();
-  assert.match(r.root.findByProps({ className: "dshfs-csTrigger" }).props["aria-label"], /^Search engine:/);
+  assert.match(findTrigger(r.root).props["aria-label"], /^Search engine:/);
   await act(async () => {
     host.setLocale("ru");
   });
   await flush();
-  assert.match(r.root.findByProps({ className: "dshfs-csTrigger" }).props["aria-label"], /^Поисковик:/);
+  assert.match(findTrigger(r.root).props["aria-label"], /^Поисковик:/);
   await act(async () => {
     host.setLocale("en");
   });
   await flush();
 
-  const trigger = r.root.findByProps({ className: "dshfs-csTrigger" });
+  const trigger = findTrigger(r.root);
   await act(async () => {
     trigger.props.onKeyDown({ key: "ArrowDown", preventDefault: () => {} });
   });
@@ -390,7 +393,7 @@ await check("web access mute options (turn / session) sync across same session a
   });
   await flush();
 
-  await act(async () => { r1.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await act(async () => { findTrigger(r1.root).props.onClick(); });
   await flush();
   assert.equal(r1.root.findAllByProps({ className: "dshfs-csAccess" }).length, 0, "mute item is unified into the main option list");
   const allOpts = r1.root.findAll((n) => n.props?.role === "option");
@@ -444,7 +447,21 @@ await check("web access mute options (turn / session) sync across same session a
   assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "Exa");
   assert.equal(textOf(r2.root.findByProps({ className: "dshfs-csLabel" })), "Exa");
   assert.equal(textOf(rOther.root.findByProps({ className: "dshfs-csLabel" })), "Auto", "other session unaffected");
-  assert.match(r1.root.findByProps({ className: "dshfs-csTrigger" }).props.title, /单轮/);
+  assert.match(findTrigger(r1.root).props.title, /单轮/);
+
+  // Direct click on a left-hand row applies single-turn ("turn") without opening the submenu.
+  await act(async () => { findTrigger(r1.root).props.onClick(); });
+  await flush();
+  await act(async () => { r1.root.find((n) => n.props?.role === "option" && n.props?.["data-engine-id"] === "bing").props.onClick(); });
+  await flush();
+  assert.equal(host.webAccessState.get("s-main")?.engine, "bing");
+  assert.equal(host.webAccessState.get("s-main")?.engineScope, "turn");
+  await act(async () => { findTrigger(r1.root).props.onClick(); });
+  await flush();
+  await act(async () => { r1.root.findByProps({ "data-access-menu": "mute" }).props.onClick(); });
+  await flush();
+  assert.equal(host.webAccessState.get("s-main")?.mode, "turn");
+  assert.equal(textOf(r1.root.findByProps({ className: "dshfs-csLabel" })), "单轮禁搜");
 
   await act(async () => { r1.unmount(); r2.unmount(); rOther.unmount(); });
   host.dispose();
@@ -456,7 +473,7 @@ await check("first-turn session mute confirms cache-break warning and sends omit
   let rc;
   await act(async () => { rc = TestRenderer.create(React.createElement(entryCancel.component, { sessionId: "s-fresh" })); });
   await flush();
-  await act(async () => { rc.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await act(async () => { findTrigger(rc.root).props.onClick(); });
   await flush();
   await act(async () => { rc.root.findByProps({ "data-access-menu": "mute" }).props.onMouseEnter(); });
   await flush();
@@ -480,7 +497,7 @@ await check("first-turn session mute confirms cache-break warning and sends omit
     rStarted = TestRenderer.create(React.createElement(entryOk.component, { sessionId: "s-started" }));
   });
   await flush();
-  await act(async () => { rFresh.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await act(async () => { findTrigger(rFresh.root).props.onClick(); });
   await flush();
   await act(async () => { rFresh.root.findByProps({ "data-access-menu": "mute" }).props.onMouseEnter(); });
   await flush();
@@ -510,7 +527,7 @@ await check("first-turn session mute confirms cache-break warning and sends omit
   assert.deepEqual(hostOk.webAccessCalls[2], { sessionId: "s-fresh", mode: "session", omitTools: true });
 
   // Already-started session never pops up and passes omitTools: false.
-  await act(async () => { rStarted.root.findByProps({ className: "dshfs-csTrigger" }).props.onClick(); });
+  await act(async () => { findTrigger(rStarted.root).props.onClick(); });
   await flush();
   await act(async () => { rStarted.root.findByProps({ "data-access-menu": "mute" }).props.onMouseEnter(); });
   await flush();

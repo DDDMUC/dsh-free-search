@@ -36,6 +36,14 @@ function badgeToneClass(badge) {
   return "";
 }
 
+function triggerToneClass(badge) {
+  if (badge === "AUTO") return " dshfs-csTriggerAuto";
+  if (badge === "MULTI") return " dshfs-csTriggerMulti";
+  if (badge === "FREE") return " dshfs-csTriggerFree";
+  if (badge === "KEY" || badge === "API KEY") return " dshfs-csTriggerKey";
+  return "";
+}
+
 function applyDescribeView(result) {
   if (!result?.ok) return null;
   const caps = {
@@ -701,8 +709,12 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
       event.preventDefault();
       const target = listItems[activeIndex];
       if (target) {
-        if (sid) openSubmenuFor(target);
-        else selectEngine(target.engine.id);
+        if (sid) {
+          if (target.kind === "accessMenu") selectAccessMode("turn");
+          else selectEngineScope(target.engine.id, "turn");
+        } else {
+          selectEngine(target.engine.id);
+        }
       }
     } else if (event.key === "Tab") {
       closeSubmenuNow();
@@ -813,8 +825,8 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
                     onMouseLeave: sid ? scheduleSubmenuClose : undefined,
                     onClick: () => {
                       if (sid) {
-                        if (subOpenForRow) closeSubmenuNow();
-                        else openSubmenuFor(item);
+                        if (isMuteMenu) selectAccessMode("turn");
+                        else selectEngineScope(item.engine.id, "turn");
                       } else {
                         selectEngine(item.engine.id);
                       }
@@ -824,6 +836,7 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
                         className: "dshfs-csOptionLabel",
                         children: item.label,
                       }),
+                      selected ? react_jsx_runtime.jsx(CheckIcon, {}) : null,
                       scopeBadge
                         ? react_jsx_runtime.jsx("span", {
                             className: "dshfs-csBadge dshfs-csBadgeMute",
@@ -835,7 +848,6 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
                                 children: item.badge,
                               })
                             : null),
-                      selected ? react_jsx_runtime.jsx(CheckIcon, {}) : (sid ? null : react_jsx_runtime.jsx("span", { className: "dshfs-csCheckSlot", "aria-hidden": "true" })),
                       sid ? react_jsx_runtime.jsx(SubChevronIcon, {}) : null,
                     ],
                   }, item.id);
@@ -913,6 +925,9 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
       })
     : null;
 
+  const currentOption = effectiveCurrent ? options.find((opt) => opt.engine?.id === effectiveCurrent) : null;
+  const currentBadge = currentOption?.badge || (currentEngine ? badgeLabel(currentEngine) : "");
+  const triggerTone = isMuted ? " dshfs-csTriggerMuted" : triggerToneClass(currentBadge);
   return react_jsx_runtime.jsxs("div", {
     className: "dshfs-csRoot",
     children: [
@@ -921,7 +936,7 @@ function ComposerEngineSwitcher({ sessionId = "", onOpenSettings } = {}) {
         type: "button",
         className: "dshfs-csTrigger"
           + (open ? " dshfs-csTriggerOpen" : "")
-          + (isMuted ? " dshfs-csTriggerMuted" : ""),
+          + triggerTone,
         "data-access-state": webAccess.mode,
         "aria-haspopup": "listbox",
         "aria-expanded": open,

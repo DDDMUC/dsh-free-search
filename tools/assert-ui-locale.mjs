@@ -36,6 +36,16 @@ const text = (node) => {
   return text(node.children);
 };
 const openTab = async (card, id) => {
+  if (id === "behavior") {
+    const routing = card.root.findAllByType("button").find((node) => node.props["data-dsh-section"] === "routing");
+    assert.ok(routing, "tab routing is rendered");
+    await act(async () => routing.props.onClick());
+    const routingPane = card.root.findByProps({ "data-dsh-tab": "routing" });
+    const subTabs = routingPane.findAllByType("button").filter((node) => node.props.role === "tab");
+    assert.ok(subTabs[2], "behavior sub-tab is rendered under routing");
+    await act(async () => subTabs[2].props.onClick());
+    return;
+  }
   const tab = card.root.findAllByType("button").find((node) => node.props["data-dsh-section"] === id);
   assert.ok(tab, `tab ${id} is rendered`);
   await act(async () => tab.props.onClick());
@@ -239,7 +249,7 @@ await check("top tabs render without missing-key warnings across live locale cha
     rendered = await render(f);
     const tabs = () => rendered.card.root.findAllByType("button").filter((node) => node.props.className?.split(/\s+/).includes("dshfs-tabItem"));
     const before = tabs().map((node) => node.props["data-dsh-section"]);
-    assert.deepEqual(before, ["engines", "prompt", "routing", "behavior", "fetch", "quota", "extensions"], "the warning check must render all 7 top-level tabs");
+    assert.deepEqual(before, ["engines", "prompt", "routing", "fetch", "quota", "extensions"], "the warning check must render all 6 top-level tabs");
     assert.equal(
       tabs().every((node) => nodeText(node).trim() !== ""),
       true,

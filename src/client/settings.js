@@ -79,7 +79,7 @@ const SUBTAB_KEYS = {
 };
 const SUBTAB_OPTIONS = {
   engines: ["web", "image", "data"],
-  routing: ["fallback", "pools"],
+  routing: ["fallback", "pools", "behavior"],
   fetch: ["chain", "perf"],
 };
 const readPersistedSubTab = (group, fallback) => {
@@ -1956,7 +1956,7 @@ function FreeSearchCard(props) {
       if (tab === "engines" && (id === "image" || id === "data" || id === "engines")) {
         setEnginesSubTab(id === "engines" ? "web" : id);
       } else if (tab === "routing") {
-        setRoutingSubTab(id === "pools" ? "pools" : "fallback");
+        setRoutingSubTab(id === "pools" ? "pools" : (id === "behavior" ? "behavior" : "fallback"));
         if (id && id !== tab) pendingJumpRef.current = { anchor: `dshfs-anchor-${id}`, align: id === "keyfailover" ? "center" : "start" };
       } else if (tab === "fetch" && (id === "fetch" || id === "performance")) {
         setFetchSubTab(id === "performance" ? "perf" : "chain");
@@ -3698,6 +3698,7 @@ react_jsx_runtime.jsxs("div", {
                 children: [
                   ["fallback", t.routingSubFallback],
                   ["pools", t.routingSubPools],
+                  ["behavior", t.tabBehavior],
                 ].map(([subId, label]) =>
                   react_jsx_runtime.jsx("button", {
                     type: "button",
@@ -4038,13 +4039,9 @@ react_jsx_runtime.jsxs("div", {
           renderCustomPools(),
                 ],
               }),
-                ],
-              }) : null,
-              // Tab 4: 行为（域名黑名单 / 安全搜索 / Bing 市场 / 全局开关 / 访问策略 / 会话规则）
-              tabMounted("behavior") ? react_jsx_runtime.jsxs("div", {
-                className: "dshfs-tabPane" + (railActive === "behavior" ? " dshfs-tabPaneActive" : ""),
-                role: "tabpanel",
-                "data-dsh-tab": "behavior",
+              // 子页 3: 行为（域名黑名单 / 安全搜索 / Bing 市场 / 全局开关 / 访问策略 / 会话规则）
+              react_jsx_runtime.jsxs("div", {
+                className: "dshfs-subPane" + (routingSubTab === "behavior" ? " dshfs-subPaneActive" : ""),
                 children: [
               react_jsx_runtime.jsxs("div", {
                 className: "dshfs-field",
@@ -4504,6 +4501,8 @@ react_jsx_runtime.jsxs("div", {
                     }),
                   ],
                 }),
+              }),
+                ],
               }),
                 ],
               }) : null,

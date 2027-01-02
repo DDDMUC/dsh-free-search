@@ -53,11 +53,11 @@ check("extensions and diagnostics live in the last top-level tab", () => {
   assert.ok(toggles < ext, "the extensions section must come after behavior toggles");
 });
 
-check("the 7 top-level tabs match the agreed order", () => {
+check("the 6 top-level tabs match the agreed order", () => {
   const start = client.indexOf("const TAB_ITEMS = [");
   const block = client.slice(start, client.indexOf("];", start) + 2);
   const tabs = [...block.matchAll(/id: "([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tabs, ["engines", "prompt", "routing", "behavior", "fetch", "quota", "extensions"]);
+  assert.deepEqual(tabs, ["engines", "prompt", "routing", "fetch", "quota", "extensions"]);
 });
 
 check("the UI entry toggles share one row and keylessFirst heads the access policy card", () => {

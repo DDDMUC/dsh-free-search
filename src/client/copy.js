@@ -27,8 +27,7 @@ const NAV_ITEMS = [
 const TAB_ITEMS = [
   { id: "engines", sections: ["engines", "image", "data"] },
   { id: "prompt", sections: ["prompt"] },
-  { id: "routing", sections: ["routing", "fallback", "pools", "keyfailover"] },
-  { id: "behavior", sections: ["behavior"] },
+  { id: "routing", sections: ["routing", "fallback", "pools", "behavior", "keyfailover"] },
   { id: "fetch", sections: ["fetch", "performance"] },
   { id: "quota", sections: ["quota"] },
   { id: "extensions", sections: ["extensions", "diagnostics"] },
