@@ -86,7 +86,8 @@ for (const [hint, label, human] of CONVERTED) {
     assert.equal(rendersAsParagraph(hint), false, `${hint} still renders an inline paragraph`);
     // 名字带相同前缀的键（engineEnable / engineEnableHint）会互相误计，
     // 所以按「t.<key> 后面不是字母」计数。
-    assert.equal(countRef(client, label), 1, `${label} should appear once`);
+    const labelRefs = countRef(client, label);
+    assert.ok(labelRefs >= 1 && labelRefs <= 2, `${label} should appear once or twice (label + optional aria-label)`);
   });
 }
 

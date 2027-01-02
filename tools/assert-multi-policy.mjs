@@ -160,7 +160,7 @@ check("档位能驱动既有两个旋钮（selectEngines / resolveMinSources）"
   const pathMod = await import("node:path");
   const here = pathMod.dirname(fileURLToPath(import.meta.url));
   const clientSrc = readFileSync(pathMod.join(here, "..", "lib", "client.js"), "utf8");
-  check("交叉校验：client.js 打包了共享档位表", clientSrc.includes("SEARCH_TIERS") && clientSrc.includes("SEARCH_PROFILES"));
+  check("交叉校验：client.js 打包了共享档位表", clientSrc.includes("SEARCH_TIERS") && clientSrc.includes("normalizeSingleTier") && clientSrc.includes("normalizeMultiTier"));
   check("交叉校验：client.js 不再内联 MULTI_PRESET_VALUES", !clientSrc.includes("MULTI_PRESET_VALUES"));
   check("交叉校验：旧 multiPreset 文案已移除", !clientSrc.includes("multiPreset"));
 }
@@ -196,13 +196,13 @@ check("目标源数：没配时 deep = 2，其余 = 1",
 
   check("路由：balanced/deep → multi，fast → auto", coreSrc.includes('profileWantsMulti(searchProfile) ? "multi" : "auto"') && src.includes("resolveSearchMode({"));
   check("路由：显式引擎与会话覆盖优先于档位", coreSrc.includes('const profileDrives = chosenSession === "" && explicitEngine === "" && profileAppliesTo(') && src.includes("resolveSearchMode({"));
-  check("缓存 key 用生效上限而不是原始配置", src.includes("effectiveMaxEngines(cfg.multiMaxEngines, searchProfile)"));
-  check("缓存 key 用生效目标源数", src.includes("effectiveMinSources(cfg.multiMinSources, searchProfile)"));
-  check("multi 选择引擎用同一份生效上限", src.includes("effectiveMaxEngines(cfgMulti.multiMaxEngines, cfgMulti.searchProfile)"));
-  check("multi 目标源数用同一份生效值", src.includes("effectiveMinSources(cfgMulti.multiMinSources, cfgMulti.searchProfile)"));
+  check("缓存 key 用生效上限而不是原始配置", src.includes("effectiveMaxEngines(tierMaxEngines, searchProfile)"));
+  check("缓存 key 用生效目标源数", src.includes("effectiveMinSources(tierMinSources, searchProfile)"));
+  check("multi 选择引擎用同一份生效上限", src.includes("effectiveMaxEngines(multiTier.maxEngines, multiTier.profile)"));
+  check("multi 目标源数用同一份生效值", src.includes("effectiveMinSources(multiTier.minSources, multiTier.profile)"));
   check("schema 默认 off", src.includes('searchProfile: z.string().default("off")'));
-  check("设置页渲染四个档位按钮", clientSrc.includes("SEARCH_PROFILES.map((id) =>") && clientSrc.includes("applyTier(id)"));
-  check("设置页能写回档位", clientSrc.includes('path: ["searchProfile"]'));
+  check("设置页渲染独立的单引擎/并发档位", clientSrc.includes("applySingleTier(id)") && clientSrc.includes("applyMultiTier(id)") && clientSrc.includes("searchProfileSingleGroup") && clientSrc.includes("searchProfileMultiGroup"));
+  check("设置页能写回两组档位", clientSrc.includes('path: ["singleTier"]') && clientSrc.includes('path: ["multiTier"]'));
   check("schema 默认关闭 engineRotation", src.includes("engineRotation: z.boolean().default(false)"));
   check("auto 与 multi 共用 planCandidates", src.includes("planCandidates(routerHead,") && src.includes("planCandidates(eligible,"));
   check("缓存 key 包含 engineRotation", src.includes("engineRotation: cfg.engineRotation === true"));

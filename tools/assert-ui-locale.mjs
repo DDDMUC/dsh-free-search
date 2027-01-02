@@ -901,39 +901,69 @@ await check("one unified search tier control drives routing and Multi numbers", 
   const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
   assert.equal(client.includes("MULTI_PRESET_VALUES"), false, "the inline preset table should be gone");
   assert.equal(client.includes("multiPresetHint"), false, "the second preset row should be gone");
-  assert.match(client, /const applyTier = \(id\) =>/);
+  assert.match(client, /const applySingleTier = \(/);
+  assert.match(client, /const applyMultiTier = \(/);
 
-  const f = fixture({ active: "en", value: {} });
+  const f = fixture({ active: "en", value: { provider: "bing" } });
   const r = await render(f);
   try {
     await openTab(r.card, "fetch");
     const tierButtons = () => r.card.root.findAllByType("button")
       .filter((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-presetBtn"));
-    assert.deepEqual(tierButtons().map((n) => nodeText(n)), ["Follow the existing setting", "Fast · 1/1", "Balanced · 3/1", "Deep · 6/2"]);
+    assert.deepEqual(tierButtons().map((n) => nodeText(n)), [
+      "Fast · 8s",
+      "Normal · 30s",
+      "Balanced · 3/1",
+      "Deep · 6/2",
+      "Unlimited · ∞/1",
+      "Custom",
+    ]);
+    const groupLabels = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className === "dshfs-tierGroupLabel")
+      .map((n) => nodeText(n));
+    assert.deepEqual(groupLabels, ["Single engine", "Concurrency"]);
+    const button = (name) => tierButtons().find((n) => new RegExp(name).test(nodeText(n)));
+    const inputByLabel = (label) => r.card.root.findAllByType("input")
+      .find((n) => n.props["aria-label"] === label);
+    const maxEnginesInput = () => inputByLabel("Multi concurrency ceiling");
 
-    const clickTier = async (name) => {
-      const button = tierButtons().find((n) => new RegExp(name).test(nodeText(n)));
-      assert.ok(button, `${name} tier button is missing`);
-      await act(async () => button.props.onClick());
-    };
+    // Defaults: single Normal, concurrency Unlimited. Both selected independently.
+    assert.equal(button("Normal").props["aria-pressed"], true);
+    assert.equal(button("Unlimited").props["aria-pressed"], true);
+    assert.equal(maxEnginesInput().props.disabled, true);
+    assert.equal(maxEnginesInput().props.value, 0);
 
-    await clickTier("Deep");
-    assert.equal(tierButtons().find((n) => /Deep/.test(nodeText(n))).props["aria-pressed"], true);
+    await act(async () => button("Fast").props.onClick());
+    assert.equal(button("Fast").props["aria-pressed"], true);
+    assert.equal(button("Unlimited").props["aria-pressed"], true, "single tier does not change concurrency tier");
+    await act(async () => button("Deep").props.onClick());
+    assert.equal(button("Fast").props["aria-pressed"], true, "concurrency tier does not change single tier");
+    assert.equal(button("Deep").props["aria-pressed"], true);
+    assert.equal(maxEnginesInput().props.value, 6);
+    assert.equal(maxEnginesInput().props.disabled, true, "preset locks the tier numbers");
     await act(async () => saveButton(r.card).props.onClick());
-    assert.equal(f.config.searchProfile, "deep");
-    assert.equal(f.config.multiMaxEngines, 6);
+    assert.equal(f.config.provider, "bing", "changing tier settings does not switch default search mode");
+    assert.equal(f.config.singleTier, "fast");
+    assert.equal(f.config.multiTier, "deep");
+    assert.equal(f.config.multiMaxEngines ?? 0, 0, "preset follows the tier default");
+    assert.equal(f.config.multiMinSources ?? 0, 0);
+
+    await act(async () => button("Custom").props.onClick());
+    assert.equal(button("Custom").props["aria-pressed"], true);
+    assert.equal(button("Fast").props["aria-pressed"], true, "Custom only changes the concurrency tier");
+    assert.equal(maxEnginesInput().props.disabled, false, "Custom unlocks the tier numbers");
+    await act(async () => maxEnginesInput().props.onChange({ target: { value: "7" } }));
+    await act(async () => saveButton(r.card).props.onClick());
+    assert.equal(f.config.provider, "bing");
+    assert.equal(f.config.singleTier, "fast");
+    assert.equal(f.config.multiTier, "custom");
+    assert.equal(f.config.searchProfileCustom, true);
+    assert.equal(f.config.multiMaxEngines, 7);
     assert.equal(f.config.multiMinSources, 2);
-
-    await clickTier("Balanced");
-    assert.equal(tierButtons().find((n) => /Balanced/.test(nodeText(n))).props["aria-pressed"], true);
-    await act(async () => saveButton(r.card).props.onClick());
-    assert.equal(f.config.searchProfile, "balanced");
-    assert.equal(f.config.multiMaxEngines, 3);
-    assert.equal(f.config.multiMinSources, 1);
+    assert.equal(button("Custom").props["aria-pressed"], true, "custom stays selected after saving");
   } finally { await r.close(); }
 });
 await check("search budget is edited in seconds with 0.5s steps and 1s minimum", async () => {
-  const f = fixture({ active: "en", value: { searchBudgetMs: 1500 } });
+  const f = fixture({ active: "en", value: { provider: "multi", searchProfile: "deep", searchProfileCustom: true, searchBudgetMs: 1500 } });
   const r = await render(f);
   try {
     await openTab(r.card, "fetch");
@@ -1010,23 +1040,20 @@ await check("toolbox toggle is exposed in the tools segment and saves", async ()
   } finally { await r.close(); }
 });
 
-// 三个 Multi 数字是同一件事的三个参数，竖排会把一件事拆成三屏。
-await check("the three Multi numbers share one row", async () => {
-  const f = fixture({ active: "en", value: {} });
+// 并发上限与目标源数跟在搜索总预算下面；结果上限单独留在原来的 Multi 数字区。
+await check("Multi concurrency fields sit under the search budget and result cap stays in its grid", async () => {
+  const f = fixture({ active: "en", value: { provider: "multi" } });
   const r = await render(f);
   try {
     await openTab(r.card, "fetch");
     const cols = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-cell"));
-    assert.equal(cols.length, 3, "three fields");
-
-    // 三列必须同一个 fieldRow 容器下，否则还是三段。
+    assert.equal(cols.length, 3, "three Multi fields total");
     const rows = r.card.root.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-multiGrid"));
-    const holder = rows.find(
-      (row) => row.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-cell")).length === 3,
-    );
-    assert.ok(holder, "all three sit in the multiGrid row container");
-
-    // 每列一个数字输入框，值保持原样。
+    const counts = rows.map((row) => row.findAll((n) => typeof n.props.className === "string" && n.props.className.includes("dshfs-cell")).length);
+    assert.deepEqual(counts, [2, 1], "first row holds ceiling + target sources, last row holds max results");
+    const labelsOf = (row) => row.findAll((n) => n.props["aria-label"]).map((n) => n.props["aria-label"]);
+    assert.deepEqual(labelsOf(rows[0]), ["Multi concurrency ceiling", "Multi target successful sources"]);
+    assert.deepEqual(labelsOf(rows[1]), ["Multi result ceiling"]);
     const inputs = cols.map((c) => c.findAll((n) => n.props.type === "number")[0]);
     assert.equal(inputs.filter(Boolean).length, 3, "each column has its own input");
   } finally { await r.close(); }

@@ -92,6 +92,7 @@ import { searchZhihuGlobal } from "../../lib/engines/zhihu_global.js";
 import { searchZhihuSite } from "../../lib/engines/zhihu_site.js";
 import { assessUncertainty, UNCERTAINTY_SCHEMA, autoDefaultProvider, resolveAutoDefaultProvider } from "./uncertainty.js";
 import { FREE_SEARCH_NS, appliedContexts, logOnce, PACKAGE_VERSION, engineIdsPrompt, COOLDOWN_SESSION_MS, cooldowns, engineCooldowns, FAILURE_CLASSES, DEFAULT_FALLBACK_ON, normalizeFallbackOn, isCoolingDown, clearCooldown, setCooldown, applyFailureCooldown, isKeyRotationCandidate, normalizeDisabledTools, pickKeyFromRing, classifyFailure, FAILURE_CLASS_LABELS, SEARCH_MODES, externalEngineIds, setPruneExternalRunners, isKnownEngine, isTimeEngine, isExplicitOnlyEngine, setExternalEngines, externalEngineStatus, externalDiscoveryFailures, normalizeDisabledEngines, normalizeAllowedEngines, effectiveAllowedEngines, effectiveDisabledEngines, effectiveActivityPersist, effectiveFetchProxy, normalizeFallbackOrder, hasCustomFallbackOrder, enabledEngines, POOL_POLICIES, normalizePoolPolicy, normalizeLanguagePool, languagePool, routeEngines, fetchLatestVersion, compareVersions, activeProfileDir, detectInstallMode, CACHE_MAX_ENTRIES, buildCacheKey, MULTI_RESULTS_MAX, normalizeMultiMaxResults, multiResultLimit, stripBoundaryTags, wrapUntrustedBlock, qualitySuffix, dshHomeDir } from "./config.js";
+import { hasSplitTierFields, resolveTierSettings } from "../../lib/search_tiers.js";
 import { TOOL_IDS, composeInjectedPrompt } from "./prompt.js";
 import { LEGACY_MIGRATABLE_KEYS, readLegacyFreeSearchSection, resolveConfig, changedConfigPaths } from "./legacy-config.js";
 import { bridgeTrust, rememberTrustedHosts, advertisedHostOf, isBridgeRequestAllowed, makeBridgeRoutes } from "./bridge.js";
@@ -179,6 +180,13 @@ const Config = z.object({
   // #69：搜索强度档位。off = 跟随 provider 设置（默认，升级行为不变）；
   // fast / balanced = 单引擎；deep = 多引擎。只在 provider 是 auto/multi/空时生效。
   searchProfile: z.string().default("off").volatile(),
+  // Independent tier settings: singleTier applies when the default search mode
+  // is Auto / a pinned engine; multiTier applies to Multi Search. Empty = legacy.
+  singleTier: z.string().default("").volatile(),
+  multiTier: z.string().default("").volatile(),
+  // UI-level flag: true = the numeric budget / concurrency / target fields are
+  // hand-edited custom values; false = they are locked to the selected preset.
+  searchProfileCustom: z.boolean().default(false).volatile(),
   // 搜索总预算（毫秒）：0 = 跟随 searchProfile（fast 8s / balanced 15s / deep 30s / off 30s），
   // 显式正数夹在 1000..120000。串行回退链与 multi 并发共用同一个总预算。
   searchBudgetMs: z.number().default(0).volatile(),
@@ -1479,7 +1487,6 @@ function apply(ctx, config) {
       }
       const cfg = current();
       const searchStartedAt = Date.now();
-      const budgetMs = effectiveSearchBudgetMs({ searchBudgetMs: cfg.searchBudgetMs, searchProfile: cfg.searchProfile });
       applyActiveSearchContext(cfg);
       // #92：Accept-Language 跟随 lang（显式 bingMarket 优先），不再固定中文
       setActiveAcceptLanguage(acceptLanguageFor(cfg));
@@ -1493,10 +1500,32 @@ function apply(ctx, config) {
       const customFallbackOrder = hasCustomFallbackOrder(configuredFallbackOrder);
       const fallbackOrder = normalizeFallbackOrder(configuredFallbackOrder);
       // 首选引擎：free_search 工具显式指定（request.engine）优先于设置（cfg.provider）。
-      // #69：两家都没点名具体引擎时，searchProfile 决定走单引擎还是多引擎。
-      const searchProfile = normalizeSearchProfile(cfg.searchProfile);
       const activeSid = String(getSessionPolicyContext()?.sessionId ?? "").trim();
       const rawSessionEngine = activeSid ? sessionSwitch.getEngineOverride(activeSid) : "";
+      let searchProfile = normalizeSearchProfile(cfg.searchProfile);
+      let tierBudgetMs = cfg.searchBudgetMs;
+      let tierMaxEngines = cfg.multiMaxEngines;
+      let tierMinSources = cfg.multiMinSources;
+      if (hasSplitTierFields(cfg)) {
+        // Independent tier settings: the default search mode decides single vs multi;
+        // each tier only configures its own budget / concurrency values.
+        const probe = resolveSearchMode({
+          requestEngine: request.engine,
+          sessionEngine: rawSessionEngine,
+          provider: cfg.provider,
+          searchProfile: "off",
+          defaultProvider: autoDefaultProvider,
+          isKnownEngine,
+          profileAppliesTo,
+          profileWantsMulti,
+        });
+        const split = resolveTierSettings(cfg, { multi: probe.preferred === "multi" });
+        searchProfile = split.profile;
+        tierBudgetMs = split.budgetMs;
+        tierMaxEngines = split.maxEngines;
+        tierMinSources = split.minSources;
+      }
+      const budgetMs = effectiveSearchBudgetMs({ searchBudgetMs: tierBudgetMs, searchProfile });
       const mode = resolveSearchMode({
         requestEngine: request.engine,
         sessionEngine: rawSessionEngine,
@@ -1525,8 +1554,8 @@ function apply(ctx, config) {
             disabledEngines,
             fallbackOrder,
             cfg.blockedDomains,
-            effectiveMaxEngines(cfg.multiMaxEngines, searchProfile),
-            effectiveMinSources(cfg.multiMinSources, searchProfile),
+            effectiveMaxEngines(tierMaxEngines, searchProfile),
+            effectiveMinSources(tierMinSources, searchProfile),
             cfg.zhPool,
             cfg.enPool,
             cfg.poolPolicy,
@@ -3072,6 +3101,7 @@ function apply(ctx, config) {
     // #69 §1：并发上限（天花板，不是配额）。仅在未显式指定 engines 时对语言池生效——
     // 调用方点名要哪几个引擎时尊重原意，不再用配置上限二次裁剪。
     const cfgMulti = current();
+    const multiTier = resolveTierSettings(cfgMulti, { multi: true });
     const effectiveRotationOffset = typeof rotationOffset === "number"
       ? rotationOffset
       : (cfgMulti.engineRotation === true ? nextEngineRotationOffset() : 0);
@@ -3084,11 +3114,11 @@ function apply(ctx, config) {
           isKeyless: (engine) => !credentialRequirement(engine),
           rotate: cfgMulti.engineRotation === true,
           rotationOffset: effectiveRotationOffset,
-          maxEngines: effectiveMaxEngines(cfgMulti.multiMaxEngines, cfgMulti.searchProfile),
+          maxEngines: effectiveMaxEngines(multiTier.maxEngines, multiTier.profile),
         }).selected;
     const minSources = explicitEngines
       ? 1
-      : resolveMinSources(effectiveMinSources(cfgMulti.multiMinSources, cfgMulti.searchProfile), selectedEngines.length);
+      : resolveMinSources(effectiveMinSources(multiTier.minSources, multiTier.profile), selectedEngines.length);
 
     const enginesUsed = [];
     const enginesEmpty = []; // 没报错但一条结果都没返回（与 failed 区分：它是"成功地什么都没给"）
@@ -3099,8 +3129,8 @@ function apply(ctx, config) {
     // #69 §3：整次 multi 也有总预算——并发扇出与后面的串行补跑都不允许无限拖长。
     // 到点时**已返回的引擎照常入账**（部分结果优先），未返回的记为 timeout。
     const multiBudgetMs = effectiveSearchBudgetMs({
-      searchBudgetMs: cfgMulti.searchBudgetMs,
-      searchProfile: cfgMulti.searchProfile,
+      searchBudgetMs: multiTier.budgetMs,
+      searchProfile: multiTier.profile,
     });
     const multiDeadlineAt = Date.now() + multiBudgetMs;
     const budgetTimeoutError = () => new Error(`search budget ${multiBudgetMs / 1000}s exceeded (timed out)`);

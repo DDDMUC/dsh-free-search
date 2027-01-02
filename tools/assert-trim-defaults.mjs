@@ -7,6 +7,9 @@ const root = new URL("..", import.meta.url);
 const { Config, ALL_ENGINES, buildBuiltinPromptBlocks, composeInjectedPrompt } = await import(new URL("lib/index.js", root));
 const { normalizeEnginePromptMode } = await import(new URL("lib/prompt_builder.js", root));
 const { normalizeTurnBudgetConfig } = await import(new URL("lib/turn_budget_guard.js", root));
+const { resolveTierSettings, normalizeSingleTier, normalizeMultiTier, hasSplitTierFields } = await import(
+  new URL("lib/search_tiers.js", root)
+);
 
 let checks = 0;
 const check = async (name, fn) => {
@@ -120,6 +123,46 @@ await check("settings UI loads/saves the new defaults and exposes the engine pro
   assert.match(i18n, /maxFetchesPerTurnHint: "[^"]*4/);
   assert.match(i18n, /maxCharsPerTurnHint: "[^"]*24000/);
   assert.match(i18n, /snippetBudgetHint: "[^"]*6000/);
+});
+
+await check("split tiers normalize and resolve independently per mode", () => {
+  assert.equal(normalizeSingleTier("FAST"), "fast");
+  assert.equal(normalizeSingleTier(""), "normal");
+  assert.equal(normalizeMultiTier("Deep"), "deep");
+  assert.equal(normalizeMultiTier(""), "unlimited");
+  const legacy = { searchProfile: "deep", searchBudgetMs: 5000, multiMaxEngines: 2, multiMinSources: 3 };
+  assert.equal(hasSplitTierFields(legacy), false);
+  assert.deepEqual(resolveTierSettings(legacy, { multi: true }), {
+    profile: "deep",
+    budgetMs: 5000,
+    maxEngines: 2,
+    minSources: 3,
+  });
+  const split = { singleTier: "fast", multiTier: "balanced", searchProfile: "off", searchBudgetMs: 5000, multiMaxEngines: 7, multiMinSources: 4 };
+  assert.equal(hasSplitTierFields(split), true);
+  assert.deepEqual(resolveTierSettings(split, { multi: false }), { profile: "fast", budgetMs: 0, maxEngines: 0, minSources: 0 });
+  assert.deepEqual(resolveTierSettings(split, { multi: true }), { profile: "balanced", budgetMs: 0, maxEngines: 0, minSources: 0 });
+  assert.deepEqual(resolveTierSettings({ ...split, multiTier: "deep" }, { multi: true }), { profile: "deep", budgetMs: 0, maxEngines: 0, minSources: 0 });
+  assert.deepEqual(resolveTierSettings({ ...split, multiTier: "unlimited" }, { multi: true }), { profile: "off", budgetMs: 0, maxEngines: 0, minSources: 0 });
+  assert.deepEqual(resolveTierSettings({ ...split, multiTier: "custom" }, { multi: true }), { profile: "off", budgetMs: 5000, maxEngines: 7, minSources: 4 });
+  assert.deepEqual(resolveTierSettings({ ...split, singleTier: "normal" }, { multi: false }), { profile: "off", budgetMs: 0, maxEngines: 0, minSources: 0 });
+});
+
+await check("server resolves split tiers per mode; tier clicks do not switch default mode", () => {
+  const server = fs.readFileSync(new URL("src/server/index.js", root), "utf8");
+  const client = fs.readFileSync(new URL("src/client/settings.js", root), "utf8");
+  assert.match(server, /singleTier: z\.string\(\)\.default\(""\)\.volatile\(\)/);
+  assert.match(server, /multiTier: z\.string\(\)\.default\(""\)\.volatile\(\)/);
+  assert.match(server, /hasSplitTierFields\(cfg\)/);
+  assert.match(server, /resolveTierSettings\(cfg, \{ multi: probe\.preferred === "multi" \}\)/);
+  assert.match(server, /resolveTierSettings\(cfgMulti, \{ multi: true \}\)/);
+  assert.match(client, /path: \["singleTier"\]/);
+  assert.match(client, /path: \["multiTier"\]/);
+  assert.match(client, /const applySingleTier = \(/);
+  assert.match(client, /const applyMultiTier = \(/);
+  assert.match(client, /dshfs-tierGroup/);
+  assert.equal(/setProvider\([^)]*\)[\s\S]{0,200}applySingleTier|applySingleTier[\s\S]{0,200}setProvider\(/.test(client), false);
+  assert.equal(/setProvider\([^)]*\)[\s\S]{0,200}applyMultiTier|applyMultiTier[\s\S]{0,200}setProvider\(/.test(client), false);
 });
 
 console.log(`OK: ${checks} trimmed-default checks passed`);

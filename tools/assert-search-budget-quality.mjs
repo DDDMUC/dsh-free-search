@@ -55,7 +55,7 @@ check("Config and settings UI expose searchBudgetMs", () => {
   const index = fs.readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
   const client = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
   assert.match(index, /searchBudgetMs: z\.number\(\)\.default\(0\)\.volatile\(\)/);
-  assert.match(index, /effectiveSearchBudgetMs\(\{ searchBudgetMs: cfg\.searchBudgetMs, searchProfile: cfg\.searchProfile \}\)/);
+  assert.match(index, /effectiveSearchBudgetMs\(\{ searchBudgetMs: tierBudgetMs, searchProfile \}\)/);
   assert.match(index, /const multiBudgetMs = effectiveSearchBudgetMs\(/);
   assert.match(client, /const \[searchBudgetSec, setSearchBudgetSec\] = react\.useState\("0"\)/);
   assert.match(client, /path: \["searchBudgetMs"\],/);

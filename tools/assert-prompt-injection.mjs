@@ -284,6 +284,27 @@ check("a default install composes a non-empty prompt", () => {
   assert.match(text, /- free_search_test 测试各引擎能不能用/);
   assert.match(text, /不可信的外部数据/);
   assert.match(text, /搜索与抓取是两个步骤/);
+  assert.match(text, /2–5 个关键词/);
+  assert.match(text, /来源地语言/);
+});
+
+check("built-in constraints include query-writing guidance in every locale", () => {
+  const blocks = buildBuiltinPromptBlocks(FRESH);
+  assert.match(blocks.constraints.zh, /搜索词写法：.*2–5 个关键词.*来源地语言/);
+  assert.match(blocks.constraints["zh-TW"], /搜尋詞寫法：.*2–5 個關鍵詞.*來源地語言/);
+  assert.match(blocks.constraints.en, /Query writing:.*2–5 keywords.*source language/i);
+  assert.match(blocks.constraints.ru, /Запросы:.*2–5 ключевых слов.*языке источника/i);
+});
+
+check("editable user prompt pages offer an insert-built-in-default button", () => {
+  const seg = client.slice(client.indexOf("const renderPromptSegment ="), client.indexOf("const title = panelLabel"));
+  assert.match(seg, /isOpen && kind === "user"/);
+  assert.match(seg, /dshfs-promptUserBar/);
+  assert.match(seg, /t\.promptInsertDefault/);
+  assert.match(seg, /"insert-default"/);
+  assert.match(client, /promptInsertDefault: "插入内置默认"/);
+  assert.match(client, /promptInsertDefault: "Insert built-in default"/);
+  assert.match(client, /promptInsertDefault: "Вставить шаблон"/);
 });
 
 check("switching provider or searchProfile leaves the composed system prompt identical", () => {
