@@ -2589,6 +2589,12 @@ function apply(ctx, config) {
                   if (provider.id === "linkup") {
                     return await resolveApiKey(provider.env, LEGACY_EXTERNAL_KEY_FIELDS[provider.env] ?? null, true);
                   }
+                  if (provider.id === "parallel") {
+                    const clientId = await resolveApiKey("PARALLEL_CLIENT_ID", null, true);
+                    const clientSecret = await resolveApiKey("PARALLEL_CLIENT_SECRET", null, true);
+                    if (clientId && clientSecret) return `${clientId}:${clientSecret}`;
+                    return await resolveApiKey("PARALLEL_ACCOUNT_TOKEN", null, true);
+                  }
                   return await resolveApiKey(provider.env, provider.settings ?? null, true);
                 },
               });

@@ -88,7 +88,9 @@ await check("configured providers are queried read-only and normalized; unconfig
   assert.equal(byId.you.unit, "usd");
   assert.equal(byId.linkup.status, "unconfigured");
   assert.equal(byId.parallel.status, "unconfigured");
-  assert.equal(byId.parallel.field, "PARALLEL_ACCOUNT_TOKEN");
+  assert.equal(byId.parallel.field, "PARALLEL_CLIENT_ID");
+  assert.equal(byId.parallel.secondaryField, "PARALLEL_CLIENT_SECRET");
+  assert.equal(QUOTA_CREDENTIAL_REFS.PARALLEL_CLIENT_SECRET, "PARALLEL_CLIENT_SECRET");
   assert.equal(calls.length, 6, "unconfigured Linkup and Parallel must not be requested");
   assert.ok(calls.every((call) => call.method === "GET"), "quota lookups are GET only");
   assert.ok(calls.some((call) => call.host === "serpapi.com" && call.url.includes("api_key=serp-secret-key")));
@@ -185,6 +187,51 @@ await check("parallel uses Account API Bearer token for prepaid and invoiced acc
   assert.equal(invoiced.engines[0].remaining, null);
   assert.equal(invoiced.engines[0].plan, "postpaid");
   assert.equal(invoiced.engines[0].detail, "invoiced billing");
+});
+
+await check("parallel exchanges client_id:client_secret via OAuth token endpoint and rejects bare oauth_client values", async () => {
+  resetQuotaCache();
+  const calls = [];
+  const clientId = "oauth_client_demo";
+  const clientSecret = "oauth_client_secret_demo";
+  const exchangedToken = "exchanged-access-token";
+  const result = await queryQuotaStatus({
+    resolveKey: async (provider) => (provider.id === "parallel" ? `${clientId}:${clientSecret}` : ""),
+    fetchImpl: async (url, init = {}) => {
+      calls.push({ url, method: init.method, headers: init.headers ?? {}, body: init.body });
+      if (url === "https://platform.parallel.ai/getServiceKeys/token") {
+        return jsonResponse({ access_token: exchangedToken, token_type: "Bearer", expires_in: 3600 });
+      }
+      if (url === "https://api.parallel.ai/account/service/v1/balance") {
+        return jsonResponse({ org_id: "org-3", credit_balance_cents: 500, pending_debit_balance_cents: 0, will_invoice: false });
+      }
+      return jsonResponse({ error: "unexpected" }, 500);
+    },
+    now: () => 1_800_000_000_000,
+    provider: "parallel",
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].headers["Content-Type"], "application/x-www-form-urlencoded");
+  assert.match(String(calls[0].body), /grant_type=client_credentials/);
+  assert.match(String(calls[0].body), new RegExp(`client_id=${clientId}`));
+  assert.match(String(calls[0].body), new RegExp(`client_secret=${clientSecret}`));
+  assert.equal(calls[1].headers.Authorization, `Bearer ${exchangedToken}`);
+  assert.equal(result.engines[0].status, "ok");
+  assert.equal(result.engines[0].remaining, 5);
+  const serialized = JSON.stringify(result);
+  assert.equal(serialized.includes(clientSecret), false);
+  assert.equal(serialized.includes(exchangedToken), false);
+
+  resetQuotaCache();
+  const bare = await queryQuotaStatus({
+    resolveKey: async (provider) => (provider.id === "parallel" ? "oauth_client_secret_only" : ""),
+    fetchImpl: async () => { throw new Error("must not call network for bare oauth client secret"); },
+    now: () => 1_800_000_000_000,
+    provider: "parallel",
+  });
+  assert.equal(bare.engines[0].status, "error");
+  assert.equal(bare.engines[0].error, "need client_id:client_secret");
 });
 
 await check("the quota bridge route, client tab and API wiring exist", () => {

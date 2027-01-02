@@ -25,6 +25,7 @@ const safeLink = (value) => (typeof value === "string" && /^https?:\/\//i.test(v
 
 function QuotaCard({ entry, t, locale, onSaved, compact }) {
   const [draft, setDraft] = react.useState("");
+  const [secondaryDraft, setSecondaryDraft] = react.useState("");
   const [saving, setSaving] = react.useState(false);
   const [saveError, setSaveError] = react.useState("");
   const ok = entry?.status === "ok";
@@ -32,11 +33,15 @@ function QuotaCard({ entry, t, locale, onSaved, compact }) {
   const costGroup = quotaCostGroup(entry);
   const costText = quotaCostLabel(entry, locale);
   const link = safeLink(entry?.link);
-  const field = typeof entry?.field === "string" ? entry.field : "";
+  const metaEntry = QUOTA_PROVIDER_META.find((item) => item.id === entry?.id);
+  const field = typeof entry?.field === "string" ? entry.field : (metaEntry?.field ?? "");
+  const secondaryField = typeof entry?.secondaryField === "string" ? entry.secondaryField : (metaEntry?.secondaryField ?? "");
   const configured = entry?.status === "ok" || entry?.status === "error";
+  const canSave = field && draft.trim() !== "" && (!secondaryField || secondaryDraft.trim() !== "");
   const saveKey = async () => {
     const value = draft.trim();
-    if (!field || !value || saving) return;
+    const secondaryValue = secondaryDraft.trim();
+    if (!canSave || saving) return;
     setSaving(true);
     setSaveError("");
     try {
@@ -46,7 +51,16 @@ function QuotaCard({ entry, t, locale, onSaved, compact }) {
         setSaveError(detail ? `${t.quotaKeySaveFailed}: ${detail}` : t.quotaKeySaveFailed);
         return;
       }
+      if (secondaryField) {
+        const result2 = await bridgeCredentialsSet(secondaryField, secondaryValue);
+        if (!result2?.ok) {
+          const detail = String(result2?.message ?? "").trim();
+          setSaveError(detail ? `${t.quotaKeySaveFailed}: ${detail}` : t.quotaKeySaveFailed);
+          return;
+        }
+      }
       setDraft("");
+      setSecondaryDraft("");
       if (typeof onSaved === "function") onSaved();
     } catch (error) {
       const detail = String(error?.message ?? error ?? "").trim();
@@ -167,11 +181,15 @@ function QuotaCard({ entry, t, locale, onSaved, compact }) {
             className: "dsfs-quota-keyRow",
             children: [
               el("input", {
-                type: "password",
+                type: secondaryField ? "text" : "password",
                 className: "dsfs-quota-keyInput",
                 value: draft,
-                placeholder: configured ? t.quotaKeyReplacePlaceholder : t.quotaKeyPlaceholder,
-                "aria-label": `${entry?.label ?? entry?.id ?? ""} API Key`,
+                placeholder: secondaryField
+                  ? (configured ? "Client ID ✓" : "Client ID")
+                  : (configured ? t.quotaKeyReplacePlaceholder : t.quotaKeyPlaceholder),
+                "aria-label": secondaryField
+                  ? `${entry?.label ?? entry?.id ?? ""} Client ID`
+                  : `${entry?.label ?? entry?.id ?? ""} API Key`,
                 autoComplete: "off",
                 spellCheck: false,
                 disabled: saving,
@@ -186,10 +204,32 @@ function QuotaCard({ entry, t, locale, onSaved, compact }) {
                   }
                 },
               }),
+              secondaryField
+                ? el("input", {
+                    type: "password",
+                    className: "dsfs-quota-keyInput",
+                    value: secondaryDraft,
+                    placeholder: configured ? "Client Secret ✓" : "Client Secret",
+                    "aria-label": `${entry?.label ?? entry?.id ?? ""} Client Secret`,
+                    autoComplete: "off",
+                    spellCheck: false,
+                    disabled: saving,
+                    onChange: (event) => {
+                      setSecondaryDraft(String(event?.target?.value ?? ""));
+                      if (saveError) setSaveError("");
+                    },
+                    onKeyDown: (event) => {
+                      if (event?.key === "Enter") {
+                        event.preventDefault?.();
+                        saveKey();
+                      }
+                    },
+                  })
+                : null,
               el("button", {
                 type: "button",
                 className: "dsfs-quota-keySave",
-                disabled: saving || draft.trim() === "",
+                disabled: saving || !canSave,
                 onClick: saveKey,
                 children: saving ? t.quotaSavingKey : t.quotaSaveKey,
               }),
@@ -207,6 +247,7 @@ const quotaPlaceholders = () =>
     label: provider.label,
     status: "loading",
     field: provider.field,
+    ...(provider.secondaryField ? { secondaryField: provider.secondaryField } : {}),
     cost: provider.cost,
     link: provider.link,
   }));
@@ -249,7 +290,11 @@ function QuotaView({ t, className, locale, compact }) {
             markEntry(meta.id, { status: "error", error: t.quotaError });
             return;
           }
-          setEngines((prev) => prev.map((item) => (item.id === meta.id ? entry : item)));
+          setEngines((prev) => prev.map((item) => (item.id === meta.id ? {
+            ...entry,
+            field: entry.field ?? meta.field,
+            ...(meta.secondaryField ? { secondaryField: entry.secondaryField ?? meta.secondaryField } : {}),
+          } : item)));
           if (result.value?.checkedAt) setCheckedAt(String(result.value.checkedAt));
         })
         .catch((err) => {

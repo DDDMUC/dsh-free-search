@@ -223,7 +223,7 @@
           { id: "firecrawl", label: "Firecrawl", status: "unconfigured", field: "firecrawlApiKey", cost: "optional", link: "https://www.firecrawl.dev" },
           { id: "you", label: "You.com", status: "unconfigured", field: "youcomApiKey", cost: "optional", link: "https://you.com/platform/api-keys" },
           { id: "linkup", label: "Linkup", status: "unconfigured", field: "LINKUP_API_KEY", cost: "keyFree", link: "https://app.linkup.so" },
-          { id: "parallel", label: "Parallel (OAuth)", status: "unconfigured", field: "PARALLEL_ACCOUNT_TOKEN", cost: "optional", link: "https://platform.parallel.ai/settings" },
+          { id: "parallel", label: "Parallel (OAuth)", status: "unconfigured", field: "PARALLEL_CLIENT_ID", secondaryField: "PARALLEL_CLIENT_SECRET", cost: "optional", link: "https://platform.parallel.ai/settings" },
         ],
       };
       const provider = typeof body?.provider === "string" ? body.provider : "";
