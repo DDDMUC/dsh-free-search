@@ -82,8 +82,8 @@ import { searchYandex } from "../../lib/engines/yandex.js";
 import { searchYuanbao } from "../../lib/engines/yuanbao.js";
 import { searchSearchApi } from "../../lib/engines/searchapi.js";
 import { searchSerpApi } from "../../lib/engines/serpapi.js";
-import { createEngineRuntime, runWithSignalAbort, ENGINE_CONCURRENCY_LIMIT, SERP_CONCURRENCY_LIMIT } from "../../lib/engine_runtime.js";
-import { effectiveAttemptTimeoutMs, ATTEMPT_TIMEOUT_COOLDOWN_MS } from "../../lib/search_tiers.js";
+import { createEngineRuntime, runWithSignalAbort, runHedgedAttempt, HedgeCancelledError, ENGINE_CONCURRENCY_LIMIT, SERP_CONCURRENCY_LIMIT } from "../../lib/engine_runtime.js";
+import { effectiveAttemptTimeoutMs, ATTEMPT_TIMEOUT_COOLDOWN_MS, normalizeHedgeDelayMs, HEDGE_MIN_REMAINING_MS } from "../../lib/search_tiers.js";
 import { classifyIntent, preferForIntent } from "../../lib/intent.js";
 import { dedupeNearDuplicates } from "../../lib/dedupe.js";
 import { searchYoucom, resolveYoucomApiKey } from "../../lib/engines/you.js";
@@ -193,6 +193,9 @@ const Config = z.object({
   // 单引擎单次尝试超时（毫秒）：0 = 自动（总预算一半、上限 10 秒），正数夹在 1000..60000。
   // 预算内单源超时会换下一个候选并短冷却，不再把剩余总预算一次吃光。
   engineTimeoutMs: z.number().default(0).volatile(),
+  // 单引擎延迟对冲（毫秒）：0 = 关闭；开启后（500..10000ms）首源未在阈值内返回时并行补发下一免额外费用候选，
+  // 谁先通过质量门控用谁，被取消的一方不记入冷却。仅作用于单引擎分支。
+  hedgeDelayMs: z.number().default(0).volatile(),
   // #69 Phase 2.2: per-turn cumulative hard-stop budgets (0 = unlimited; resets on turn/end).
   maxSearchesPerTurn: z.number().default(0).volatile(),
   maxFetchesPerTurn: z.number().default(4).volatile(),
@@ -1710,6 +1713,9 @@ function apply(ctx, config) {
       const attempts = [];
       const failureDetails = [];
       let lowQualityFallback = null;
+      let usedHedge = false;
+      const hedgedAttempted = new Set();
+      const hedgeDelayMs = normalizeHedgeDelayMs(cfg.hedgeDelayMs);
       const noteAttempt = (engine, ok, detail = "") => {
         attempts.push({ engine, ok });
         if (!ok && detail) failureDetails.push(detail);
@@ -1721,6 +1727,7 @@ function apply(ctx, config) {
       const buildTrace = (engineUsed, result, quality) => ({
         engineUsed,
         latencyMs: Date.now() - searchStartedAt,
+        ...(usedHedge ? { hedged: true } : {}),
         degraded: Boolean(
           quality?.lowConfidence ||
             failureDetails.length > 0 ||
@@ -1745,7 +1752,9 @@ function apply(ctx, config) {
       // 可变队列：transient 失败时把同一引擎插回一次再前进（#36）
       const retriedEngines = new Set();
       for (let qi = 0; qi < chain.length; qi++) {
-        const engine = chain[qi];
+        let engine = chain[qi];
+        if (hedgedAttempted.has(engine)) continue;
+        const primaryEngine = engine;
         const remaining = deadline - Date.now();
         if (remaining <= 0) {
           if (lowQualityFallback) return finishLowQuality(lowQualityFallback);
@@ -1763,25 +1772,87 @@ function apply(ctx, config) {
           let result;
           const runner = engineRunners[engine];
           if (runner === undefined) continue;
-          const startedAt = Date.now();
+          let hedgeEngine;
+          if (hedgeDelayMs > 0 && remaining >= hedgeDelayMs + HEDGE_MIN_REMAINING_MS) {
+            for (let hj = qi + 1; hj < chain.length; hj++) {
+              const candidate = chain[hj];
+              if (
+                candidate &&
+                candidate !== engine &&
+                engineRunners[candidate] !== undefined &&
+                !isExplicitOnlyEngine(candidate) &&
+                !hedgedAttempted.has(candidate)
+              ) {
+                hedgeEngine = candidate;
+                break;
+              }
+            }
+          }
+          const runOne = async (target, targetSignal) => {
+            const targetRunner = engineRunners[target];
+            const startedAt = Date.now();
+            try {
+              const res = await runWithSignalAbort(
+                () => engineRuntime.run(
+                  target,
+                  engineConcurrency(target),
+                  () => targetRunner({
+                    query: request.query,
+                    maxResults: request.maxResults,
+                    cfg,
+                    timeRange,
+                    rawTimeRange: request.timeRange,
+                    signal: targetSignal,
+                  }),
+                  { signal: targetSignal }
+                ),
+                targetSignal,
+              );
+              engineRuntime.record(target, { ms: Date.now() - startedAt, sources: res.sources?.length ?? 0 });
+              return res;
+            } catch (error) {
+              if (error instanceof HedgeCancelledError) throw error;
+              if (error instanceof EngineSkip) throw error;
+              engineRuntime.record(target, { ms: Date.now() - startedAt, error: classifyFailure(error) });
+              throw error;
+            }
+          };
           try {
-            result = await runWithSignalAbort(
-              () => engineRuntime.run(
-                engine,
-                engineConcurrency(engine),
-                () => runner({
-                  query: request.query,
-                  maxResults: request.maxResults,
-                  cfg,
-                  timeRange,
-                  rawTimeRange: request.timeRange,
-                  signal: effSignal,
-                }),
-                { signal: effSignal }
-              ),
-              effSignal,
-            );
-            engineRuntime.record(engine, { ms: Date.now() - startedAt, sources: result.sources?.length ?? 0 });
+            const hedgeOutcome = await runHedgedAttempt({
+              runAttempt: runOne,
+              primary: engine,
+              secondary: hedgeEngine,
+              hedgeDelayMs,
+              signal: effSignal,
+              accept: (candidateResult) => {
+                const filtered = candidateResult?.sources?.length > 0
+                  ? applyBlockedFilterToResult(candidateResult)
+                  : candidateResult;
+                if (!filtered || !Array.isArray(filtered.sources) || filtered.sources.length === 0) return false;
+                return !assessResultQuality({ query: request.query, sources: filtered.sources }).lowConfidence;
+              },
+              onHedgeStart: (secondary) => {
+                hedgedAttempted.add(secondary);
+                usedHedge = true;
+                if (act) activityEngineStart(act, secondary);
+              },
+            });
+            if (hedgeOutcome.hedged) {
+              for (const side of hedgeOutcome.cancelled) {
+                const loser = side === "primary" ? primaryEngine : hedgeEngine;
+                if (act && loser) activityEngineEnd(act, loser, { skipped: true });
+              }
+              if (hedgeOutcome.winner === "secondary") {
+                if (hedgeOutcome.errors?.primary && !(hedgeOutcome.errors.primary instanceof EngineSkip)) {
+                  const pErr = hedgeOutcome.errors.primary;
+                  const pFail = classifyFailure(pErr);
+                  noteAttempt(primaryEngine, false, `${primaryEngine} [${pFail.class}] (${redactSecrets(pFail.message, environmentSecrets())})`);
+                  if (act) activityEngineEnd(act, primaryEngine, { error: pErr });
+                }
+                engine = hedgeOutcome.engine;
+              }
+            }
+            result = hedgeOutcome.value;
           } catch (error) {
             if (error instanceof EngineSkip) {
               lastError = error;
@@ -1791,7 +1862,6 @@ function apply(ctx, config) {
               logger.warn(`free-search: engine "${engine}" skipped (${error.message}), trying next engine`);
               continue;
             }
-            engineRuntime.record(engine, { ms: Date.now() - startedAt, error: classifyFailure(error) });
             if (act) activityEngineEnd(act, engine, { error });
             throw error;
           }

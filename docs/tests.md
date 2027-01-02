@@ -11,7 +11,7 @@ npm run build     # 从 src/ 重新生成 lib/client.js 与 lib/index.js
 
 `test:changed` 根据改动文件与断言脚本的依赖关系选择脚本（直接引用路径、`join/resolve`、basename 读取、import 传递闭包、`readdirSync` 目录扫描）；import 传递闭包在生成的入口 bundle（`lib/index.js` / `lib/client.js`）处停止，避免「import 整包」把无关 lib 改动放大；自包含断言可在文件顶部加 `// changed-deps: self-only` 只依赖自身。改动 `src/**` 或客户端共享模块时先自动 `npm run build`，并把 `lib/client.js` / `lib/index.js` 作为受影响产物。想看会跑哪些脚本而不执行：`node tools/run-assertions.mjs --changed --list`。
 
-当前全量：**217 个脚本，2832 项检查**（master）。
+当前全量：**218 个脚本，2840 项检查**（master）。
 
 `npm test` 实际执行 `node tools/run-assertions.mjs`，会按文件名顺序**并行**运行 `tools/assert-*.mjs` 并按原顺序输出汇总；默认并发 `min(8, CPU 数 - 1)`（至少 1），可用 `DSH_TEST_JOBS=<n>` 覆盖。单个文件也可以直接跑：
 
@@ -47,6 +47,7 @@ node tools/assert-parallel-ask.mjs
 - **搜索洞察**：`assert-search-insights.mjs`（5 条：多引擎共识判定、DSH/MCP 多引擎结果共识字段与渲染、搜索动态 Markdown 导出、多引擎来源共识徽标、导出按钮与三语文案）。
 - **自定义语言池**：`assert-custom-language-pools.mjs`（9 条：规则归一化/默认值与引擎去重、关键词与正则匹配和无效正则容错、空池跳过与计费引擎策略过滤、`languagePool`/`routeEngines` 优先使用自定义池、`buildCacheKey` 随自定义池变化、core `planSearchChain` 透传、服务端 schema 与多引擎接线、设置页新建/编辑/删除/排序/校验/保存接线与三语文案）。
 - **精简默认配置**：`assert-trim-defaults.mjs`（9 条：`toolbox: true`、`enginePromptMode: compact`、默认抓取/字符/摘要上限 4/24000/6000 与显式 0 不限、`normalizeEnginePromptMode`、`full`/`compact`/`off` 三种引擎清单提示、计费提示精简、设置页加载/保存与三语文案接线；独立单引擎/并发档位归一化与按模式解析、服务端双档位接线与点击档位不切换默认搜索模式）。
+- **单引擎延迟对冲**：`assert-hedge-request.mjs`（8 条：`normalizeHedgeDelayMs` 归一化与 0.5–10s 夹逼、快首源零补发、慢首源触发补发且快备源胜出并取消首源不误冷却、慢首源仍可胜出、首源早失败立即返回、未通过质量门控时由备源接手、外部取消同步中止双方、schema / 计费源排除 / trace `hedged` / 单引擎卡片 UI 接线）。
 - **DSH 原生图片搜索适配**：`assert-web-image-provider.mjs`（10 条：DSH `WebImageSearchRequest` 的 URL/bytes 图片、query 与 `maxResults` 转换、`region` 坐标映射、空请求与非法输入拒绝、`WebImageSearchResult` 来源/图片字段映射与契约外字段剔除、无图片字段来源跳过、截断与 `truncated` 标记、孤立代理字符清理、`provider.searchImages` 与 `runImageSearch`/活动记录接线）。
 - **打包与发布**：`assert-package-files.mjs` 检查 `files` 白名单不会漏掉被 import 的模块；`assert-upgrade-version.mjs`、`assert-upgrade-version.mjs`、`tools/release.mjs` 覆盖版本升级。
 

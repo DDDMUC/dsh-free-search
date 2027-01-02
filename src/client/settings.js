@@ -11,7 +11,7 @@ import { Dropdown, HintCard } from "./components.js";
 import { useConfirmDialog } from "./confirm_dialog.js";
 import { notifyProviderChange } from "./state.js";
 import { QuotaView } from "./quota_view.js";
-import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSingleTier, normalizeMultiTier, normalizeSearchBudgetMs, normalizeEngineTimeoutMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
+import { SEARCH_PROFILES, SEARCH_TIERS, SEARCH_BUDGET_MIN_MS, SEARCH_BUDGET_MAX_MS, SEARCH_BUDGET_STEP_MS, HEDGE_DELAY_DEFAULT_MS, HEDGE_DELAY_MIN_MS, HEDGE_DELAY_MAX_MS, HEDGE_DELAY_STEP_MS, MULTI_RESULTS_DEFAULT, MULTI_RESULTS_MAX, normalizeSearchProfile, normalizeSingleTier, normalizeMultiTier, normalizeSearchBudgetMs, normalizeEngineTimeoutMs, normalizeHedgeDelayMs, normalizeMultiMaxResults } from "../../lib/search_tiers.js";
 import { TURN_BUDGET_LIMITS, formatTurnBudgetDenial } from "../../lib/turn_budget_meta.js";
 import { DEEP_RESEARCH_DEFAULT_ROUNDS, buildDeepResearchPromptSection, clampDeepResearchSubagents } from "../../lib/deep_research_prompt.js";
 
@@ -275,6 +275,8 @@ function FreeSearchCard(props) {
   const [multiTier, setMultiTier] = react.useState("unlimited");
   const [searchBudgetSec, setSearchBudgetSec] = react.useState("0");
   const [engineTimeoutSec, setEngineTimeoutSec] = react.useState("0");
+  const [hedgeEnabled, setHedgeEnabled] = react.useState(false);
+  const [hedgeDelaySec, setHedgeDelaySec] = react.useState(String(HEDGE_DELAY_DEFAULT_MS / 1000));
   const [maxSearchesPerTurn, setMaxSearchesPerTurn] = react.useState(0);
   const [maxFetchesPerTurn, setMaxFetchesPerTurn] = react.useState(4);
   const [maxCharsPerTurn, setMaxCharsPerTurn] = react.useState(24000);
@@ -894,6 +896,9 @@ function FreeSearchCard(props) {
           setFailoverSaved(v.quotaKeyFailover !== false);
           setSearchBudgetSec(budgetMsToSeconds(nextMultiCustom ? loadedBudgetMs : nextMultiTierDef.budgetMs));
           setEngineTimeoutSec(budgetMsToSeconds(normalizeEngineTimeoutMs(v.engineTimeoutMs)));
+          const loadedHedgeMs = normalizeHedgeDelayMs(v.hedgeDelayMs);
+          setHedgeEnabled(loadedHedgeMs > 0);
+          setHedgeDelaySec(loadedHedgeMs > 0 ? budgetMsToSeconds(loadedHedgeMs) : String(HEDGE_DELAY_DEFAULT_MS / 1000));
           setMaxSearchesPerTurn(v.maxSearchesPerTurn === undefined ? 0 : Math.min(Math.max(Math.floor(Number(v.maxSearchesPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_SEARCHES));
           setMaxFetchesPerTurn(v.maxFetchesPerTurn === undefined ? 4 : Math.min(Math.max(Math.floor(Number(v.maxFetchesPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_FETCHES));
           setMaxCharsPerTurn(v.maxCharsPerTurn === undefined ? 24000 : Math.min(Math.max(Math.floor(Number(v.maxCharsPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_CHARS));
@@ -1419,6 +1424,16 @@ function FreeSearchCard(props) {
         const sec = Number(engineTimeoutSec);
         if (!Number.isFinite(sec) || sec <= 0) return 0;
         return normalizeEngineTimeoutMs(Math.round(sec * 1000));
+      })(),
+    });
+    ops.push({
+      op: "set",
+      path: ["hedgeDelayMs"],
+      value: (() => {
+        if (!hedgeEnabled) return 0;
+        const sec = Number(hedgeDelaySec);
+        if (!Number.isFinite(sec) || sec <= 0) return HEDGE_DELAY_DEFAULT_MS;
+        return normalizeHedgeDelayMs(Math.round(sec * 1000));
       })(),
     });
     ops.push({ op: "set", path: ["maxSearchesPerTurn"], value: Math.min(Math.max(Math.floor(Number(maxSearchesPerTurn) || 0), 0), TURN_BUDGET_LIMITS.MAX_SEARCHES) });
@@ -5286,22 +5301,65 @@ react_jsx_runtime.jsxs("div", {
                               react_jsx_runtime.jsx("span", { className: "dshfs-tierGroupDesc", children: t.searchProfileSingleGroupHint }),
                             ],
                           }),
-                          react_jsx_runtime.jsx("div", {
+                          react_jsx_runtime.jsxs("div", {
                             className: "dshfs-presetRow",
                             children: [
-                              ["fast", `Fast · ${SEARCH_TIERS.fast.budgetMs / 1000}s`],
-                              ["normal", `Normal · ${SEARCH_TIERS.off.budgetMs / 1000}s`],
-                            ].map(([id, label]) => {
-                              const active = singleTierNormalized === id;
-                              return react_jsx_runtime.jsx("button", {
-                                type: "button",
-                                className: "dshfs-presetBtn" + (active ? " is-active" : ""),
-                                disabled: !ready || saving,
-                                "aria-pressed": active,
-                                onClick: () => applySingleTier(id),
-                                children: label,
-                              }, id);
-                            }),
+                              ...[
+                                ["fast", `Fast · ${SEARCH_TIERS.fast.budgetMs / 1000}s`],
+                                ["normal", `Normal · ${SEARCH_TIERS.off.budgetMs / 1000}s`],
+                              ].map(([id, label]) => {
+                                const active = singleTierNormalized === id;
+                                return react_jsx_runtime.jsx("button", {
+                                  type: "button",
+                                  className: "dshfs-presetBtn" + (active ? " is-active" : ""),
+                                  disabled: !ready || saving,
+                                  "aria-pressed": active,
+                                  onClick: () => applySingleTier(id),
+                                  children: label,
+                                }, id);
+                              }),
+                              react_jsx_runtime.jsx("span", { className: "dshfs-hedgeDivider", "aria-hidden": true }, "hedge-sep"),
+                              react_jsx_runtime.jsxs("span", {
+                                className: "dshfs-hedgePill" + (hedgeEnabled ? " is-active" : ""),
+                                children: [
+                                  react_jsx_runtime.jsx("button", {
+                                    type: "button",
+                                    className: "dshfs-hedgeBtn",
+                                    disabled: !ready || saving,
+                                    "aria-pressed": hedgeEnabled,
+                                    onClick: () => {
+                                      setHedgeEnabled((prev) => !prev);
+                                      setDirty(true);
+                                      setFailed(false);
+                                      setSaveError("");
+                                    },
+                                    children: t.hedgeLabel,
+                                  }, "toggle"),
+                                  react_jsx_runtime.jsx(HintCard, {
+                                    text: t.hedgeHint,
+                                    children: "",
+                                  }, "hint"),
+                                  react_jsx_runtime.jsx("span", { className: "dshfs-hedgeSep", "aria-hidden": true }, "sep"),
+                                  react_jsx_runtime.jsx("input", {
+                                    className: "dshfs-hedgeInput",
+                                    type: "number",
+                                    min: HEDGE_DELAY_MIN_MS / 1000,
+                                    max: HEDGE_DELAY_MAX_MS / 1000,
+                                    step: HEDGE_DELAY_STEP_MS / 1000,
+                                    "aria-label": `${t.hedgeLabel} (${t.hedgeDelayUnit})`,
+                                    value: hedgeDelaySec,
+                                    disabled: !hedgeEnabled || !ready || saving,
+                                    onChange: (e) => {
+                                      setHedgeDelaySec(e.target.value);
+                                      setDirty(true);
+                                      setFailed(false);
+                                      setSaveError("");
+                                    },
+                                  }, "delay"),
+                                  react_jsx_runtime.jsx("span", { className: "dshfs-hedgeUnit", children: t.hedgeDelayUnit }, "unit"),
+                                ],
+                              }, "hedge"),
+                            ],
                           }),
                         ],
                       }),
